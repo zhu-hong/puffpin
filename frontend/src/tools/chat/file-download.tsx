@@ -1,10 +1,11 @@
 import { cn } from 'cn'
-import { CircleCheck, Download, Loader2, RotateCw } from 'lucide-react'
+import { CircleCheck, Download, Loader2, RotateCw, X } from 'lucide-react'
+import { useState } from 'react'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { formatBytes } from '@/lib/bytes'
 import type { ChatFile } from '@/lib/chat'
-import { startChatDownload } from '@/lib/chat-download'
+import { cancelChatDownload, startChatDownload } from '@/lib/chat-download'
 import { useChatFileStore } from '@/lib/chat-file-store'
 import { isWails } from '@/lib/platform'
 
@@ -24,6 +25,7 @@ export function FileDownloadAction({
 	className,
 }: FileDownloadActionProps) {
 	const download = useChatFileStore((state) => state.downloads[file.url])
+	const [cancelling, setCancelling] = useState(false)
 
 	if (!isWails) {
 		return (
@@ -72,7 +74,27 @@ export function FileDownloadAction({
 				</Button>
 			)
 		case 'downloading':
-			return null
+			return (
+				<Button
+					type="button"
+					variant="outline"
+					size="xs"
+					disabled={cancelling}
+					aria-label={`取消下载：${file.name}`}
+					className={className}
+					onClick={() => {
+						setCancelling(true)
+						void cancelChatDownload(file).finally(() => setCancelling(false))
+					}}
+				>
+					{cancelling ? (
+						<Loader2 className="animate-spin motion-reduce:animate-none" />
+					) : (
+						<X />
+					)}
+					取消
+				</Button>
+			)
 		case 'done':
 			return (
 				<span

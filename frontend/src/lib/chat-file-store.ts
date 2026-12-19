@@ -29,6 +29,8 @@ export type DownloadTask = {
 	total: number
 	path?: string
 	message?: string
+	// Wails 下载任务的 id；取消下载要靠它找到后台任务。
+	taskId?: string
 }
 
 type ChatFileStore = {

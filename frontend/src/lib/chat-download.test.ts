@@ -4,7 +4,14 @@ vi.mock('@/components/ui/toast', () => ({
 	toast: { add: vi.fn() },
 }))
 
-import { applyChatDownloadEvent } from './chat-download'
+const cancelDownloadMock = vi.hoisted(() => vi.fn())
+
+vi.mock('../../bindings/local/unfurl/internal/service/fileservice', () => ({
+	CancelDownload: cancelDownloadMock,
+	StartDownload: vi.fn(),
+}))
+
+import { applyChatDownloadEvent, cancelChatDownload } from './chat-download'
 import { useChatFileStore } from './chat-file-store'
 
 describe('applyChatDownloadEvent', () => {
@@ -24,7 +31,12 @@ describe('applyChatDownloadEvent', () => {
 			useChatFileStore.getState().downloads[
 				'http://192.168.1.10:12138/api/chat/files/a/content'
 			],
-		).toMatchObject({ state: 'downloading', received: 1024, total: 4096 })
+		).toMatchObject({
+			state: 'downloading',
+			received: 1024,
+			total: 4096,
+			taskId: 'task',
+		})
 
 		applyChatDownloadEvent({
 			url: 'http://192.168.1.10:12138/api/chat/files/a/content',
@@ -69,5 +81,32 @@ describe('applyChatDownloadEvent', () => {
 		expect(useChatFileStore.getState().downloads).toEqual({})
 		expect(warn).toHaveBeenCalledTimes(3)
 		warn.mockRestore()
+	})
+})
+
+describe('cancelChatDownload', () => {
+	beforeEach(() => {
+		useChatFileStore.setState({ uploads: [], downloads: {} })
+		cancelDownloadMock.mockReset()
+	})
+
+	it('用下载状态里的 taskId 调用 Wails binding', async () => {
+		vi.stubGlobal('hasWails', true)
+		const url = 'http://192.168.1.10:12138/api/chat/files/a/content'
+		useChatFileStore.setState({
+			downloads: {
+				[url]: {
+					state: 'downloading',
+					received: 1,
+					total: 2,
+					taskId: 'task-1',
+				},
+			},
+		})
+
+		await cancelChatDownload({ name: 'a.bin', size: 2, mime: '', url })
+
+		expect(cancelDownloadMock).toHaveBeenCalledWith('task-1')
+		vi.unstubAllGlobals()
 	})
 })

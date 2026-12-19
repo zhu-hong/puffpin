@@ -56,3 +56,41 @@ func TestDownloaderIdleTimeoutFailsAndReleasesPath(t *testing.T) {
 }
 
 var _ io.ReadCloser = (*stalledReadBody)(nil)
+
+func TestDownloaderCancelStopsTaskAndReleasesPath(t *testing.T) {
+	oldTimeout := downloadIdleTimeout
+	downloadIdleTimeout = time.Hour
+	t.Cleanup(func() { downloadIdleTimeout = oldTimeout })
+
+	source := &stalledReadSource{started: make(chan struct{})}
+	downloader := NewDownloader(source, newFakeSink())
+	events := newDownloadEvents()
+	downloader.SetListener(events.listen)
+	defer downloader.Close()
+
+	id, err := downloader.Start("http://example.test/file", "/tmp/cancel.bin")
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	select {
+	case <-source.started:
+	case <-time.After(time.Second):
+		t.Fatal("download never reached the source")
+	}
+	if !downloader.Cancel(id) {
+		t.Fatal("Cancel returned false for an active task")
+	}
+	final := waitFinal(t, events)
+	if final.State != DownloadStateFailed || final.Message != "下载已取消" {
+		t.Fatalf("final = %+v, want a cancelled failure", final)
+	}
+	if downloader.Cancel(id) {
+		t.Fatal("Cancel returned true after the task finished")
+	}
+	downloader.mu.Lock()
+	_, busy := downloader.active["/tmp/cancel.bin"]
+	downloader.mu.Unlock()
+	if busy {
+		t.Fatal("save path is still busy after Cancel")
+	}
+}

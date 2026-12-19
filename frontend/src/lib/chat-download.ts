@@ -2,6 +2,7 @@ import { toast } from '@/components/ui/toast'
 import type { ChatFile } from './chat'
 import {
 	clearDownloadTask,
+	type DownloadTask,
 	setDownloadTask,
 	useChatFileStore,
 } from './chat-file-store'
@@ -26,13 +27,17 @@ export function applyChatDownloadEvent(raw: unknown): void {
 		console.warn('chat: 下载事件缺少字段', raw)
 		return
 	}
-	setDownloadTask(url, {
+	const patch: Partial<DownloadTask> = {
 		state,
 		received: typeof payload.received === 'number' ? payload.received : 0,
 		total: typeof payload.total === 'number' ? payload.total : 0,
 		path: typeof payload.path === 'string' ? payload.path : undefined,
 		message: typeof payload.message === 'string' ? payload.message : undefined,
-	})
+	}
+	if (typeof payload.taskId === 'string' && payload.taskId !== '') {
+		patch.taskId = payload.taskId
+	}
+	setDownloadTask(url, patch)
 }
 
 // startChatDownloadEvents 在应用启动时订阅一次 Wails 下载事件。
@@ -69,6 +74,7 @@ export async function startChatDownload(file: ChatFile): Promise<void> {
 		total: file.size,
 		path: undefined,
 		message: undefined,
+		taskId: undefined,
 	})
 	try {
 		const { StartDownload } = await import(
@@ -86,11 +92,36 @@ export async function startChatDownload(file: ChatFile): Promise<void> {
 				state: 'downloading',
 				received: 0,
 				total: file.size,
+				taskId: started.TaskID,
 			})
+		} else if (after && !after.taskId) {
+			// 事件可能先于 StartDownload 返回到达；taskId 由返回值补上，
+			// 取消按钮才有可用的 id。
+			setDownloadTask(file.url, { taskId: started.TaskID })
 		}
 	} catch (cause) {
 		console.error('chat: 启动下载失败', cause)
 		clearDownloadTask(file.url)
+		toast.add({ type: 'error', title: errorMessage(cause) })
+	}
+}
+
+// cancelChatDownload 让 Wails 后台任务中止并保留 .part 供之后续传。
+export async function cancelChatDownload(file: ChatFile): Promise<void> {
+	if (typeof hasWails === 'undefined' || !hasWails) {
+		return
+	}
+	const taskId = useChatFileStore.getState().downloads[file.url]?.taskId
+	if (!taskId) {
+		return
+	}
+	try {
+		const { CancelDownload } = await import(
+			'../../bindings/local/unfurl/internal/service/fileservice'
+		)
+		await CancelDownload(taskId)
+	} catch (cause) {
+		console.error('chat: 取消下载失败', cause)
 		toast.add({ type: 'error', title: errorMessage(cause) })
 	}
 }

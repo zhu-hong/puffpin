@@ -84,6 +84,12 @@ func (s *FileService) StartDownload(rawURL, name string) (DownloadStart, error) 
 	return DownloadStart{TaskID: taskID, Path: path}, nil
 }
 
+// CancelDownload asks a running background download to stop. It reports
+// whether the task was still active; unknown or finished task ids are a no-op.
+func (s *FileService) CancelDownload(taskID string) bool {
+	return s.downloads.Cancel(taskID)
+}
+
 // FileCacheInfo reports persistent upload cache usage and its directory.
 type FileCacheInfo struct {
 	Used int64

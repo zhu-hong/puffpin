@@ -73,6 +73,13 @@ type DownloadSink interface {
 	OpenPart(savePath, rawURL string, appendMode bool) (PartFile, error)
 }
 
+// downloadTask is one active download; active is keyed by save path so two
+// tasks can never write the same .part file.
+type downloadTask struct {
+	id     string
+	cancel context.CancelFunc
+}
+
 // Downloader runs receive tasks in the background and reports their progress.
 type Downloader struct {
 	source   DownloadSource
@@ -82,7 +89,7 @@ type Downloader struct {
 	wg       sync.WaitGroup
 	mu       sync.Mutex
 	listener func(Download)
-	active   map[string]struct{}
+	active   map[string]*downloadTask
 }
 
 // NewDownloader builds a Downloader. Close must be called on shutdown.
@@ -93,7 +100,7 @@ func NewDownloader(source DownloadSource, sink DownloadSink) *Downloader {
 		sink:   sink,
 		ctx:    ctx,
 		cancel: cancel,
-		active: make(map[string]struct{}),
+		active: make(map[string]*downloadTask),
 	}
 }
 
@@ -141,19 +148,38 @@ func (d *Downloader) Start(rawURL, savePath string) (string, error) {
 		d.mu.Unlock()
 		return "", ErrPathBusy
 	}
-	d.active[savePath] = struct{}{}
+	taskCtx, taskCancel := context.WithCancel(d.ctx)
+	d.active[savePath] = &downloadTask{id: id, cancel: taskCancel}
 	d.mu.Unlock()
 	d.wg.Add(1)
 	go func() {
 		defer func() {
+			taskCancel()
 			d.mu.Lock()
 			delete(d.active, savePath)
 			d.mu.Unlock()
 			d.wg.Done()
 		}()
-		d.run(id, rawURL, savePath)
+		d.run(taskCtx, id, rawURL, savePath)
 	}()
 	return id, nil
+}
+
+// Cancel asks the active task with taskID to stop. It reports whether a task
+// was found; a task that already finished is a no-op.
+func (d *Downloader) Cancel(taskID string) bool {
+	if taskID == "" {
+		return false
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, task := range d.active {
+		if task.id == taskID {
+			task.cancel()
+			return true
+		}
+	}
+	return false
 }
 
 // Close cancels every running task and waits for their goroutines to stop.
@@ -163,7 +189,10 @@ func (d *Downloader) Close() {
 	d.wg.Wait()
 }
 
-func (d *Downloader) run(taskID, rawURL, savePath string) {
+func (d *Downloader) run(parent context.Context, taskID, rawURL, savePath string) {
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+
 	download := Download{
 		URL:    rawURL,
 		TaskID: taskID,
@@ -194,8 +223,6 @@ func (d *Downloader) run(taskID, rawURL, savePath string) {
 		return
 	}
 	offset := partSize
-	ctx, cancel := context.WithCancel(d.ctx)
-	defer cancel()
 	var idleExpired atomic.Bool
 	watchdog := time.AfterFunc(downloadIdleTimeout, func() {
 		idleExpired.Store(true)
