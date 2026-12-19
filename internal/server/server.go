@@ -4,6 +4,7 @@ package server
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -17,6 +18,7 @@ import (
 type Server struct {
 	httpServer *http.Server
 	listener   net.Listener
+	tlsConfig  *tls.Config
 }
 
 // New creates a server that will serve handler on addr once Start is called.
@@ -30,6 +32,14 @@ func New(addr string, handler http.Handler) *Server {
 	}
 }
 
+// NewTLS 创建一个在同一个地址上同时接受明文 HTTP 和 TLS 连接的 Server：
+// 连接按首字节分流，TLS 使用给定的 tls.Config。
+func NewTLS(addr string, handler http.Handler, tlsConfig *tls.Config) *Server {
+	server := New(addr, handler)
+	server.tlsConfig = tlsConfig
+	return server
+}
+
 // Start binds addr and serves in the background. Listening happens
 // synchronously so a busy port surfaces as an error here instead of inside a
 // goroutine that can only log it.
@@ -37,6 +47,9 @@ func (s *Server) Start() error {
 	listener, err := net.Listen("tcp", s.httpServer.Addr)
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w", s.httpServer.Addr, err)
+	}
+	if s.tlsConfig != nil {
+		listener = newAutoTLSListener(listener, s.tlsConfig)
 	}
 	s.listener = listener
 

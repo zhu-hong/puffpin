@@ -1,8 +1,9 @@
 import type { LucideIcon } from 'lucide-react'
-import { HardDrive, Palette, User } from 'lucide-react'
+import { HardDrive, LockKeyhole, Palette, User } from 'lucide-react'
 import type { ComponentType } from 'react'
 import { AppearanceSection } from '@/components/settings/sections/appearance-section'
 import { CacheSection } from '@/components/settings/sections/cache-section'
+import { HttpsSection } from '@/components/settings/sections/https-section'
 import { ProfileSection } from '@/components/settings/sections/profile-section'
 import { filterSettingsSections } from './filter-sections'
 
@@ -39,6 +40,12 @@ const allSettingsSections: SettingsSection[] = [
 		icon: HardDrive,
 		component: CacheSection,
 		wailsOnly: true,
+	},
+	{
+		id: 'https',
+		label: 'HTTPS',
+		icon: LockKeyhole,
+		component: HttpsSection,
 	},
 ]
 

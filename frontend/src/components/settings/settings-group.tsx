@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 type SettingsGroupProps = {
-	title: string
+	title?: string
 	description?: string
 	children: ReactNode
 }
@@ -17,12 +17,14 @@ export function SettingsGroup({
 }: SettingsGroupProps) {
 	return (
 		<section className="space-y-2">
-			<div className="space-y-1">
-				<h3 className="text-sm font-medium">{title}</h3>
-				{description && (
-					<p className="text-xs text-muted-foreground">{description}</p>
-				)}
-			</div>
+			{title || description ? (
+				<div className="space-y-1">
+					{title && <h3 className="text-sm font-medium">{title}</h3>}
+					{description && (
+						<p className="text-xs text-muted-foreground">{description}</p>
+					)}
+				</div>
+			) : null}
 			{children}
 		</section>
 	)

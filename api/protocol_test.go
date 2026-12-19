@@ -94,6 +94,19 @@ type apiProbe struct {
 
 var apiEndpoints = []apiProbe{
 	{
+		method:      http.MethodGet,
+		path:        func(string) string { return "/api/https" },
+		want:        "json",
+		skipFailure: true,
+	},
+	{
+		method:      http.MethodGet,
+		path:        func(string) string { return "/api/https/ca.crt" },
+		want:        "raw",
+		contentType: "application/x-x509-ca-cert",
+		skipFailure: true,
+	},
+	{
 		method: http.MethodGet,
 		path: func(u string) string {
 			return "/api/bf/adblock/analyze?url=" + url.QueryEscape(u+"/index.m3u8")

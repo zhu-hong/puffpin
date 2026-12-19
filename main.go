@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"embed"
 	"log"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -21,6 +23,7 @@ import (
 	"local/unfurl/internal/platform/tray"
 	"local/unfurl/internal/repo/filedownload"
 	"local/unfurl/internal/repo/filestore"
+	"local/unfurl/internal/repo/localcert"
 	"local/unfurl/internal/repo/remotehttp"
 	"local/unfurl/internal/repo/subscriptions"
 	"local/unfurl/internal/server"
@@ -53,9 +56,9 @@ var trayIcon []byte
 //go:embed build/trayicon-template.png
 var trayTemplateIcon []byte
 
-// httpAddr is the fixed address of the HTTP service. It listens for as long as
-// the app runs and is released on quit.
-const httpAddr = ":12138"
+// listenPort 是唯一的监听端口：明文 HTTP（Wails 窗口和原有链接）和 TLS
+// 连接按首字节分流，共用这个端口。端口随应用启动监听，退出时释放。
+const listenPort = 12138
 
 // playlistTimeout bounds a playlist fetch. Playlists are small; anything slower
 // is a dead source, not a slow one.
@@ -164,14 +167,28 @@ func main() {
 
 	// Start the HTTP service before the UI runs. Binding happens here rather
 	// than in a goroutine so a port conflict fails fast.
-	httpServer := server.New(httpAddr, api.NewRouter(assetHandler, api.Deps{
+	authority, err := localcert.LoadOrCreate(httpsCertDir())
+	if err != nil {
+		log.Fatalf("failed to prepare the local CA: %v", err)
+	}
+	certificate, err := authority.ServerCertificate(localnet.TLSHosts())
+	if err != nil {
+		log.Fatalf("failed to prepare the HTTPS certificate: %v", err)
+	}
+	handler := api.NewRouter(assetHandler, api.Deps{
 		AdBlock:       adblockService,
 		Subscriptions: subscriptionService,
 		Chat:          chatHub,
 		ChatFiles:     chatFiles,
 		Trackpad:      trackpadService,
 		LANHost:       localnet.IPv4,
-	}))
+		HTTPSPort:     listenPort,
+		CACertPEM:     authority.CACertPEM(),
+	})
+	httpServer := server.NewTLS(":"+strconv.Itoa(listenPort), handler, &tls.Config{
+		Certificates: []tls.Certificate{certificate},
+		MinVersion:   tls.VersionTLS12,
+	})
 	if err := httpServer.Start(); err != nil {
 		log.Fatalf("failed to start http server: %v", err)
 	}
@@ -208,7 +225,7 @@ func main() {
 	defer shutdownHTTP()
 
 	// Run the application. This blocks until the application has been exited.
-	err := app.Run()
+	err = app.Run()
 
 	// If an error occurred while running the application, log it and exit.
 	if err != nil {
@@ -235,4 +252,14 @@ func subscriptionStorePath() string {
 		dir = os.TempDir()
 	}
 	return filepath.Join(dir, "Unfurl", "subscriptions.json")
+}
+
+// httpsCertDir 返回本地 CA 和服务器证书的目录；证书必须跨重启保留，
+// 所以配置目录取不到时直接终止启动，不退回临时目录。
+func httpsCertDir() string {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		log.Fatalf("cannot locate config dir for https certificates: %v", err)
+	}
+	return filepath.Join(dir, "Unfurl", "https")
 }

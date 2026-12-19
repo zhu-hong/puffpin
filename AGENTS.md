@@ -98,6 +98,12 @@ macOS 最低版本 26.0。
 - 请求失败默认由 `request<T>` 弹 error toast 并抛出 `ApiError`；调用方要就地展示错误时，给 `request<T>` 传第三个参数 `{ silent: true }`，不要两处同时提示。其余调用方只 `await` 成功值。
 - 所有接口返回的绝对地址都按本次请求的主机拼（`api/request.go` 的 `requestBaseURL`），不要写死 `127.0.0.1:12138`，不只是播放器和 m3u。Wails 窗口请求回环，生成的回环地址本机可用；局域网设备请求自己的地址，生成的结果在它那边也能用。`main.go` 只保留监听端口，不保留对外服务地址常量。
 
+## HTTPS
+
+- 12138 同一个端口按连接首字节分流明文 HTTP 和 TLS，`main.go` 只保留 `listenPort` 一个监听端口常量。Wails 窗口仍走 `http://127.0.0.1:12138`。
+- 证书在 `os.UserConfigDir()/Unfurl/https/`，由 `internal/repo/localcert` 管理；`GET /api/https` 给设置页返回局域网 HTTPS 地址，`GET /api/https/ca.crt` 下载 CA 证书。
+- 按请求生成的绝对地址必须走 `requestScheme(c)` / `requestBaseURL(c)`，WebSocket 地址也要跟着 http/https 派生，不要写死 http 或端口。
+
 ## 更新
 
 - 前端 `pnpm update --latest`，Go `go get -u ./... && go mod tidy`，改完跑 `wails3 package` 和 `wails3 build GOOS=windows GOARCH=amd64`。

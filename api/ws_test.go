@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -549,5 +550,19 @@ func TestLocalFileBaseURLFallsBackToRequestHost(t *testing.T) {
 	engine2.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "http://127.0.0.1:9999/test", nil))
 	if got != "http://10.0.0.8:9999" {
 		t.Fatalf("LAN base url = %q", got)
+	}
+}
+
+func TestLocalFileBaseURLFollowsTLS(t *testing.T) {
+	engine := gin.New()
+	var got string
+	engine.GET("/test", func(c *gin.Context) {
+		got = localFileBaseURL(c, func() (string, bool) { return "10.0.0.8", true })
+	})
+	req := httptest.NewRequest(http.MethodGet, "https://127.0.0.1:12138/test", nil)
+	req.TLS = &tls.ConnectionState{}
+	engine.ServeHTTP(httptest.NewRecorder(), req)
+	if got != "https://10.0.0.8:12138" {
+		t.Fatalf("TLS LAN base url = %q", got)
 	}
 }

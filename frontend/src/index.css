@@ -58,6 +58,8 @@
 	--color-file-other: var(--file-other);
 	--color-file-tag-ink: var(--file-tag-ink);
 	--color-file-archive-ink: var(--file-archive-ink);
+	--color-qr-background: var(--qr-background);
+	--color-qr-foreground: var(--qr-foreground);
 	--radius-sm: calc(var(--radius) * 0.6);
 	--radius-md: calc(var(--radius) * 0.8);
 	--radius-lg: var(--radius);
@@ -135,6 +137,9 @@
 	--file-other: #5d584f;
 	--file-tag-ink: #fff8ef;
 	--file-archive-ink: #1d1b17;
+	/* 二维码固定白底黑码，不随亮暗主题反色，保证可扫。 */
+	--qr-background: oklch(1 0 0);
+	--qr-foreground: oklch(0.16 0.004 264.5);
 }
 
 .dark {
@@ -185,6 +190,9 @@
 	--file-other: #5d584f;
 	--file-tag-ink: #fff8ef;
 	--file-archive-ink: #1d1b17;
+	/* 和亮色一致：二维码不反色。 */
+	--qr-background: oklch(1 0 0);
+	--qr-foreground: oklch(0.16 0.004 264.5);
 }
 
 @layer base {

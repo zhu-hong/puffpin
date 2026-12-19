@@ -282,13 +282,18 @@ type chatFrameError struct {
 // Wails window, so the host comes from LANHost when available; the port still
 // comes from the request.
 func localFileBaseURL(c *gin.Context, lanHost func() (string, bool)) string {
+	scheme := requestScheme(c)
 	host, port, err := net.SplitHostPort(c.Request.Host)
 	if err != nil {
 		host = c.Request.Host
-		port = "80"
+		port = ""
 	}
 	if port == "" {
-		port = "80"
+		if scheme == "https" {
+			port = "443"
+		} else {
+			port = "80"
+		}
 	}
 	if lanHost != nil {
 		if ip, ok := lanHost(); ok && ip != "" {
@@ -298,7 +303,7 @@ func localFileBaseURL(c *gin.Context, lanHost func() (string, bool)) string {
 	if host == "" {
 		host = "127.0.0.1"
 	}
-	return "http://" + net.JoinHostPort(host, port)
+	return scheme + "://" + net.JoinHostPort(host, port)
 }
 
 // startChatPing pings the peer every chatPingInterval and closes the

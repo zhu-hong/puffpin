@@ -24,6 +24,10 @@ type Deps struct {
 	// LANHost returns the IPv4 other devices on the LAN can reach; when it is
 	// absent or fails, file URLs fall back to the request host.
 	LANHost func() (string, bool)
+	// HTTPSPort 是 HTTPS 入口的端口，和 HTTP 共用同一个监听端口；/api/https 用它拼入口地址。
+	HTTPSPort int
+	// CACertPEM 是允许访问设备下载的本地 CA 证书 PEM，不含私钥。
+	CACertPEM []byte
 }
 
 type statsDTO struct {

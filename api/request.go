@@ -6,9 +6,13 @@ import "github.com/gin-gonic/gin"
 // 127.0.0.1，生成的回环地址在窗口里可用；局域网设备请求的是本机的局域网
 // 地址，生成出来的播放地址在它那边也能直接用。
 func requestBaseURL(c *gin.Context) string {
-	scheme := "http"
+	return requestScheme(c) + "://" + c.Request.Host
+}
+
+// requestScheme 按当前连接是否走 TLS 决定生成地址用 http 还是 https。
+func requestScheme(c *gin.Context) string {
 	if c.Request.TLS != nil {
-		scheme = "https"
+		return "https"
 	}
-	return scheme + "://" + c.Request.Host
+	return "http"
 }

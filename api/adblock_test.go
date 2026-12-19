@@ -34,6 +34,8 @@ func newTestEngine(upstream *httptest.Server, launcher adblock.Launcher) *gin.En
 		ChatFiles:     newTestChatFiles(),
 		Trackpad:      newTestTrackpadService(&stubTrackpadInput{supported: true, trusted: true}),
 		LANHost:       func() (string, bool) { return "192.168.1.10", true },
+		HTTPSPort:     12138,
+		CACertPEM:     []byte("test-ca-cert"),
 	})
 }
 

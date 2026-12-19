@@ -5,6 +5,7 @@ package localnet
 import (
 	"log/slog"
 	"net"
+	"sort"
 	"time"
 )
 
@@ -72,4 +73,48 @@ func privateIPv4() string {
 		}
 	}
 	return ""
+}
+
+// TLSHosts 返回本地 HTTPS 证书需要覆盖的主机：localhost、回环地址，以及
+// 所有处于 Up 状态接口上的非回环、非链路本地地址。
+func TLSHosts() []string {
+	set := map[string]struct{}{
+		"localhost": {},
+		"127.0.0.1": {},
+		"::1":       {},
+	}
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		slog.Debug("localnet: list interfaces for TLS hosts", "err", err)
+	} else {
+		for _, iface := range ifaces {
+			if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+				continue
+			}
+			addrs, err := iface.Addrs()
+			if err != nil {
+				slog.Debug("localnet: list interface addresses for TLS hosts", "interface", iface.Name, "err", err)
+				continue
+			}
+			for _, addr := range addrs {
+				var ip net.IP
+				switch value := addr.(type) {
+				case *net.IPNet:
+					ip = value.IP
+				case *net.IPAddr:
+					ip = value.IP
+				}
+				if ip == nil || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
+					continue
+				}
+				set[ip.String()] = struct{}{}
+			}
+		}
+	}
+	hosts := make([]string, 0, len(set))
+	for host := range set {
+		hosts = append(hosts, host)
+	}
+	sort.Strings(hosts)
+	return hosts
 }
