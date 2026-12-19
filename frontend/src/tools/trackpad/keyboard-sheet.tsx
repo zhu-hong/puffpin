@@ -42,10 +42,16 @@ function readViewport(): { height: number; bottom: number } {
 	}
 }
 
-function useKeyboardViewport(): { height: number; bottom: number } {
+function useKeyboardViewport(enabled: boolean): {
+	height: number
+	bottom: number
+} {
 	const [viewport, setViewport] = useState(readViewport)
 
 	useEffect(() => {
+		if (!enabled) {
+			return
+		}
 		const visual = window.visualViewport
 		const update = () => setViewport(readViewport())
 		window.addEventListener('resize', update)
@@ -57,7 +63,7 @@ function useKeyboardViewport(): { height: number; bottom: number } {
 			visual?.removeEventListener('resize', update)
 			visual?.removeEventListener('scroll', update)
 		}
-	}, [])
+	}, [enabled])
 
 	return viewport
 }
@@ -72,7 +78,7 @@ export function KeyboardSheet({
 	const [sending, setSending] = useState<Sending>(null)
 	const [notice, setNotice] = useState('')
 	const textareaRef = useRef<HTMLTextAreaElement>(null)
-	const viewport = useKeyboardViewport()
+	const viewport = useKeyboardViewport(open)
 	const connected = snapshot.state === 'open'
 
 	useEffect(() => {

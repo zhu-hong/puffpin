@@ -518,8 +518,8 @@ const GlowCursor = ({
 		probe.width = 1
 		probe.height = 1
 		const probeContext = probe.getContext('2d', { willReadFrequently: true })
-		const reduce =
-			window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+		const motionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+		let reduce = motionQuery?.matches ?? false
 
 		const state = {
 			width: 1,
@@ -539,6 +539,9 @@ const GlowCursor = ({
 		let last = 0
 		let alive = true
 		let visible = true
+		// 指针事件在触摸板上很密：矩形只在尺寸/滚动变化时重读，避免每个
+		// pointermove 都触发一次同步布局。
+		let rect = container.getBoundingClientRect()
 
 		const toRgb = (value: string, fallback: number[]): number[] => {
 			if (!probeContext || !value) return fallback
@@ -735,6 +738,7 @@ const GlowCursor = ({
 
 		const resize = () => {
 			resizePending = true
+			rect = container.getBoundingClientRect()
 			wake()
 		}
 
@@ -1134,7 +1138,6 @@ const GlowCursor = ({
 		}
 
 		const onPointerMove = (event: PointerEvent) => {
-			const rect = container.getBoundingClientRect()
 			const x = event.clientX - rect.left
 			const y = event.clientY - rect.top
 			const inside = x >= 0 && y >= 0 && x <= rect.width && y <= rect.height
@@ -1169,7 +1172,6 @@ const GlowCursor = ({
 			}
 			const s = settingsRef.current
 			if (!s.clickBurst || !s.enabled) return
-			const rect = container.getBoundingClientRect()
 			const x = event.clientX - rect.left
 			const y = event.clientY - rect.top
 			if (x < 0 || y < 0 || x > rect.width || y > rect.height) return
@@ -1198,6 +1200,14 @@ const GlowCursor = ({
 			wake()
 		}
 
+		const onMotionChange = () => {
+			reduce = motionQuery?.matches ?? false
+		}
+
+		const onScroll = () => {
+			rect = container.getBoundingClientRect()
+		}
+
 		const resizeObserver = new ResizeObserver(() => {
 			resize()
 			wake()
@@ -1217,6 +1227,11 @@ const GlowCursor = ({
 		window.addEventListener('pointercancel', onPointerEnd, { passive: true })
 		document.documentElement.addEventListener('pointerleave', onPointerLeave)
 		document.addEventListener('visibilitychange', onVisibility)
+		motionQuery?.addEventListener('change', onMotionChange)
+		window.addEventListener('scroll', onScroll, {
+			passive: true,
+			capture: true,
+		})
 		resize()
 		blank()
 
@@ -1234,6 +1249,8 @@ const GlowCursor = ({
 				onPointerLeave,
 			)
 			document.removeEventListener('visibilitychange', onVisibility)
+			motionQuery?.removeEventListener('change', onMotionChange)
+			window.removeEventListener('scroll', onScroll, { capture: true })
 			release()
 			Object.values(pass).forEach((item) => gl.deleteProgram(item.program))
 			gl.deleteShader(vertexShader)
