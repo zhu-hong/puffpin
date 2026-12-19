@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -25,6 +26,11 @@ const (
 // downloadProgressInterval throttles progress notifications. State changes
 // (done and failed) are always emitted.
 const downloadProgressInterval = 100 * time.Millisecond
+
+// downloadIdleTimeout bounds how long a task can go without receiving a byte.
+// A peer that stays connected but stops sending would otherwise block the
+// read forever and keep its save path busy until the app restarts.
+var downloadIdleTimeout = 60 * time.Second
 
 // Download is a snapshot of one receive task, delivered to the listener.
 type Download struct {
@@ -188,20 +194,33 @@ func (d *Downloader) run(taskID, rawURL, savePath string) {
 		return
 	}
 	offset := partSize
-	ctx := d.ctx
+	ctx, cancel := context.WithCancel(d.ctx)
+	defer cancel()
+	var idleExpired atomic.Bool
+	watchdog := time.AfterFunc(downloadIdleTimeout, func() {
+		idleExpired.Store(true)
+		cancel()
+	})
+	defer watchdog.Stop()
+	cancelMessage := func() string {
+		if idleExpired.Load() {
+			return "下载超时：长时间没有收到数据"
+		}
+		return "下载已取消"
+	}
 
 	var resp RemoteFile
 	restarted := false
 resolve:
 	for {
 		if ctx.Err() != nil {
-			fail("下载已取消")
+			fail(cancelMessage())
 			return
 		}
 		current, err := d.source.Get(ctx, rawURL, offset)
 		if err != nil {
 			if ctx.Err() != nil {
-				fail("下载已取消")
+				fail(cancelMessage())
 				return
 			}
 			fail("无法连接发送方：" + err.Error())
@@ -257,6 +276,7 @@ resolve:
 		}
 	}
 
+	watchdog.Reset(downloadIdleTimeout)
 	download.Received = offset
 	download.Total = resp.Total
 	lastEmit = time.Time{}
@@ -274,6 +294,7 @@ resolve:
 	for {
 		n, readErr := resp.Body.Read(buf)
 		if n > 0 {
+			watchdog.Reset(downloadIdleTimeout)
 			if _, err := part.Write(buf[:n]); err != nil {
 				copyErr = fmt.Errorf("写入临时文件失败：%w", err)
 				break
@@ -290,7 +311,7 @@ resolve:
 		}
 		if readErr != nil {
 			if ctx.Err() != nil {
-				copyErr = errors.New("下载已取消")
+				copyErr = errors.New(cancelMessage())
 			} else {
 				copyErr = fmt.Errorf("下载中断：%w", readErr)
 			}
