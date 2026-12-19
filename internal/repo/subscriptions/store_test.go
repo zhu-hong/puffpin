@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -326,4 +327,79 @@ func TestStoreListReturnsCopy(t *testing.T) {
 	if second[0].Name != "某剧" || second[0].Episodes[0].Name != "第一集" {
 		t.Fatalf("store was mutated through List: %+v", second[0])
 	}
+}
+
+func TestTwoStoresDoNotLoseEachOthersUpdates(t *testing.T) {
+	_, path := newTestStore(t)
+	first := subscriptions.NewStore(path)
+	second := subscriptions.NewStore(path)
+
+	subA := testSubscription("sub_a", "甲", time.Now())
+	subB := testSubscription("sub_b", "乙", time.Now())
+	subC := testSubscription("sub_c", "丙", time.Now())
+	if err := first.Put(subA); err != nil {
+		t.Fatalf("first Put: %v", err)
+	}
+	// second 还停在启动时的空快照；写前重读后不能把 sub_a 覆盖掉。
+	if err := second.Put(subB); err != nil {
+		t.Fatalf("second Put: %v", err)
+	}
+	list, err := first.List()
+	if err != nil {
+		t.Fatalf("first List: %v", err)
+	}
+	if ids := subscriptionIDs(list); !slices.Equal(ids, []string{"sub_b", "sub_a"}) {
+		t.Fatalf("ids after two-store writes = %v, want [sub_b sub_a]", ids)
+	}
+
+	if err := first.Put(subC); err != nil {
+		t.Fatalf("first Put sub_c: %v", err)
+	}
+	if _, err := second.Delete("sub_a"); err != nil {
+		t.Fatalf("second Delete: %v", err)
+	}
+	list, err = first.List()
+	if err != nil {
+		t.Fatalf("first List after delete: %v", err)
+	}
+	if ids := subscriptionIDs(list); !slices.Equal(ids, []string{"sub_c", "sub_b"}) {
+		t.Fatalf("ids after cross-instance delete = %v, want [sub_c sub_b]", ids)
+	}
+	if err := second.Reorder([]string{"sub_b", "sub_c"}); err != nil {
+		t.Fatalf("second Reorder: %v", err)
+	}
+	list, err = first.List()
+	if err != nil {
+		t.Fatalf("first List after reorder: %v", err)
+	}
+	if ids := subscriptionIDs(list); !slices.Equal(ids, []string{"sub_b", "sub_c"}) {
+		t.Fatalf("ids after cross-instance reorder = %v, want [sub_b sub_c]", ids)
+	}
+}
+
+func TestStoreReclaimsStaleWriterLock(t *testing.T) {
+	store, path := newTestStore(t)
+	lockDir := path + ".lock"
+	if err := os.Mkdir(lockDir, 0o700); err != nil {
+		t.Fatalf("create stale lock dir: %v", err)
+	}
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(lockDir, old, old); err != nil {
+		t.Fatalf("age lock dir: %v", err)
+	}
+
+	if err := store.Put(testSubscription("sub_a", "甲", time.Now())); err != nil {
+		t.Fatalf("Put with a stale lock: %v", err)
+	}
+	if _, err := os.Stat(lockDir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("lock dir still exists after the write: %v", err)
+	}
+}
+
+func subscriptionIDs(list []subscription.Subscription) []string {
+	ids := make([]string, 0, len(list))
+	for _, sub := range list {
+		ids = append(ids, sub.ID)
+	}
+	return ids
 }

@@ -3,9 +3,11 @@
 package subscriptions
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -25,6 +27,9 @@ type Store struct {
 	path string
 	subs []subscription.Subscription
 	err  error
+	// raw 是最近一次读取或写入的文件内容；别的实例改了文件时靠它发现并
+	// 重新加载，避免用启动时的旧快照覆盖别人的修改。
+	raw []byte
 }
 
 var _ subscription.Store = (*Store)(nil)
@@ -41,8 +46,8 @@ func NewStore(path string) *Store {
 func (s *Store) List() ([]subscription.Subscription, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.err != nil {
-		return nil, s.err
+	if err := s.refreshLocked(); err != nil {
+		return nil, err
 	}
 	out := make([]subscription.Subscription, len(s.subs))
 	for i, sub := range s.subs {
@@ -55,8 +60,8 @@ func (s *Store) List() ([]subscription.Subscription, error) {
 func (s *Store) Get(id string) (subscription.Subscription, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.err != nil {
-		return subscription.Subscription{}, false, s.err
+	if err := s.refreshLocked(); err != nil {
+		return subscription.Subscription{}, false, err
 	}
 	for _, sub := range s.subs {
 		if sub.ID == id {
@@ -74,6 +79,14 @@ func (s *Store) Put(sub subscription.Subscription) error {
 	if s.err != nil {
 		return s.err
 	}
+	unlock, err := s.lockFile()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if err := s.refreshLocked(); err != nil {
+		return err
+	}
 
 	next := make([]subscription.Subscription, len(s.subs))
 	copy(next, s.subs)
@@ -88,11 +101,7 @@ func (s *Store) Put(sub subscription.Subscription) error {
 	if !replaced {
 		next = append([]subscription.Subscription{clone(sub)}, next...)
 	}
-	if err := s.write(next); err != nil {
-		return err
-	}
-	s.subs = next
-	return nil
+	return s.commitLocked(next)
 }
 
 // Reorder replaces the display order with ids. The list must name every
@@ -102,6 +111,14 @@ func (s *Store) Reorder(ids []string) error {
 	defer s.mu.Unlock()
 	if s.err != nil {
 		return s.err
+	}
+	unlock, err := s.lockFile()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if err := s.refreshLocked(); err != nil {
+		return err
 	}
 	if len(ids) != len(s.subs) {
 		return subscription.ErrBadOrder
@@ -121,11 +138,7 @@ func (s *Store) Reorder(ids []string) error {
 		seen[id] = true
 		next = append(next, sub)
 	}
-	if err := s.write(next); err != nil {
-		return err
-	}
-	s.subs = next
-	return nil
+	return s.commitLocked(next)
 }
 
 // Delete removes a subscription and reports whether it existed.
@@ -134,6 +147,14 @@ func (s *Store) Delete(id string) (bool, error) {
 	defer s.mu.Unlock()
 	if s.err != nil {
 		return false, s.err
+	}
+	unlock, err := s.lockFile()
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
+	if err := s.refreshLocked(); err != nil {
+		return false, err
 	}
 
 	next := make([]subscription.Subscription, 0, len(s.subs))
@@ -148,10 +169,9 @@ func (s *Store) Delete(id string) (bool, error) {
 	if !found {
 		return false, nil
 	}
-	if err := s.write(next); err != nil {
+	if err := s.commitLocked(next); err != nil {
 		return false, err
 	}
-	s.subs = next
 	return true, nil
 }
 
@@ -168,30 +188,117 @@ func (s *Store) load() {
 		s.err = fmt.Errorf("read subscriptions: %w", err)
 		return
 	}
+	subs, err := decodeSubscriptions(data)
+	if err != nil {
+		s.err = err
+		return
+	}
+	s.subs = subs
+	s.raw = data
+}
 
+func decodeSubscriptions(data []byte) ([]subscription.Subscription, error) {
 	var stored file
 	if err := json.Unmarshal(data, &stored); err != nil {
-		s.err = fmt.Errorf("decode subscriptions: %w", err)
-		return
+		return nil, fmt.Errorf("decode subscriptions: %w", err)
 	}
 	if stored.Version != 0 && stored.Version != 1 && stored.Version != fileVersion {
-		s.err = fmt.Errorf("unsupported subscriptions version %d", stored.Version)
-		return
+		return nil, fmt.Errorf("unsupported subscriptions version %d", stored.Version)
 	}
-	s.subs = make([]subscription.Subscription, 0, len(stored.Subscriptions))
+	subs := make([]subscription.Subscription, 0, len(stored.Subscriptions))
 	for _, record := range stored.Subscriptions {
-		s.subs = append(s.subs, record.subscription())
+		subs = append(subs, record.subscription())
 	}
 	if stored.Version < fileVersion {
 		// version 1 及更早的文件只记新增顺序，显示顺序是读取时按创建时间倒序算的。
-		sort.SliceStable(s.subs, func(i, j int) bool {
-			return s.subs[i].CreatedAt.After(s.subs[j].CreatedAt)
+		sort.SliceStable(subs, func(i, j int) bool {
+			return subs[i].CreatedAt.After(subs[j].CreatedAt)
 		})
+	}
+	return subs, nil
+}
+
+// refreshLocked reloads the file when another instance changed it. It keeps
+// the initial-load error sticky but lets a changed file replace the in-memory
+// snapshot. Callers hold s.mu.
+func (s *Store) refreshLocked() error {
+	if s.err != nil {
+		return s.err
+	}
+	data, err := os.ReadFile(s.path)
+	if errors.Is(err, os.ErrNotExist) {
+		if len(s.raw) != 0 {
+			s.subs = nil
+			s.raw = nil
+		}
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read subscriptions: %w", err)
+	}
+	if bytes.Equal(data, s.raw) {
+		return nil
+	}
+	subs, err := decodeSubscriptions(data)
+	if err != nil {
+		return err
+	}
+	s.subs = subs
+	s.raw = data
+	return nil
+}
+
+// The lock directory is created with Mkdir so creation is atomic on both
+// supported platforms. A crashed holder leaves only a stale directory which is
+// reclaimed after this age.
+var (
+	subscriptionLockWait       = 2 * time.Second
+	subscriptionLockStaleAfter = 10 * time.Second
+)
+
+// lockFile serializes writers across processes sharing subscriptions.json.
+func (s *Store) lockFile() (func(), error) {
+	lockPath := s.path + ".lock"
+	deadline := time.Now().Add(subscriptionLockWait)
+	for {
+		err := os.Mkdir(lockPath, 0o700)
+		if err == nil {
+			return func() {
+				if removeErr := os.Remove(lockPath); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+					slog.Warn("remove subscriptions lock failed", "err", removeErr)
+				}
+			}, nil
+		}
+		if !errors.Is(err, os.ErrExist) {
+			return nil, fmt.Errorf("lock subscriptions: %w", err)
+		}
+		if info, statErr := os.Stat(lockPath); statErr == nil && time.Since(info.ModTime()) > subscriptionLockStaleAfter {
+			if removeErr := os.Remove(lockPath); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+				return nil, fmt.Errorf("remove stale subscriptions lock: %w", removeErr)
+			}
+			continue
+		}
+		if time.Now().After(deadline) {
+			return nil, errors.New("subscriptions file is busy")
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 
+// commitLocked writes next, then updates the in-memory snapshot and the raw
+// bytes it came from. Callers hold s.mu and hold the file lock.
+func (s *Store) commitLocked(next []subscription.Subscription) error {
+	data, err := s.write(next)
+	if err != nil {
+		return err
+	}
+	s.subs = next
+	s.raw = data
+	return nil
+}
+
 // write marshals next and replaces the file atomically.
-func (s *Store) write(next []subscription.Subscription) error {
+func (s *Store) write(next []subscription.Subscription) ([]byte, error) {
 	stored := file{
 		Version:       fileVersion,
 		Subscriptions: make([]record, 0, len(next)),
@@ -201,13 +308,13 @@ func (s *Store) write(next []subscription.Subscription) error {
 	}
 	data, err := json.MarshalIndent(stored, "", "  ")
 	if err != nil {
-		return fmt.Errorf("encode subscriptions: %w", err)
+		return nil, fmt.Errorf("encode subscriptions: %w", err)
 	}
 
 	temp := s.path + ".tmp"
 	file, err := os.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
-		return fmt.Errorf("write subscriptions: %w", err)
+		return nil, fmt.Errorf("write subscriptions: %w", err)
 	}
 	cleanup := func(cause error) error {
 		if removeErr := os.Remove(temp); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
@@ -216,19 +323,19 @@ func (s *Store) write(next []subscription.Subscription) error {
 		return cause
 	}
 	if _, err := file.Write(data); err != nil {
-		return cleanup(errors.Join(fmt.Errorf("write subscriptions: %w", err), file.Close()))
+		return nil, cleanup(errors.Join(fmt.Errorf("write subscriptions: %w", err), file.Close()))
 	}
 	// rename 前先把内容落到磁盘，避免断电后留下空的或截断的 JSON。
 	if err := file.Sync(); err != nil {
-		return cleanup(errors.Join(fmt.Errorf("sync subscriptions: %w", err), file.Close()))
+		return nil, cleanup(errors.Join(fmt.Errorf("sync subscriptions: %w", err), file.Close()))
 	}
 	if err := file.Close(); err != nil {
-		return cleanup(fmt.Errorf("write subscriptions: %w", err))
+		return nil, cleanup(fmt.Errorf("write subscriptions: %w", err))
 	}
 	if err := os.Rename(temp, s.path); err != nil {
-		return cleanup(fmt.Errorf("replace subscriptions: %w", err))
+		return nil, cleanup(fmt.Errorf("replace subscriptions: %w", err))
 	}
-	return nil
+	return data, nil
 }
 
 func clone(sub subscription.Subscription) subscription.Subscription {
