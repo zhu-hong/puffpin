@@ -1097,3 +1097,39 @@ func TestSampledHashLargeUpload(t *testing.T) {
 		t.Fatalf("Cancel wrong: %v", err)
 	}
 }
+
+func TestCompleteReturnsNotFoundWhenRecordCanceledDuringVerification(t *testing.T) {
+	base := newMemStore()
+	store := &blockingOpenStore{
+		memStore: base,
+		started:  make(chan struct{}, 1),
+		release:  make(chan struct{}),
+	}
+	service := newService(t, store)
+	content := []byte("cancel during complete")
+	status, err := service.Create("a.bin", int64(len(content)), "", sha256Hex(content))
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if _, err := service.WriteChunk(status.ID, 0, content); err != nil {
+		t.Fatalf("WriteChunk: %v", err)
+	}
+
+	result := make(chan error, 1)
+	go func() {
+		_, err := service.Complete(status.ID)
+		result <- err
+	}()
+	<-store.started
+	if err := service.Cancel(status.ID); err != nil {
+		t.Fatalf("Cancel: %v", err)
+	}
+	close(store.release)
+
+	if err := <-result; !errors.Is(err, ErrUploadNotFound) {
+		t.Fatalf("Complete error = %v, want ErrUploadNotFound", err)
+	}
+	if got := service.CacheUsage(); got != int64(len(content)) {
+		t.Fatalf("CacheUsage = %d, want %d after a verified promotion", got, len(content))
+	}
+}

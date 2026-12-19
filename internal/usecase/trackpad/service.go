@@ -72,7 +72,11 @@ type session struct {
 
 // Service 拥有唯一的控制会话和输入注入状态，所有部分注入都在同一把锁下串行化。
 type Service struct {
+	// mu 只保护 status 和 current 这类短暂读写的状态：查询权限、状态时
+	// 不会等一次点击的 hold 或整段文字注入。inputMu 串行化所有输入注入
+	// 以及位移累积、按下按键、显示器睡眠门这些输入状态。
 	mu      sync.Mutex
+	inputMu sync.Mutex
 	input   Input
 	status  Status
 	current *session
@@ -99,9 +103,11 @@ func New(input Input) *Service {
 
 // Refresh 重新检查权限，并启动或停止输入注入。它只在有人显式触发检查时调用。
 func (s *Service) Refresh() (Status, error) {
-	s.mu.Lock()
+	s.inputMu.Lock()
 	supported := s.input.Supported()
 	trusted := supported && s.input.Trusted()
+
+	s.mu.Lock()
 	s.status.Supported = supported
 	s.status.Trusted = trusted
 
@@ -120,6 +126,7 @@ func (s *Service) Refresh() (Status, error) {
 	}
 	status := s.status
 	s.mu.Unlock()
+	s.inputMu.Unlock()
 
 	if previous != nil {
 		previous.conn.Close(ClosePermission, "permission required")
@@ -144,6 +151,9 @@ func (s *Service) Supported() bool {
 // Join 让新连接成为当前控制器。没有 takeover 时，已有控制者会拒绝新连接，
 // 不释放按键也不关闭旧连接；只有显式 takeover 才直接替换。
 func (s *Service) Join(conn Conn, takeover bool) (uint64, error) {
+	s.inputMu.Lock()
+	defer s.inputMu.Unlock()
+
 	s.mu.Lock()
 	if !s.status.Running {
 		s.mu.Unlock()
@@ -173,6 +183,8 @@ func (s *Service) Join(conn Conn, takeover bool) (uint64, error) {
 
 // Leave 只在离开的连接仍是当前控制器时释放按键。
 func (s *Service) Leave(id uint64) error {
+	s.inputMu.Lock()
+	defer s.inputMu.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.current == nil || s.current.id != id {
@@ -190,11 +202,18 @@ func (s *Service) Handle(id uint64, command domaintrackpad.Command) (Ack, error)
 		return Ack{}, err
 	}
 
+	// inputMu 串行化所有输入注入；s.mu 只有会话检查这一小段，会 sleep 的
+	// 注入调用不在 s.mu 里，Status 和权限查询不会被它挡住。
+	s.inputMu.Lock()
+	defer s.inputMu.Unlock()
+
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if !s.status.Running || s.current == nil || s.current.id != id {
+		s.mu.Unlock()
 		return Ack{}, ErrSuperseded
 	}
+	s.mu.Unlock()
+
 	if s.displaySleep.shouldSuppressInput() {
 		s.resetMotionLocked()
 		return Ack{Awake: true}, nil
@@ -247,6 +266,8 @@ func (s *Service) Handle(id uint64, command domaintrackpad.Command) (Ack, error)
 
 // Close 停止服务并释放当前控制器按住的鼠标键。
 func (s *Service) Close() error {
+	s.inputMu.Lock()
+	defer s.inputMu.Unlock()
 	s.mu.Lock()
 	s.status.Running = false
 	previous := s.current
@@ -302,6 +323,8 @@ func (s *Service) releaseAllLocked() error {
 		}
 		if err := s.input.MouseUp(string(button)); err != nil {
 			errs = append(errs, fmt.Errorf("释放鼠标键 %s：%w", button, err))
+			// 注入失败时物理按键可能还按着：保留记录，后续 Leave/Close 还能再试。
+			continue
 		}
 		delete(s.pressed, button)
 	}

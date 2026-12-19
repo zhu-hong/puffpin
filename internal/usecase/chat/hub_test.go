@@ -223,3 +223,58 @@ func TestRenameIgnoresReplacedConn(t *testing.T) {
 		t.Fatalf("Members() = %+v, want the new connection's name", got)
 	}
 }
+
+func TestBroadcastFromRejectsDroppedSender(t *testing.T) {
+	h := NewHub(20)
+	sender := &fakeConn{}
+	listener := &fakeConn{}
+	if _, _, err := h.Join("sender-id", "甲", sender); err != nil {
+		t.Fatalf("join sender: %v", err)
+	}
+	if _, _, err := h.Join("listener-id", "乙", listener); err != nil {
+		t.Fatalf("join listener: %v", err)
+	}
+
+	sender.full = true
+	if _, changed := h.Broadcast([]byte("members")); !changed {
+		t.Fatal("Broadcast did not drop the full sender queue")
+	}
+	before := len(listener.sent)
+
+	members, changed, allowed := h.BroadcastFrom("sender-id", sender, []byte("late message"))
+	if allowed {
+		t.Fatal("BroadcastFrom allowed a connection that was already dropped")
+	}
+	if changed {
+		t.Fatal("BroadcastFrom reported a change for a rejected sender")
+	}
+	if len(listener.sent) != before {
+		t.Fatalf("listener received %d extra messages from a dropped sender", len(listener.sent)-before)
+	}
+	if len(members) != 1 || members[0].ID != "listener-id" {
+		t.Fatalf("members = %+v, want only the listener", members)
+	}
+}
+
+func TestBroadcastFromDeliversForCurrentSender(t *testing.T) {
+	h := NewHub(20)
+	sender := &fakeConn{}
+	listener := &fakeConn{}
+	if _, _, err := h.Join("sender-id", "甲", sender); err != nil {
+		t.Fatalf("join sender: %v", err)
+	}
+	if _, _, err := h.Join("listener-id", "乙", listener); err != nil {
+		t.Fatalf("join listener: %v", err)
+	}
+
+	_, changed, allowed := h.BroadcastFrom("sender-id", sender, []byte("hello"))
+	if !allowed {
+		t.Fatal("BroadcastFrom rejected the current sender")
+	}
+	if changed {
+		t.Fatal("BroadcastFrom reported a change for healthy clients")
+	}
+	if len(listener.sent) != 1 || string(listener.sent[0]) != "hello" {
+		t.Fatalf("listener sent = %q, want hello", listener.sent)
+	}
+}

@@ -116,22 +116,60 @@ func (h *Hub) Members() []Member {
 // Broadcast sends payload to every connection. Connections whose queue is
 // full are removed and closed with CloseSlowClient; changed reports that.
 func (h *Hub) Broadcast(payload []byte) (members []Member, changed bool) {
-	var dropped []Conn
-
 	h.mu.Lock()
+	dropped := h.broadcastLocked(payload)
+	members = h.membersLocked()
+	h.mu.Unlock()
+
+	closeSlowClients(dropped)
+	return members, len(dropped) > 0
+}
+
+// BroadcastFrom sends payload to the room only while conn is still the
+// connection registered under id. The check and the fan-out share the lock,
+// so a connection dropped by an earlier slow-client broadcast cannot keep
+// injecting messages while its close handshake is still in flight.
+func (h *Hub) BroadcastFrom(id string, conn Conn, payload []byte) (members []Member, changed, allowed bool) {
+	h.mu.Lock()
+	current, ok := h.peers[id]
+	if !ok || current.conn != conn {
+		members = h.membersLocked()
+		h.mu.Unlock()
+		return members, false, false
+	}
+	dropped := h.broadcastLocked(payload)
+	members = h.membersLocked()
+	h.mu.Unlock()
+
+	closeSlowClients(dropped)
+	return members, len(dropped) > 0, true
+}
+
+// IsCurrent reports whether conn is still the registered connection under id.
+func (h *Hub) IsCurrent(id string, conn Conn) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	current, ok := h.peers[id]
+	return ok && current.conn == conn
+}
+
+// broadcastLocked sends payload to every peer and removes peers whose queue is
+// full. Callers hold h.mu and close the returned connections after unlocking.
+func (h *Hub) broadcastLocked(payload []byte) []Conn {
+	var dropped []Conn
 	for id, p := range h.peers {
 		if err := p.conn.Send(payload); err != nil {
 			dropped = append(dropped, p.conn)
 			delete(h.peers, id)
 		}
 	}
-	members = h.membersLocked()
-	h.mu.Unlock()
+	return dropped
+}
 
+func closeSlowClients(dropped []Conn) {
 	for _, conn := range dropped {
 		conn.Close(CloseSlowClient, "slow client")
 	}
-	return members, len(dropped) > 0
 }
 
 // Close drops every connection and asks it to report CloseGoingAway. The map

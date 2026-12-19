@@ -228,9 +228,15 @@ func readChatMessages(hub *chat.Hub, files *chatfile.Service, conn *websocket.Co
 			return
 		}
 
-		members, changed := hub.Broadcast(payload)
+		members, changed, allowed := hub.BroadcastFrom(id, ws, payload)
+		if !allowed {
+			return
+		}
 		if changed {
 			broadcastMembers(hub, members)
+		}
+		if !hub.IsCurrent(id, ws) {
+			return
 		}
 	}
 }

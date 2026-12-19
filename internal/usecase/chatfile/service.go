@@ -664,6 +664,13 @@ func (s *Service) Complete(id string) (File, error) {
 		if s.sessionsByHash[key] == current {
 			delete(s.sessionsByHash, key)
 		}
+		// 校验期间调用方取消了这个记录：其它共享记录照常就绪，但这个 id
+		// 已经不在 records 里，不能再返回一个随后查不到的成功结果。
+		if s.records[id] != rec {
+			close(done)
+			s.mu.Unlock()
+			return File{}, ErrUploadNotFound
+		}
 		result := rec.File
 		result.State = StateReady
 		result.ModTime = now
