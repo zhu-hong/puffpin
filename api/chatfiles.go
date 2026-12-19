@@ -3,7 +3,6 @@ package api
 import (
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -114,36 +113,14 @@ func writeChatFileChunk(deps Deps) gin.HandlerFunc {
 			abortWithError(c, http.StatusBadRequest, CodeFileBadRequest, "分片序号不合法")
 			return
 		}
-		// Read at most one byte past a whole chunk so an oversized body is
-		// detected without buffering it all.
-		data, err := readChunkBody(c.Request.Body, c.Request.ContentLength, chatfile.ChunkSize+1)
-		if err != nil {
-			abortWithError(c, http.StatusBadRequest, CodeFileBadRequest, "读取分片失败")
-			return
-		}
-		if int64(len(data)) > chatfile.ChunkSize {
-			abortWithChatFileError(c, chatfile.ErrChunkSize)
-			return
-		}
-		if _, err := deps.ChatFiles.WriteChunk(c.Param("id"), index, data); err != nil {
+		// usecase 用有界缓冲把请求体流式写进 staging，16 MiB 分片不会整块
+		// 留在内存里。
+		if _, err := deps.ChatFiles.WriteChunkFrom(c.Param("id"), index, c.Request.Body); err != nil {
 			abortWithChatFileError(c, err)
 			return
 		}
 		c.Status(http.StatusNoContent)
 	}
-}
-
-// readChunkBody reads at most limit bytes. When the request declares a length
-// that fits, it allocates once instead of io.ReadAll's repeated growth.
-func readChunkBody(body io.Reader, contentLength int64, limit int64) ([]byte, error) {
-	if contentLength > 0 && contentLength <= limit {
-		buf := make([]byte, contentLength)
-		if _, err := io.ReadFull(body, buf); err != nil {
-			return nil, err
-		}
-		return buf, nil
-	}
-	return io.ReadAll(io.LimitReader(body, limit))
 }
 
 func completeChatFile(deps Deps) gin.HandlerFunc {
@@ -308,6 +285,8 @@ func abortWithChatFileError(c *gin.Context, err error) {
 		abortWithError(c, http.StatusNotFound, CodeFileNotFound, "文件不存在或还未就绪")
 	case errors.Is(err, chatfile.ErrGone):
 		abortWithError(c, http.StatusGone, CodeFileGone, "发送方的文件已失效")
+	case errors.Is(err, chatfile.ErrCacheBusy):
+		abortWithError(c, http.StatusServiceUnavailable, CodeFileCacheBusy, "文件缓存正在清空，请稍后重试")
 	default:
 		abortWithError(c, http.StatusInternalServerError, CodeInternal, "文件服务出错")
 	}

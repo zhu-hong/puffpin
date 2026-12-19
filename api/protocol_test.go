@@ -465,6 +465,7 @@ var protocolCodes = []string{
 	CodeFileGone,
 	CodeFileRangeNotSatisfiable,
 	CodeFilePreviewUnsupported,
+	CodeFileCacheBusy,
 	CodeInternal,
 	CodeForbiddenOrigin,
 	CodeForbiddenHost,
@@ -590,6 +591,27 @@ func TestEveryProtocolCodeIsProduced(t *testing.T) {
 	}
 	storageFailFileEngine := NewRouter(http.NotFoundHandler(), Deps{ChatFiles: storageFailService})
 
+	clearingStore := &blockingClearTestStore{
+		testBlobStore: newTestBlobStore(),
+		entered:       make(chan struct{}),
+		release:       make(chan struct{}),
+	}
+	clearingService, err := chatfile.New(clearingStore)
+	if err != nil {
+		t.Fatalf("chatfile.New clearing: %v", err)
+	}
+	clearingFileEngine := NewRouter(http.NotFoundHandler(), Deps{ChatFiles: clearingService})
+	clearDone := make(chan error, 1)
+	go func() {
+		_, err := clearingService.ClearCache()
+		clearDone <- err
+	}()
+	<-clearingStore.entered
+	defer func() {
+		close(clearingStore.release)
+		<-clearDone
+	}()
+
 	triggers := []struct {
 		code   string
 		engine *gin.Engine
@@ -630,6 +652,7 @@ func TestEveryProtocolCodeIsProduced(t *testing.T) {
 		{CodeFileGone, goneFileEngine, newTestRequest(http.MethodGet, "/api/chat/files/"+goneFile.ID+"/content", nil)},
 		{CodeFileRangeNotSatisfiable, rangeFileEngine, rangeRequest},
 		{CodeFilePreviewUnsupported, rangeFileEngine, newTestRequest(http.MethodGet, "/api/chat/files/"+rangeFile.ID+"/preview", nil)},
+		{CodeFileCacheBusy, clearingFileEngine, postFile(clearingFileEngine, `{"name":"a.bin","size":1,"hash":"`+hashA+`"}`)},
 	}
 
 	produced := map[string]bool{}
@@ -662,4 +685,17 @@ func TestEveryProtocolCodeIsProduced(t *testing.T) {
 			t.Errorf("code %q has no trigger in this test", code)
 		}
 	}
+}
+
+// blockingClearTestStore 卡住 ClearBlobs，让协议测试能在清缓存期间发 Create。
+type blockingClearTestStore struct {
+	*testBlobStore
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (s *blockingClearTestStore) ClearBlobs() (int64, error) {
+	close(s.entered)
+	<-s.release
+	return s.testBlobStore.ClearBlobs()
 }

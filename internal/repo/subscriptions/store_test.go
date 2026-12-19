@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sync"
 	"testing"
@@ -428,4 +429,59 @@ func subscriptionIDs(list []subscription.Subscription) []string {
 		ids = append(ids, sub.ID)
 	}
 	return ids
+}
+
+func TestStoreListSkipsReadWhenFileUnchanged(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("chmod 不能阻止 Windows 读取文件")
+	}
+	store, path := newTestStore(t)
+	sub := testSubscription("sub_1", "某剧", time.Now(), bfzy.Episode{Name: "第一集", URL: "https://cdn/1.m3u8"})
+	if err := store.Put(sub); err != nil {
+		t.Fatalf("Put: %v", err)
+	}
+	if err := os.Chmod(path, 0o000); err != nil {
+		t.Fatalf("chmod subscriptions file: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o600) })
+
+	got, err := store.List()
+	if err != nil {
+		t.Fatalf("List with unchanged file: %v", err)
+	}
+	if len(got) != 1 || got[0].ID != sub.ID {
+		t.Fatalf("List = %+v, want the cached subscription", got)
+	}
+	if _, ok, err := store.Get(sub.ID); err != nil || !ok {
+		t.Fatalf("Get with unchanged file = (%v, %v), want found", ok, err)
+	}
+}
+
+func TestStoreRefreshSurfacesCorruptFileRepeatedly(t *testing.T) {
+	store, path := newTestStore(t)
+	if err := store.Put(testSubscription("sub_1", "某剧", time.Now())); err != nil {
+		t.Fatalf("Put: %v", err)
+	}
+	if _, err := store.List(); err != nil {
+		t.Fatalf("List before corrupt: %v", err)
+	}
+	corrupt := []byte(`{"version":2,"subscriptions":[`)
+	if err := os.WriteFile(path, corrupt, 0o600); err != nil {
+		t.Fatalf("write corrupt file: %v", err)
+	}
+	for i := 0; i < 2; i++ {
+		if _, err := store.List(); err == nil {
+			t.Fatalf("List %d succeeded after the file became corrupt", i+1)
+		}
+	}
+	if err := store.Put(testSubscription("sub_2", "另一部", time.Now())); err == nil {
+		t.Fatal("Put succeeded after the file became corrupt")
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read corrupt file: %v", err)
+	}
+	if !bytes.Equal(after, corrupt) {
+		t.Fatal("corrupt file was overwritten")
+	}
 }

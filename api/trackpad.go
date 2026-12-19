@@ -180,15 +180,14 @@ func readTrackpadMessages(svc *trackpad.Service, conn *websocket.Conn, socket *t
 		}
 
 		command := frame.command()
-		if err := domaintrackpad.Validate(command); err != nil {
+		ack, err := svc.Handle(sessionID, command)
+		if errors.Is(err, trackpad.ErrSuperseded) {
+			return
+		}
+		if errors.Is(err, trackpad.ErrInvalidCommand) {
 			if sendTrackpadError(socket, "trackpad_bad_message", "消息格式不对") {
 				continue
 			}
-			return
-		}
-
-		ack, err := svc.Handle(sessionID, command)
-		if errors.Is(err, trackpad.ErrSuperseded) {
 			return
 		}
 		if err != nil {

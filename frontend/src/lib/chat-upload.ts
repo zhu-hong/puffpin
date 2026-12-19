@@ -226,25 +226,27 @@ async function uploadChunks(
 		throw new Error('服务端分片大小不合法')
 	}
 	const chunks = status.chunks
-	const confirmed = new Set<number>()
-	for (const index of status.receivedChunks) {
-		if (Number.isInteger(index) && index >= 0 && index < chunks) {
-			confirmed.add(index)
-		}
-	}
 	const lengthOf = (index: number) =>
 		Math.min(chunkSize, size - index * chunkSize)
-	const confirmedBytes = () => {
-		let total = 0
-		for (const index of confirmed) {
-			total += lengthOf(index)
+	const confirmed = new Set<number>()
+	let confirmedLoaded = 0
+	for (const index of status.receivedChunks) {
+		if (
+			Number.isInteger(index) &&
+			index >= 0 &&
+			index < chunks &&
+			!confirmed.has(index)
+		) {
+			confirmed.add(index)
+			confirmedLoaded += lengthOf(index)
 		}
-		return total
 	}
 	const inFlight = new Map<number, number>()
 	const reporter = createProgressReporter((loaded) => patchTask(id, { loaded }))
+	// 已确认分片的字节数只在确认时累加；进度回调很密，不能再每次遍历
+	// confirmed 集合（分片多时会退化成 O(n²)）。
 	const totalLoaded = () => {
-		let total = confirmedBytes()
+		let total = confirmedLoaded
 		for (const loaded of inFlight.values()) {
 			total += loaded
 		}
@@ -293,6 +295,7 @@ async function uploadChunks(
 				reporter.report(totalLoaded())
 			})
 			confirmed.add(index)
+			confirmedLoaded += lengthOf(index)
 			inFlight.delete(index)
 			reporter.flush(totalLoaded())
 		}

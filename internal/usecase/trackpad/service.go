@@ -17,6 +17,8 @@ var (
 	ErrSuperseded = errors.New("trackpad controller was superseded")
 	// ErrControlled 表示控制权正在被另一个连接占用。
 	ErrControlled = errors.New("trackpad is controlled by another device")
+	// ErrInvalidCommand 表示命令没有通过字段校验，不是输入注入失败。
+	ErrInvalidCommand = errors.New("invalid trackpad command")
 )
 
 // 关闭码使用 WebSocket 标准范围和私有应用范围。
@@ -196,10 +198,10 @@ func (s *Service) Leave(id uint64) error {
 	return err
 }
 
-// Handle 执行一条已经过协议边界校验的命令。
+// Handle 校验并执行一条命令；字段校验失败返回 ErrInvalidCommand。
 func (s *Service) Handle(id uint64, command domaintrackpad.Command) (Ack, error) {
 	if err := domaintrackpad.Validate(command); err != nil {
-		return Ack{}, err
+		return Ack{}, fmt.Errorf("%w: %v", ErrInvalidCommand, err)
 	}
 
 	// inputMu 串行化所有输入注入；s.mu 只有会话检查这一小段，会 sleep 的

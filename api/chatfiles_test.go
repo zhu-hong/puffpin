@@ -689,3 +689,24 @@ func probeCreateReadyNamedFile(t *testing.T, engine *gin.Engine, name, content s
 	t.Helper()
 	return createReadyChatFile(t, engine, name, "application/octet-stream", content).ID
 }
+
+// TestChatFileChunkWithoutContentLength 覆盖没有 Content-Length 的分片 PUT：
+// handler 要把请求体传下去，不能要求声明长度。
+func TestChatFileChunkWithoutContentLength(t *testing.T) {
+	engine, _ := newChatFileTestEngine(t)
+	const content = "chunk without a declared length"
+	created := createStatus(t, engine, "chunked.txt", int64(len(content)), "text/plain", fileSHA256(content))
+	body := struct{ io.Reader }{strings.NewReader(content)}
+	req := newTestRequest(http.MethodPut, "/api/chat/files/"+created.ID+"/chunks/0", body)
+	if req.ContentLength != -1 {
+		t.Fatalf("ContentLength = %d, want -1 for the unknown-length body", req.ContentLength)
+	}
+	rec := httptest.NewRecorder()
+	engine.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("unknown-length chunk = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := serveChatFileRequest(engine, http.MethodPost, "/api/chat/files/"+created.ID+"/complete", "", nil); rec.Code != http.StatusOK {
+		t.Fatalf("complete = %d %s", rec.Code, rec.Body.String())
+	}
+}

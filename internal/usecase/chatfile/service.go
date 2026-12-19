@@ -1,6 +1,7 @@
 package chatfile
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -105,9 +106,12 @@ type UploadStatus struct {
 }
 
 type uploadSession struct {
-	// writeMu 串行化同一会话的分片写入。它只保护磁盘写，不挡其它会话和
-	// Status/Open/Create 这些全局操作。
-	writeMu sync.Mutex
+	// writeMu 允许多个分片并发写入（读锁），Complete 校验前取写锁。
+	// 分片可以同时从网络流入，校验和 promote 又不会和在途写入重叠。
+	writeMu sync.RWMutex
+	// indexLocks 串行化同一分片索引的并发重传；不同索引各用各的锁，可以
+	// 同时写。map 本身由 s.mu 保护。
+	indexLocks map[int64]*sync.Mutex
 
 	ID              string
 	Hash            string
@@ -145,7 +149,13 @@ type Service struct {
 	sessionsByHash map[contentKey]*uploadSession
 	storedBytes    int64
 	reservedBytes  int64
-	now            func() time.Time
+	// clearing 在 ClearCache 扫盘期间为 true，阻止新上传会话进来。
+	clearing bool
+	// blobVersion 在持久 blob 集合变化时递增（Complete 新增 blob、ClearCache
+	// 清空）。Create 在锁外做 BlobSize/FreeSpace 前记下它，重新拿锁后值变了
+	// 就说明快照过期，需要重读。
+	blobVersion uint64
+	now         func() time.Time
 }
 
 // New builds a Service and loads the persistent blob usage for cache stats.
@@ -324,72 +334,108 @@ func (s *Service) Create(rawName string, size int64, rawMime, hash string) (Uplo
 		return UploadStatus{}, ErrBadRequest
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	now := s.now()
-	s.sweepIdleLocked(now)
+	key := contentKey{hash: hash, size: size}
+	for {
+		s.mu.Lock()
+		now := s.now()
+		s.sweepIdleLocked(now)
+		if s.clearing {
+			s.mu.Unlock()
+			return UploadStatus{}, ErrCacheBusy
+		}
+		version := s.blobVersion
+		s.mu.Unlock()
 
-	blobSize, exists, err := s.store.BlobSize(hash)
-	if err != nil {
-		return UploadStatus{}, fmt.Errorf("%w: stat blob: %v", ErrStorage, err)
-	}
-	if exists {
-		if blobSize != size {
+		// BlobSize 未命中时可能扫描整个 blobs 目录，FreeSpace 也是系统调用；
+		// 两者都在锁外做，不能挡住其它上传和状态查询。
+		blobSize, exists, err := s.store.BlobSize(hash)
+		if err != nil {
+			return UploadStatus{}, fmt.Errorf("%w: stat blob: %v", ErrStorage, err)
+		}
+		if exists && blobSize != size {
 			return UploadStatus{}, fmt.Errorf("%w: cached blob %s is %d bytes, request is %d", ErrStorage, hash, blobSize, size)
 		}
-		rec, err := s.newReadyRecordLocked(name, mimeType, size, hash)
+		free := int64(0)
+		if !exists {
+			free, err = s.store.FreeSpace()
+			if err != nil {
+				return UploadStatus{}, fmt.Errorf("%w: free space: %v", ErrStorage, err)
+			}
+		}
+
+		s.mu.Lock()
+		now = s.now()
+		s.sweepIdleLocked(now)
+		if s.clearing {
+			s.mu.Unlock()
+			return UploadStatus{}, ErrCacheBusy
+		}
+		if s.blobVersion != version {
+			// 锁外做 I/O 期间 blob 集合变了（别的上传完成或缓存清空），
+			// exists/free 快照已经过期，重新读一次。
+			s.mu.Unlock()
+			continue
+		}
+		if exists {
+			rec, err := s.newReadyRecordLocked(name, mimeType, size, hash)
+			if err != nil {
+				s.mu.Unlock()
+				return UploadStatus{}, err
+			}
+			status := statusOf(rec)
+			s.mu.Unlock()
+			return status, nil
+		}
+		if session, ok := s.sessionsByHash[key]; ok {
+			session.LastActivity = now
+			rec, err := s.newUploadRecordLocked(session, name, mimeType)
+			if err != nil {
+				s.mu.Unlock()
+				return UploadStatus{}, err
+			}
+			status := statusOf(rec)
+			s.mu.Unlock()
+			return status, nil
+		}
+		if s.reservedBytes > free || size > free-s.reservedBytes {
+			s.mu.Unlock()
+			return UploadStatus{}, ErrDiskFull
+		}
+
+		sessionID, err := s.newSessionIDLocked()
 		if err != nil {
+			s.mu.Unlock()
 			return UploadStatus{}, err
 		}
-		return statusOf(rec), nil
-	}
-
-	key := contentKey{hash: hash, size: size}
-	if session, ok := s.sessionsByHash[key]; ok {
-		session.LastActivity = now
+		chunks := domain.ChunkCount(size)
+		if err := s.store.CreateUpload(sessionID); err != nil {
+			s.mu.Unlock()
+			return UploadStatus{}, fmt.Errorf("%w: create upload: %v", ErrStorage, err)
+		}
+		session := &uploadSession{
+			ID:              sessionID,
+			Hash:            hash,
+			Size:            size,
+			Received:        make([]bool, int(chunks)),
+			Records:         make(map[string]*fileRecord),
+			BlobDisplayName: domain.BlobDisplayName(name),
+			LastActivity:    now,
+		}
 		rec, err := s.newUploadRecordLocked(session, name, mimeType)
 		if err != nil {
+			if deleteErr := s.store.DeleteUpload(sessionID); deleteErr != nil {
+				err = errors.Join(err, fmt.Errorf("%w: delete upload: %v", ErrStorage, deleteErr))
+			}
+			s.mu.Unlock()
 			return UploadStatus{}, err
 		}
-		return statusOf(rec), nil
+		s.sessions[sessionID] = session
+		s.sessionsByHash[key] = session
+		s.reservedBytes += size
+		status := statusOf(rec)
+		s.mu.Unlock()
+		return status, nil
 	}
-
-	free, err := s.store.FreeSpace()
-	if err != nil {
-		return UploadStatus{}, fmt.Errorf("%w: free space: %v", ErrStorage, err)
-	}
-	if s.reservedBytes > free || size > free-s.reservedBytes {
-		return UploadStatus{}, ErrDiskFull
-	}
-
-	sessionID, err := s.newSessionIDLocked()
-	if err != nil {
-		return UploadStatus{}, err
-	}
-	chunks := domain.ChunkCount(size)
-	if err := s.store.CreateUpload(sessionID); err != nil {
-		return UploadStatus{}, fmt.Errorf("%w: create upload: %v", ErrStorage, err)
-	}
-	session := &uploadSession{
-		ID:              sessionID,
-		Hash:            hash,
-		Size:            size,
-		Received:        make([]bool, int(chunks)),
-		Records:         make(map[string]*fileRecord),
-		BlobDisplayName: domain.BlobDisplayName(name),
-		LastActivity:    now,
-	}
-	rec, err := s.newUploadRecordLocked(session, name, mimeType)
-	if err != nil {
-		if deleteErr := s.store.DeleteUpload(sessionID); deleteErr != nil {
-			return UploadStatus{}, errors.Join(err, fmt.Errorf("%w: delete upload: %v", ErrStorage, deleteErr))
-		}
-		return UploadStatus{}, err
-	}
-	s.sessions[sessionID] = session
-	s.sessionsByHash[key] = session
-	s.reservedBytes += size
-	return statusOf(rec), nil
 }
 
 // Status returns the current upload state of a recorded file.
@@ -406,11 +452,17 @@ func (s *Service) Status(id string) (UploadStatus, error) {
 	return statusOf(rec), nil
 }
 
-// WriteChunk stores one chunk at its fixed offset. Chunks may arrive in any
-// order; a repeated chunk is a no-op and returns success. Writes to an already
-// ready file are also accepted as no-ops so retries after shared promotion do
-// not fail.
+// WriteChunk 从内存写入一个分片，是给已经持有字节的调用方用的
+// WriteChunkFrom 包装。
 func (s *Service) WriteChunk(id string, index int64, data []byte) (UploadStatus, error) {
+	return s.WriteChunkFrom(id, index, bytes.NewReader(data))
+}
+
+// WriteChunkFrom 把 body 流式写到 staging 文件的固定偏移。请求体不会整片读进
+// 内存，只复用一个有界缓冲。分片可以任意顺序到达；重复分片直接返回成功且
+// 不读 body。已经就绪的记录再写入也是无操作，避免共享会话 promote 后的重试
+// 报错。
+func (s *Service) WriteChunkFrom(id string, index int64, body io.Reader) (UploadStatus, error) {
 	s.mu.Lock()
 	now := s.now()
 	s.sweepIdleLocked(now)
@@ -430,12 +482,23 @@ func (s *Service) WriteChunk(id string, index int64, data []byte) (UploadStatus,
 		s.mu.Unlock()
 		return UploadStatus{}, fmt.Errorf("%w: missing upload session", ErrStorage)
 	}
+	if chunks := domain.ChunkCount(rec.Size); index < 0 || index >= chunks {
+		s.mu.Unlock()
+		return UploadStatus{}, ErrBadRequest
+	}
+	if session.Received[int(index)] {
+		rec.lastAccess = now
+		session.LastActivity = now
+		status := statusOf(rec)
+		s.mu.Unlock()
+		return status, nil
+	}
 	s.mu.Unlock()
 
-	// 同一会话的分片写串行化，但全局锁不在磁盘写期间持有：不同会话可以
-	// 并行落盘，Status/Open/Create 也不会被一次 16 MiB 的 WriteAt 挡住。
-	session.writeMu.Lock()
-	defer session.writeMu.Unlock()
+	// 同一会话的分片并发写用读锁，Complete 的写锁会等所有在途分片结束。
+	// 读锁只拦 Complete，不挡其它会话和 Status/Open/Create 这些全局操作。
+	session.writeMu.RLock()
+	defer session.writeMu.RUnlock()
 
 	s.mu.Lock()
 	now = s.now()
@@ -463,27 +526,60 @@ func (s *Service) WriteChunk(id string, index int64, data []byte) (UploadStatus,
 		s.mu.Unlock()
 		return status, nil
 	}
-	expected, ok := domain.ChunkLength(rec.Size, index)
-	if !ok {
-		s.mu.Unlock()
-		return UploadStatus{}, ErrBadRequest
+	if session.indexLocks == nil {
+		session.indexLocks = make(map[int64]*sync.Mutex)
 	}
-	if int64(len(data)) != expected {
-		s.mu.Unlock()
-		return UploadStatus{}, ErrChunkSize
+	indexLock := session.indexLocks[index]
+	if indexLock == nil {
+		indexLock = &sync.Mutex{}
+		session.indexLocks[index] = indexLock
 	}
 	rec.lastAccess = now
 	session.LastActivity = now
 	s.mu.Unlock()
 
-	if err := s.store.WriteUploadAt(session.ID, index*ChunkSize, data); err != nil {
+	// 同一索引的重传等前一个写完后再判断是不是重复分片；不同索引不互相等。
+	indexLock.Lock()
+	defer indexLock.Unlock()
+
+	s.mu.Lock()
+	now = s.now()
+	s.sweepIdleLocked(now)
+	rec, ok = s.records[id]
+	if !ok || rec.linked || rec.session != session {
+		s.mu.Unlock()
+		return UploadStatus{}, ErrUploadNotFound
+	}
+	if rec.State == StateReady {
+		rec.lastAccess = now
+		status := statusOf(rec)
+		s.mu.Unlock()
+		return status, nil
+	}
+	if session.Received[int(index)] {
+		rec.lastAccess = now
+		session.LastActivity = now
+		status := statusOf(rec)
+		s.mu.Unlock()
+		return status, nil
+	}
+	expected, ok := domain.ChunkLength(rec.Size, index)
+	if !ok {
+		s.mu.Unlock()
+		return UploadStatus{}, ErrBadRequest
+	}
+	rec.lastAccess = now
+	session.LastActivity = now
+	s.mu.Unlock()
+
+	if err := writeChunkFromReader(s.store, session.ID, index*ChunkSize, expected, body); err != nil {
 		s.mu.Lock()
 		_, stillThere := s.records[id]
 		s.mu.Unlock()
 		if !stillThere {
 			return UploadStatus{}, ErrUploadNotFound
 		}
-		return UploadStatus{}, fmt.Errorf("%w: write chunk: %v", ErrStorage, err)
+		return UploadStatus{}, err
 	}
 
 	s.mu.Lock()
@@ -502,6 +598,52 @@ func (s *Service) WriteChunk(id string, index int64, data []byte) (UploadStatus,
 	rec.lastAccess = s.now()
 	session.LastActivity = rec.lastAccess
 	return statusOf(rec), nil
+}
+
+// chunkWriteBufferSize 限制流式写分片时的内存占用。一个分片是 16 MiB，
+// 整片读进内存会让峰值堆内存乘以并发上传数。
+const chunkWriteBufferSize = 64 << 10
+
+// writeChunkFromReader 从 body 精确读 want 字节写到 staging 的 offset，再确认
+// body 已经结束。长度不对返回 ErrChunkSize，读错误返回 ErrBadRequest，写盘失败
+// 返回 ErrStorage。调用方只在本函数返回 nil 后才把分片标为已收到。
+func writeChunkFromReader(store BlobStore, uploadID string, offset, want int64, body io.Reader) error {
+	buf := make([]byte, chunkWriteBufferSize)
+	remaining := want
+	for remaining > 0 {
+		size := int64(len(buf))
+		if size > remaining {
+			size = remaining
+		}
+		n, err := io.ReadFull(body, buf[:size])
+		if n > 0 {
+			if writeErr := store.WriteUploadAt(uploadID, offset, buf[:n]); writeErr != nil {
+				return fmt.Errorf("%w: write chunk: %v", ErrStorage, writeErr)
+			}
+			offset += int64(n)
+			remaining -= int64(n)
+		}
+		if err != nil {
+			if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+				return ErrChunkSize
+			}
+			return fmt.Errorf("%w: read chunk: %v", ErrBadRequest, err)
+		}
+	}
+	// 读满之后多探一个字节，请求体比预期长同样是 ErrChunkSize。
+	var extra [1]byte
+	for {
+		n, err := body.Read(extra[:])
+		if n > 0 {
+			return ErrChunkSize
+		}
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				return nil
+			}
+			return fmt.Errorf("%w: read chunk: %v", ErrBadRequest, err)
+		}
+	}
 }
 
 // hashStagedFile hashes the full file for small uploads, or only the sampled
@@ -611,6 +753,8 @@ func (s *Service) Complete(id string) (File, error) {
 		session.LastActivity = now
 		s.mu.Unlock()
 
+		// 等所有在途分片释放读锁后再校验，避免校验和 promote 期间还有分片写盘。
+		session.writeMu.Lock()
 		verifyErr := s.hashUpload(uploadID, size, expectedHash)
 		created := false
 		if verifyErr == nil {
@@ -619,6 +763,7 @@ func (s *Service) Complete(id string) (File, error) {
 				verifyErr = fmt.Errorf("%w: promote upload: %v", ErrStorage, verifyErr)
 			}
 		}
+		session.writeMu.Unlock()
 
 		s.mu.Lock()
 		current, ok := s.sessions[uploadID]
@@ -649,6 +794,7 @@ func (s *Service) Complete(id string) (File, error) {
 		}
 		if created {
 			s.storedBytes += current.Size
+			s.blobVersion++
 		}
 		s.reservedBytes -= current.Size
 		now = s.now()
@@ -686,15 +832,16 @@ func (s *Service) Complete(id string) (File, error) {
 // leaves the persistent blob cache for instant sharing.
 func (s *Service) Cancel(id string) error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	now := s.now()
 	s.sweepIdleLocked(now)
 	rec, ok := s.records[id]
 	if !ok {
+		s.mu.Unlock()
 		return ErrUploadNotFound
 	}
 	if rec.linked {
 		delete(s.records, id)
+		s.mu.Unlock()
 		return nil
 	}
 	if rec.session != nil {
@@ -704,21 +851,26 @@ func (s *Service) Cancel(id string) error {
 		if len(session.Records) > 0 {
 			session.LastActivity = now
 		}
+		var deleteUploadID string
 		if len(session.Records) == 0 && !session.Completing {
-			err := s.store.DeleteUpload(session.ID)
+			deleteUploadID = session.ID
 			delete(s.sessions, session.ID)
 			key := contentKey{hash: session.Hash, size: session.Size}
 			if s.sessionsByHash[key] == session {
 				delete(s.sessionsByHash, key)
 			}
 			s.reservedBytes -= session.Size
-			if err != nil {
+		}
+		s.mu.Unlock()
+		if deleteUploadID != "" {
+			if err := s.store.DeleteUpload(deleteUploadID); err != nil {
 				return fmt.Errorf("%w: delete upload: %v", ErrStorage, err)
 			}
 		}
 		return nil
 	}
 	delete(s.records, id)
+	s.mu.Unlock()
 	return nil
 }
 
@@ -735,13 +887,21 @@ func (s *Service) CacheUsage() int64 {
 // while upload sessions are still active.
 func (s *Service) ClearCache() (int64, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.sweepIdleLocked(s.now())
-	if len(s.sessions) > 0 {
+	if s.clearing || len(s.sessions) > 0 {
+		s.mu.Unlock()
 		return 0, ErrCacheBusy
 	}
+	// 清盘期间不再持 s.mu：新上传被 clearing 挡在 Create 入口，其它只读
+	// 查询（Status/CacheUsage/Open 的记录查询）继续可用。
+	s.clearing = true
+	s.mu.Unlock()
+
 	freed, err := s.store.ClearBlobs()
 	usage, usageErr := s.store.BlobUsage()
+
+	s.mu.Lock()
+	s.blobVersion++
 	if usageErr != nil {
 		if err == nil {
 			err = fmt.Errorf("read blob usage: %w", usageErr)
@@ -749,6 +909,9 @@ func (s *Service) ClearCache() (int64, error) {
 	} else {
 		s.storedBytes = usage
 	}
+	s.clearing = false
+	s.mu.Unlock()
+
 	if err != nil {
 		return 0, fmt.Errorf("%w: clear cache: %v", ErrStorage, err)
 	}
@@ -821,32 +984,36 @@ type OpenedFile struct {
 // and modification time recorded at registration.
 func (s *Service) Open(id string) (OpenedFile, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	now := s.now()
 	s.sweepIdleLocked(now)
 	rec, ok := s.records[id]
 	if !ok || rec.State != StateReady {
+		s.mu.Unlock()
 		return OpenedFile{}, ErrNotFound
 	}
-	if rec.linked {
-		size, modTime, regular, err := s.store.StatPath(rec.source)
-		if err != nil || !regular || size != rec.Size || !modTime.Equal(rec.ModTime) {
+	file := rec.File
+	linked := rec.linked
+	source := rec.source
+	rec.lastAccess = now
+	s.mu.Unlock()
+
+	if linked {
+		size, modTime, regular, err := s.store.StatPath(source)
+		if err != nil || !regular || size != file.Size || !modTime.Equal(file.ModTime) {
 			return OpenedFile{}, ErrGone
 		}
-		reader, err := s.store.OpenPath(rec.source)
+		reader, err := s.store.OpenPath(source)
 		if err != nil {
 			return OpenedFile{}, ErrGone
 		}
-		rec.lastAccess = now
-		return OpenedFile{File: rec.File, Reader: reader}, nil
+		return OpenedFile{File: file, Reader: reader}, nil
 	}
-	reader, err := s.store.OpenBlob(rec.Hash)
+	reader, err := s.store.OpenBlob(file.Hash)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return OpenedFile{}, ErrNotFound
 		}
 		return OpenedFile{}, fmt.Errorf("%w: open blob: %v", ErrStorage, err)
 	}
-	rec.lastAccess = now
-	return OpenedFile{File: rec.File, Reader: reader}, nil
+	return OpenedFile{File: file, Reader: reader}, nil
 }

@@ -90,11 +90,11 @@ files/
 ### 分片与 complete
 
 - `chunkSize = 16 MiB`；`chunks = ceil(size / chunkSize)`，0 字节文件 0 片。
-- `PUT /api/chat/files/:id/chunks/:index` 接受任意顺序的 `[0, chunks)` 分片，写入 staging 文件的 `index * chunkSize` 偏移（用 `WriteAt`，不合并）。新片请求体长度必须等于该片预期长度，不含最后一片时的 `16 MiB`，最后一片为 `size - index*chunkSize`，不符返回 `file_chunk_size_mismatch` 且位图不置位。写入失败返回 `file_storage_failed` 且位图不置位。
+- `PUT /api/chat/files/:id/chunks/:index` 接受任意顺序的 `[0, chunks)` 分片，写入 staging 文件的 `index * chunkSize` 偏移（用 `WriteAt`，不合并）。请求体边读边用固定 64 KiB 缓冲写入，不把 16 MiB 整片读进内存。不同索引可以并发写；同一索引的并发重传串行化，后到的请求看到分片已收到后不读 body。新片请求体长度必须等于该片预期长度，不含最后一片时的 `16 MiB`，最后一片为 `size - index*chunkSize`，不符返回 `file_chunk_size_mismatch` 且位图不置位。写入失败返回 `file_storage_failed` 且位图不置位。
 - 已收到的分片重复 PUT 返回 204，不重写、不校验重复请求的 body 长度（重试幂等）。已 ready 的记录再 PUT 分片也返回 204，不写盘（共享会话 complete 与其它客户端在途重试竞争时不误报失败）。索引越界或不是数字返回 400 `file_bad_request`。
 - `POST /api/chat/files/:id/complete`：位图不全返回 409 `file_incomplete`；再看 `staging` 实际大小等于声明大小（否则 `file_incomplete`）；然后按大小复算内容 hash（≤32 MiB 读全文件 SHA-256，>32 MiB 只读抽样区间 SHA-256）。哈希不等于创建时声明的 hash 返回 422 `file_hash_mismatch`，会话保持 uploading（客户端会删掉自己的记录并重试，服务端不自动删 staging）。
 - 哈希一致后把 staging 文件移入 `blobs/<hash>`（`os.Rename`；如果同 hash 文件已存在且大小相同则丢弃 staging，这说明已有同样的内容）。所有共享该会话的记录置 ready，记录 modTime 统一；会话从索引里移除，`reservedBytes` 转成 `storedBytes`（若新建了 blob）。重复 complete 幂等。
-- 哈希计算与 promote 在释放 `Service.mu` 之后进行；会话先标记 `completing`，其它 complete 调用等待 `done` 通道后重新检查状态。只有标记期间位图已满，所以重复分片写入走“已收到”分支不再改文件，避免和校验并发。
+- 哈希计算与 promote 在释放 `Service.mu` 之后进行；会话先标记 `completing`，其它 complete 调用等待 `done` 通道后重新检查状态。分片写入持有会话读锁，complete 在校验前取写锁等在途分片结束；重复分片写入走“已收到”分支不再改文件，避免和校验并发。
 - `DELETE /api/chat/files/:id`：删除该记录。上传中记录若引用它的会话已没有记录，则删 staging、删会话并释放 reserved；`completing` 中的会话等校验结束后再清。删除 ready 记录**不删 blob**：内容留在持久缓存里继续供秒传和其它记录使用；旧消息里的该记录 URL 从此 404。删除 linked 只删登记不动源文件。浏览器每次重新选文件都会 POST 新建记录（秒传或挂到已存在会话），取消任务只删本次新建的记录，不会影响旧消息引用的记录。
 
 ### 持久缓存与清空
@@ -175,6 +175,7 @@ files/
 | `file_not_found` | 404 | 下载的记录不存在、未就绪或 blob 缺失 |
 | `file_gone` | 410 | `linked` 源文件被移动或修改 |
 | `file_range_not_satisfiable` | 416 | 下载的 Range 不合法或越界（带 `Content-Range`） |
+| `file_cache_busy` | 503 | 正在清空缓存，暂时不接受新的上传创建 |
 
 旧的顺序上传错误码 `file_chunk_out_of_order`、`file_conflict` 已随乱序并发上传移除。
 

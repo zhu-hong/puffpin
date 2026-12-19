@@ -533,7 +533,7 @@ func TestHandleRejectsInvalidCommand(t *testing.T) {
 	input := &fakeInput{supported: true, trusted: true}
 	svc := startService(t, input)
 	id := joinSession(t, svc, &fakeConn{})
-	if _, err := svc.Handle(id, domaintrackpad.Command{Type: domaintrackpad.CommandKey, Key: "escape"}); err == nil {
-		t.Fatal("invalid key was accepted")
+	if _, err := svc.Handle(id, domaintrackpad.Command{Type: domaintrackpad.CommandKey, Key: "escape"}); !errors.Is(err, ErrInvalidCommand) {
+		t.Fatalf("invalid key error = %v, want ErrInvalidCommand", err)
 	}
 }

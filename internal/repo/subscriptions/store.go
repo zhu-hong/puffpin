@@ -26,9 +26,11 @@ type Store struct {
 	path string
 	subs []subscription.Subscription
 	err  error
-	// raw 是最近一次读取或写入的文件内容；别的实例改了文件时靠它发现并
-	// 重新加载，避免用启动时的旧快照覆盖别人的修改。
-	raw []byte
+	// raw 是最近一次读取或写入的文件内容；fileInfo 是那次读到的文件状态。
+	// 读路径先 stat 比较它，未变就不再全量读盘；另一个实例的写是原子
+	// rename，落盘后 inode 或 mtime 会变，下一次读自然重读。
+	raw      []byte
+	fileInfo os.FileInfo
 }
 
 var _ subscription.Store = (*Store)(nil)
@@ -45,11 +47,6 @@ func NewStore(path string) *Store {
 func (s *Store) List() ([]subscription.Subscription, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	unlock, err := s.lockFile()
-	if err != nil {
-		return nil, err
-	}
-	defer unlock()
 	if err := s.refreshLocked(); err != nil {
 		return nil, err
 	}
@@ -64,11 +61,6 @@ func (s *Store) List() ([]subscription.Subscription, error) {
 func (s *Store) Get(id string) (subscription.Subscription, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	unlock, err := s.lockFile()
-	if err != nil {
-		return subscription.Subscription{}, false, err
-	}
-	defer unlock()
 	if err := s.refreshLocked(); err != nil {
 		return subscription.Subscription{}, false, err
 	}
@@ -195,6 +187,14 @@ func (s *Store) load() {
 		return
 	}
 	defer unlock()
+	info, err := os.Stat(s.path)
+	if errors.Is(err, os.ErrNotExist) {
+		return
+	}
+	if err != nil {
+		s.err = fmt.Errorf("read subscriptions: %w", err)
+		return
+	}
 	data, err := os.ReadFile(s.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return
@@ -210,6 +210,7 @@ func (s *Store) load() {
 	}
 	s.subs = subs
 	s.raw = data
+	s.fileInfo = info
 }
 
 func decodeSubscriptions(data []byte) ([]subscription.Subscription, error) {
@@ -240,27 +241,57 @@ func (s *Store) refreshLocked() error {
 	if s.err != nil {
 		return s.err
 	}
-	data, err := os.ReadFile(s.path)
+	info, err := os.Stat(s.path)
 	if errors.Is(err, os.ErrNotExist) {
 		if len(s.raw) != 0 {
 			s.subs = nil
 			s.raw = nil
 		}
+		s.fileInfo = nil
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read subscriptions: %w", err)
+	}
+	if sameFileState(s.fileInfo, info) {
+		return nil
+	}
+	data, err := os.ReadFile(s.path)
+	if errors.Is(err, os.ErrNotExist) {
+		s.subs = nil
+		s.raw = nil
+		s.fileInfo = nil
 		return nil
 	}
 	if err != nil {
 		return fmt.Errorf("read subscriptions: %w", err)
 	}
 	if bytes.Equal(data, s.raw) {
+		s.fileInfo = info
 		return nil
 	}
 	subs, err := decodeSubscriptions(data)
 	if err != nil {
+		// 解析失败不更新 fileInfo：下一次读还要再报同一个错，写方法也不
+		// 能以为这份坏文件已经处理过而把它覆盖掉。
 		return err
 	}
 	s.subs = subs
 	s.raw = data
+	// 记下 stat 到的状态（不是读之后的）：stat 之后文件若又被改写，这份
+	// 状态会落后于内容，下一次 refresh 会再读一次，而不会把新内容当成已读。
+	s.fileInfo = info
 	return nil
+}
+
+// sameFileState 判断文件还是上次读到的那个文件，而且大小和 mtime 都没变。
+func sameFileState(cached, current os.FileInfo) bool {
+	if cached == nil || current == nil {
+		return false
+	}
+	return os.SameFile(cached, current) &&
+		cached.Size() == current.Size() &&
+		cached.ModTime().Equal(current.ModTime())
 }
 
 const (
@@ -284,6 +315,12 @@ func (s *Store) commitLocked(next []subscription.Subscription) error {
 	}
 	s.subs = next
 	s.raw = data
+	if info, err := os.Stat(s.path); err == nil {
+		s.fileInfo = info
+	} else {
+		// 写已经成功，拿不到文件状态就让下一次读重读，不能留旧状态。
+		s.fileInfo = nil
+	}
 	return nil
 }
 

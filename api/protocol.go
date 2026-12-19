@@ -36,6 +36,7 @@ const (
 	CodeFileGone                   = "file_gone"
 	CodeFileRangeNotSatisfiable    = "file_range_not_satisfiable"
 	CodeFilePreviewUnsupported     = "file_preview_unsupported"
+	CodeFileCacheBusy              = "file_cache_busy"
 	CodeInternal                   = "internal_error"
 	CodeForbiddenOrigin            = "forbidden_origin"
 	CodeForbiddenHost              = "forbidden_host"

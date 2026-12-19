@@ -297,6 +297,32 @@ describe('chat-upload', () => {
 		expect(storage.size).toBe(0)
 	})
 
+	it('receivedChunks 的重复索引只计一次进度', async () => {
+		installStorage()
+		const file = makeFile()
+		mockRequest(
+			defaultRequestHandler({
+				'POST /api/chat/files': () =>
+					uploadingStatus({ receivedChunks: [0, 0, 2] }),
+			}),
+		)
+		let finish: (() => void) | undefined
+		mockPut(
+			() =>
+				new Promise<void>((resolve) => {
+					finish = resolve
+				}),
+		)
+		const id = uploadChatFile(file)
+		await waitFor(() => finish !== undefined)
+		const task = useChatFileStore
+			.getState()
+			.uploads.find((entry) => entry.id === id)
+		expect(task?.loaded).toBe(8)
+		finish?.()
+		await waitFor(() => useChatFileStore.getState().uploads.length === 0)
+	})
+
 	it('刷新后重选同一文件会重新哈希，由服务端返回缺失分片', async () => {
 		const storage = installStorage()
 		const file = makeFile()

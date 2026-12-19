@@ -23,8 +23,10 @@ macOS 最低 26.0。Windows 只用系统自带的 WebView2 运行时，产物只
 ## 检查
 
 ```sh
-go vet ./... && go test ./...
+wails3 task check
 cd frontend && pnpm typecheck && pnpm test && pnpm format
 ```
+
+`check` 任务在 macOS 上给 `go vet` 和 `go test` 传入 `build/darwin` 同款的 `-mmacosx-version-min=26.0`，避免原生链接器告警。
 
 架构、接口协议、样式与文案约定见 [AGENTS.md](AGENTS.md)；已实施的设计文档在 [docs/superpowers/specs](docs/superpowers/specs/)。

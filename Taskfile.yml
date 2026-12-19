@@ -36,6 +36,15 @@ tasks:
     cmds:
       - wails3 dev -config ./build/config.yml -port {{.VITE_PORT}}
 
+  check:
+    summary: Runs go vet and Go tests with the macOS deployment target used by the app build
+    env:
+      CGO_CFLAGS: '{{if eq OS "darwin"}}-mmacosx-version-min=26.0{{end}}'
+      CGO_LDFLAGS: '{{if eq OS "darwin"}}-mmacosx-version-min=26.0{{end}}'
+    cmds:
+      - go vet ./...
+      - go test ./...
+
   build:server:
     summary: Builds the application in server mode (no GUI, HTTP server only)
     cmds:

@@ -575,3 +575,81 @@ func TestWriteUploadAtReusesStagingHandle(t *testing.T) {
 		t.Fatalf("staging file reappeared after delete: %v", err)
 	}
 }
+
+func TestBlobLookupMissDoesNotRescanUnchangedDir(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("chmod 不能阻止 Windows 读取目录")
+	}
+	store, err := NewInstance(t.TempDir(), testListenPort)
+	if err != nil {
+		t.Fatalf("NewInstance: %v", err)
+	}
+	// 第一次未命中会建好索引并记下目录 mtime。
+	if _, exists, err := store.BlobSize(testHashA); err != nil || exists {
+		t.Fatalf("first miss = (exists %v, %v), want (false, nil)", exists, err)
+	}
+	if err := os.Chmod(store.blobsDir, 0o000); err != nil {
+		t.Fatalf("chmod blobs dir: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(store.blobsDir, 0o700) })
+
+	// 目录 mtime 没变，未命中只能多一次 stat，不能再 ReadDir（这里会失败）。
+	if _, exists, err := store.BlobSize(testHashA); err != nil || exists {
+		t.Fatalf("second miss = (exists %v, %v), want (false, nil) without rescanning", exists, err)
+	}
+}
+
+func TestBlobLookupRecoversAfterFailedClear(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("chmod 不能阻止 Windows 删除文件")
+	}
+	store, err := NewInstance(t.TempDir(), testListenPort)
+	if err != nil {
+		t.Fatalf("NewInstance: %v", err)
+	}
+	blob := filepath.Join(store.blobsDir, testHashA+"-a.txt")
+	if err := os.WriteFile(blob, []byte("aaa"), 0o600); err != nil {
+		t.Fatalf("write blob: %v", err)
+	}
+	if size, exists, err := store.BlobSize(testHashA); err != nil || !exists || size != 3 {
+		t.Fatalf("BlobSize before clear = (%d, %v, %v), want (3, true, nil)", size, exists, err)
+	}
+	if err := os.Chmod(store.blobsDir, 0o500); err != nil {
+		t.Fatalf("chmod blobs dir: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(store.blobsDir, 0o700) })
+	if _, err := store.ClearBlobs(); err == nil {
+		t.Fatal("ClearBlobs succeeded on a read-only directory")
+	}
+	if err := os.Chmod(store.blobsDir, 0o700); err != nil {
+		t.Fatalf("restore blobs dir: %v", err)
+	}
+	if size, exists, err := store.BlobSize(testHashA); err != nil || !exists || size != 3 {
+		t.Fatalf("BlobSize after failed clear = (%d, %v, %v), want (3, true, nil)", size, exists, err)
+	}
+}
+
+func TestBlobLookupSurfacesStatError(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("chmod 不能阻止 Windows 访问目录")
+	}
+	store, err := NewInstance(t.TempDir(), testListenPort)
+	if err != nil {
+		t.Fatalf("NewInstance: %v", err)
+	}
+	blob := filepath.Join(store.blobsDir, testHashA+"-a.txt")
+	if err := os.WriteFile(blob, []byte("aaa"), 0o600); err != nil {
+		t.Fatalf("write blob: %v", err)
+	}
+	// 第一次命中会把索引和目录 mtime 建好；后面 stat 会因目录不可进入而报错。
+	if size, exists, err := store.BlobSize(testHashA); err != nil || !exists || size != 3 {
+		t.Fatalf("BlobSize = (%d, %v, %v), want (3, true, nil)", size, exists, err)
+	}
+	if err := os.Chmod(store.blobsDir, 0o000); err != nil {
+		t.Fatalf("chmod blobs dir: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(store.blobsDir, 0o700) })
+	if _, _, err := store.BlobSize(testHashA); err == nil {
+		t.Fatal("BlobSize hid the stat error as a missing blob")
+	}
+}

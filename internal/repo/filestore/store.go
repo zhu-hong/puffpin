@@ -37,6 +37,9 @@ type Store struct {
 	// to a directory scan, which also picks up files added by another instance.
 	blobMu    sync.RWMutex
 	blobIndex map[string]string
+	// blobDirModTime 是最近一次完整扫描 blobs 目录时的目录 mtime。未命中时
+	// 目录没变就不用重新 ReadDir：同一个未知 hash 反复查询只多一次 stat。
+	blobDirModTime time.Time
 
 	// stageMu protects stageHandles, one reusable write handle per upload id.
 	// The usecase serializes writes to one session; the handle's own mutex
@@ -144,8 +147,9 @@ func (s *Store) blobPath(hash, displayName string) string {
 
 // findBlobPath locates the blob for hash regardless of whether it is stored
 // under the legacy bare name or the named format. The in-memory index serves
-// repeated lookups; a miss rescans the directory so blobs written by another
-// instance sharing the cache root are still found.
+// repeated lookups; a miss rescans only when the blobs directory changed since
+// the last scan, so blobs written by another instance are still found without
+// re-reading the directory for every unknown hash.
 func (s *Store) findBlobPath(hash string) (string, error) {
 	s.blobMu.RLock()
 	name, ok := s.blobIndex[hash]
@@ -154,11 +158,21 @@ func (s *Store) findBlobPath(hash string) (string, error) {
 		path := filepath.Join(s.blobsDir, name)
 		if _, err := os.Stat(path); err == nil {
 			return path, nil
+		} else if !errors.Is(err, os.ErrNotExist) {
+			// 权限或 I/O 错误不是「blob 不存在」，不能让上层误以为可以重新上传。
+			return "", err
 		}
 	}
 
 	s.blobMu.Lock()
 	defer s.blobMu.Unlock()
+	info, err := os.Stat(s.blobsDir)
+	if err != nil {
+		return "", err
+	}
+	if info.ModTime().Equal(s.blobDirModTime) {
+		return "", os.ErrNotExist
+	}
 	if err := s.rebuildBlobIndexLocked(); err != nil {
 		return "", err
 	}
@@ -171,6 +185,10 @@ func (s *Store) findBlobPath(hash string) (string, error) {
 
 // rebuildBlobIndexLocked rereads the blobs directory. Callers hold blobMu.
 func (s *Store) rebuildBlobIndexLocked() error {
+	info, err := os.Stat(s.blobsDir)
+	if err != nil {
+		return err
+	}
 	entries, err := os.ReadDir(s.blobsDir)
 	if err != nil {
 		return err
@@ -189,6 +207,7 @@ func (s *Store) rebuildBlobIndexLocked() error {
 		}
 	}
 	s.blobIndex = index
+	s.blobDirModTime = info.ModTime()
 	return nil
 }
 
@@ -393,6 +412,10 @@ func (s *Store) OpenBlob(hash string) (io.ReadSeekCloser, error) {
 func (s *Store) BlobUsage() (int64, error) {
 	s.blobMu.Lock()
 	defer s.blobMu.Unlock()
+	info, err := os.Stat(s.blobsDir)
+	if err != nil {
+		return 0, err
+	}
 	entries, err := os.ReadDir(s.blobsDir)
 	if err != nil {
 		return 0, err
@@ -420,6 +443,7 @@ func (s *Store) BlobUsage() (int64, error) {
 		}
 	}
 	s.blobIndex = index
+	s.blobDirModTime = info.ModTime()
 	return total, nil
 }
 
@@ -454,6 +478,9 @@ func (s *Store) ClearBlobs() (int64, error) {
 		}
 	}
 	s.blobIndex = nil
+	// 清空索引后目录 mtime 也要作废：清空失败（比如目录只读）时 mtime
+	// 没变，若保留旧 mtime，下一次未命中会把仍存在的 blob 当成不存在。
+	s.blobDirModTime = time.Time{}
 	return freed, errors.Join(errs...)
 }
 
