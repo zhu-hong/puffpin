@@ -4,14 +4,14 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
 const (
-	testUploadID = "0123456789abcdef0123456789abcdef"
-	testHashA    = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	testHashB    = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	testUploadID   = "0123456789abcdef0123456789abcdef"
+	testHashA      = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	testHashB      = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	testListenPort = 12138
 )
 
 func readAll(t *testing.T, reader io.ReadCloser) string {
@@ -27,7 +27,7 @@ func readAll(t *testing.T, reader io.ReadCloser) string {
 }
 
 func TestUploadStagingLifecycle(t *testing.T) {
-	store, err := NewInstance(t.TempDir())
+	store, err := NewInstance(t.TempDir(), testListenPort)
 	if err != nil {
 		t.Fatalf("NewInstance: %v", err)
 	}
@@ -76,7 +76,7 @@ func TestUploadStagingLifecycle(t *testing.T) {
 
 func TestPromoteUploadPersistsBlob(t *testing.T) {
 	root := t.TempDir()
-	store, err := NewInstance(root)
+	store, err := NewInstance(root, testListenPort)
 	if err != nil {
 		t.Fatalf("NewInstance: %v", err)
 	}
@@ -143,7 +143,7 @@ func TestPromoteUploadPersistsBlob(t *testing.T) {
 	}
 
 	// A new process instance sees the completed blob without any staging data.
-	next, err := NewInstance(root)
+	next, err := NewInstance(root, testListenPort)
 	if err != nil {
 		t.Fatalf("second NewInstance: %v", err)
 	}
@@ -156,7 +156,7 @@ func TestPromoteUploadPersistsBlob(t *testing.T) {
 }
 
 func TestStorePathAndFreeSpace(t *testing.T) {
-	store, err := NewInstance(t.TempDir())
+	store, err := NewInstance(t.TempDir(), testListenPort)
 	if err != nil {
 		t.Fatalf("NewInstance: %v", err)
 	}
@@ -185,7 +185,7 @@ func TestStorePathAndFreeSpace(t *testing.T) {
 
 func TestPromoteUploadUsesFirstDisplayName(t *testing.T) {
 	root := t.TempDir()
-	store, err := NewInstance(root)
+	store, err := NewInstance(root, testListenPort)
 	if err != nil {
 		t.Fatalf("NewInstance: %v", err)
 	}
@@ -243,7 +243,7 @@ func TestPromoteUploadUsesFirstDisplayName(t *testing.T) {
 
 func TestNamedAndLegacyBlobsShareLookupUsageAndClear(t *testing.T) {
 	root := t.TempDir()
-	store, err := NewInstance(root)
+	store, err := NewInstance(root, testListenPort)
 	if err != nil {
 		t.Fatalf("NewInstance: %v", err)
 	}
@@ -348,11 +348,11 @@ func blobEntryNames(entries []os.DirEntry) []string {
 
 func TestRemoveOtherInstancesKeepsBlobs(t *testing.T) {
 	root := t.TempDir()
-	first, err := NewInstance(root)
+	first, err := NewInstance(root, testListenPort)
 	if err != nil {
 		t.Fatalf("first NewInstance: %v", err)
 	}
-	second, err := NewInstance(root)
+	second, err := NewInstance(root, testListenPort)
 	if err != nil {
 		t.Fatalf("second NewInstance: %v", err)
 	}
@@ -372,16 +372,6 @@ func TestRemoveOtherInstancesKeepsBlobs(t *testing.T) {
 		t.Fatalf("first staging CreateUpload: %v", err)
 	}
 
-	// Legacy instance directories directly under root are stale upload data.
-	legacy := filepath.Join(root, strings.Repeat("a", 32))
-	if err := os.MkdirAll(legacy, 0o700); err != nil {
-		t.Fatalf("MkdirAll legacy: %v", err)
-	}
-	foreign := filepath.Join(root, "notes.txt")
-	if err := os.WriteFile(foreign, []byte("keep"), 0o644); err != nil {
-		t.Fatalf("WriteFile: %v", err)
-	}
-
 	if err := second.RemoveOtherInstances(); err != nil {
 		t.Fatalf("RemoveOtherInstances: %v", err)
 	}
@@ -390,12 +380,6 @@ func TestRemoveOtherInstancesKeepsBlobs(t *testing.T) {
 	}
 	if _, err := os.Stat(second.dir); err != nil {
 		t.Fatalf("second staging dir was removed: %v", err)
-	}
-	if _, err := os.Stat(legacy); !os.IsNotExist(err) {
-		t.Fatalf("legacy instance dir still exists: %v", err)
-	}
-	if _, err := os.Stat(foreign); err != nil {
-		t.Fatalf("foreign file was removed: %v", err)
 	}
 	if _, exists, err := second.BlobSize(testHashA); err != nil || !exists {
 		t.Fatalf("persistent blob was removed: (%v, %v)", exists, err)
@@ -409,5 +393,56 @@ func TestRemoveOtherInstancesKeepsBlobs(t *testing.T) {
 	}
 	if _, err := os.Stat(second.dir); !os.IsNotExist(err) {
 		t.Fatalf("second staging dir still exists: %v", err)
+	}
+}
+
+func TestRemoveOtherInstancesIsScopedToPort(t *testing.T) {
+	root := t.TempDir()
+	mainStore, err := NewInstance(root, 12138)
+	if err != nil {
+		t.Fatalf("main NewInstance: %v", err)
+	}
+	otherPort, err := NewInstance(root, 12151)
+	if err != nil {
+		t.Fatalf("other port NewInstance: %v", err)
+	}
+	if err := mainStore.CreateUpload(testUploadID); err != nil {
+		t.Fatalf("main CreateUpload: %v", err)
+	}
+	if err := mainStore.WriteUploadAt(testUploadID, 0, []byte("live upload")); err != nil {
+		t.Fatalf("main WriteUploadAt: %v", err)
+	}
+
+	// A copy on another port must not delete this port's live staging files.
+	if err := otherPort.RemoveOtherInstances(); err != nil {
+		t.Fatalf("other port RemoveOtherInstances: %v", err)
+	}
+	if _, err := os.Stat(mainStore.dir); err != nil {
+		t.Fatalf("other port cleanup removed live staging: %v", err)
+	}
+	reader, err := mainStore.OpenUpload(testUploadID)
+	if err != nil {
+		t.Fatalf("live upload no longer readable: %v", err)
+	}
+	if got := readAll(t, reader); got != "live upload" {
+		t.Fatalf("live upload content = %q", got)
+	}
+
+	// Same-port cleanup still removes stale sibling instances and keeps its own.
+	sibling, err := NewInstance(root, 12138)
+	if err != nil {
+		t.Fatalf("sibling NewInstance: %v", err)
+	}
+	if err := mainStore.RemoveOtherInstances(); err != nil {
+		t.Fatalf("main RemoveOtherInstances: %v", err)
+	}
+	if _, err := os.Stat(sibling.dir); !os.IsNotExist(err) {
+		t.Fatalf("same-port sibling staging dir still exists: %v", err)
+	}
+	if _, err := os.Stat(mainStore.dir); err != nil {
+		t.Fatalf("main staging dir was removed: %v", err)
+	}
+	if _, err := os.Stat(otherPort.dir); err != nil {
+		t.Fatalf("other port staging was removed: %v", err)
 	}
 }

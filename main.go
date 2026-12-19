@@ -143,7 +143,7 @@ func main() {
 
 	// 共享文件：元数据在内存；已完成内容持久缓存，上传中的暂存放在本进程目录。
 	fileStoreRootPath := fileStoreRoot()
-	fileStore, fileErr := filestore.NewInstance(fileStoreRootPath)
+	fileStore, fileErr := filestore.NewInstance(fileStoreRootPath, listenPort)
 	if fileErr != nil {
 		log.Fatalf("failed to prepare file store: %v", fileErr)
 	}

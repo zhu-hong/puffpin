@@ -70,10 +70,10 @@
 ```
 files/
   blobs/<64 位 hash>                   持久，跨重启保留
-  staging/<32 位 instanceId>/<uploadId>  本进程上传中的文件，退出删除
+  staging/<监听端口>/<32 位 instanceId>/<uploadId>  本进程上传中的文件，退出删除
 ```
 
-每次启动生成新的实例 ID 并创建自己的 staging 目录；HTTP 端口固定 `:12138`，绑定成功证明上一实例已退出，然后清掉其它 staging 实例目录和旧版遗留的顶层实例目录（只匹配 32 位 hex，绝不动 `blobs`）。退出时只删除本实例 staging，保留全部 blob。崩溃残留的 staging 由下次启动清掉。启动时用 `BlobUsage()` 扫 `blobs` 目录恢复已用缓存字节数。
+每次启动生成新的实例 ID 并在 `staging/<监听端口>/` 下创建自己的目录；HTTP 端口固定 `:12138`，绑定成功证明同端口上一实例已退出，然后只清掉同端口作用域内的其它实例目录（绝不动 `blobs` 或其它端口作用域）。按端口分作用域是因为 app 副本或本地验证脚本可能改监听端口但共用 `os.UserCacheDir()/Unfurl/files`；之前多端口副本启动时会把运行中实例的 staging 目录删掉，后续分片写入就稳定 500。退出时只删除本实例 staging，保留全部 blob。崩溃残留的 staging 由下次同端口启动清掉。启动时用 `BlobUsage()` 扫 `blobs` 目录恢复已用缓存字节数。
 
 ### 创建与秒传
 
@@ -333,13 +333,13 @@ Go：
 
 - `internal/domain/chatfile`：ID（32 位 hex）、hash（64 位 hex）、名称、大小、mime 的校验和上传状态机，无 IO；`File` 带 `Hash`；`hash.go` 定义全量/抽样切换、抽样区间和 preamble。
 - `internal/usecase/chatfile`：`Service`（创建/秒传、位图分片、共享会话和等待校验、complete 按大小复算内容 hash、缓存用量与清理、登记 linked、打开文件）和 `Downloader`（下载任务、Range 续传、进度回调）；只依赖 domain 和自己定义的接口。`BlobStore` 端口包含 staging 方法（`CreateUpload`/`WriteUploadAt`/`UploadSize`/`OpenUpload`/`PromoteUpload`/`DeleteUpload`）、blob 方法（`BlobSize`/`OpenBlob`/`BlobUsage`/`ClearBlobs`）和 linked 方法（`StatPath`/`OpenPath`/`FreeSpace`）。
-- `internal/repo/filestore`：`blobs/` 持久内容、`staging/<instanceId>/` 暂存、`PromoteUpload`（同大小同 hash 去重）、`BlobUsage`/`ClearBlobs`、`RemoveOtherInstances` 清 legacy 目录、`RemoveInstance`；可用空间查询平台差异用 build tag。
+- `internal/repo/filestore`：`blobs/` 持久内容、`staging/<监听端口>/<instanceId>/` 暂存、`PromoteUpload`（同大小同 hash 去重）、`BlobUsage`/`ClearBlobs`、`RemoveOtherInstances` 只清同端口其它实例、`RemoveInstance`；可用空间查询平台差异用 build tag。
 - `internal/platform/localnet`：本机局域网 IPv4 解析。
 - `api/chatfiles.go`：6 个端点、状态 DTO、错误码映射。
 - `api/ws.go`：file 上行帧校验、拼 URL、广播。
 - `api/adblock.go` 的 `Deps` 增加 `ChatFiles *chatfile.Service` 和本机地址函数；`api/router.go` 注册路由；`api/protocol_test.go` 登记端点和错误码（带动态 ID 的探针扩展准备步骤）。
 - `internal/service/file.go`：`FileService`（带 `cacheDir`），`PickFile`、`StartDownload`、`FileCacheInfo`（含 `Dir`）、`OpenFileCacheDir`、`ClearFileCache`；对话框和事件负载 DTO。`internal/platform/openfolder`：macOS `open` / Windows `explorer.exe` 打开目录。
-- `main.go`：装配 store、usecase、downloader、FileService；创建 `chatfile.New(fileStore)` 需处理 error；注入事件监听；端口绑定成功后清理其它实例 staging；退出时先取消下载再删除本实例 staging，保留 blobs。
+- `main.go`：装配 store、usecase、downloader、FileService；创建 `chatfile.New(fileStore)` 需处理 error；`filestore.NewInstance(root, listenPort)` 的端口作用域传 `listenPort`；注入事件监听；端口绑定成功后清理同端口其它实例 staging；退出时先取消下载再删除本实例 staging，保留 blobs。
 
 前端：
 
@@ -366,6 +366,7 @@ Go：
 Go：
 
 - domain：名称、大小、mime、分片边界（0 字节、整片、末片）、ValidHash；32 MiB 阈值、抽样区间顺序/边界、以 8 GiB 为例的抽样总量、preamble 与跨语言固定向量。
+- filestore：staging 按监听端口隔离，其它端口实例的清理不能删除本端口正在上传的 staging 文件；同端口其它实例仍会清理。
 - usecase：创建/位图乱序并发写、重复片幂等、索引/长度错误、complete 幂等和等待、并发 complete 等待通道、SHA-256 不匹配拒绝、大文件抽样 hash 上传成功而全量 hash 被拒绝、staging 大小不符、共享上传会话与秒传、同内容去重、重启后持久秒传、无总配额限制时多个 8 GiB 上传可并存、超过旧 8 GiB 上限的上传可创建、磁盘不足且扣除 reservedBytes 的磁盘预留、空闲上传会话回收、24 小时闲置记录过期但 blob 保留、写失败不置位、取消最后记录清 staging、ready 记录取消保留 blob、缓存用量与清空、清除中 ErrCacheBusy、linked 登记校验和变化检测；Downloader 续传（206/200/416）、失败保留 `.part`、完成 rename、进度节流。
 - api：真实 HTTP 走完整流程（hash 创建、乱序 204、状态 receivedChunks、complete 校验）；秒传记录的名字/下载链接；每种错误码和状态码；GET 状态；DELETE；下载 Range/HEAD/Content-Disposition/nosniff、非法 Range 返回 416 JSON 信封并带 `Content-Range`、多段 Range 返回 200；WS 合法 fileId、非法 fileId、未就绪、同一 fileId 连发两次生成两条独立消息；广播 file 帧字段、服务端生成的 from、回环 Host 时 URL 使用注入的局域网地址；协议测试登记全部新路由和错误码。
 

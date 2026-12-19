@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -31,13 +32,18 @@ type Store struct {
 }
 
 // NewInstance prepares the persistent blob directory and a fresh staging
-// directory. It never deletes completed blobs or other instances.
-func NewInstance(root string) (*Store, error) {
+// directory for listenPort. Staging is scoped by port because another copy of
+// the app (for example a dev copy using another port) shares the cache root but
+// must not be able to delete this instance's in-progress uploads.
+func NewInstance(root string, listenPort int) (*Store, error) {
+	if listenPort <= 0 || listenPort > 65535 {
+		return nil, fmt.Errorf("invalid staging port %d", listenPort)
+	}
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		return nil, fmt.Errorf("create file store root: %w", err)
 	}
 	blobsDir := filepath.Join(root, blobsDirName)
-	stagingRoot := filepath.Join(root, stagingDirName)
+	stagingRoot := filepath.Join(root, stagingDirName, strconv.Itoa(listenPort))
 	if err := os.MkdirAll(blobsDir, 0o700); err != nil {
 		return nil, fmt.Errorf("create blob dir: %w", err)
 	}
@@ -314,33 +320,20 @@ func (s *Store) FreeSpace() (int64, error) {
 }
 
 // RemoveOtherInstances deletes stale staging directories of other instances
-// and legacy instance directories from the previous layout. Persistent blobs
-// are never touched. It should run only after this process owns the HTTP port.
+// for the same listening port. Persistent blobs and other port scopes are
+// never touched. It should run only after this process owns the HTTP port.
 func (s *Store) RemoveOtherInstances() error {
 	var errs []error
 	entries, err := os.ReadDir(s.stagingRoot)
 	if err != nil {
 		errs = append(errs, fmt.Errorf("read staging root: %w", err))
-	} else {
-		for _, entry := range entries {
-			name := entry.Name()
-			if entry.IsDir() && name != s.instanceID && isInstanceID(name) {
-				if err := os.RemoveAll(filepath.Join(s.stagingRoot, name)); err != nil {
-					errs = append(errs, err)
-				}
-			}
-		}
+		return errors.Join(errs...)
 	}
-	legacy, err := os.ReadDir(s.root)
-	if err != nil {
-		errs = append(errs, fmt.Errorf("read file store root: %w", err))
-	} else {
-		for _, entry := range legacy {
-			name := entry.Name()
-			if entry.IsDir() && name != blobsDirName && name != stagingDirName && isInstanceID(name) {
-				if err := os.RemoveAll(filepath.Join(s.root, name)); err != nil {
-					errs = append(errs, err)
-				}
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() && name != s.instanceID && isInstanceID(name) {
+			if err := os.RemoveAll(filepath.Join(s.stagingRoot, name)); err != nil {
+				errs = append(errs, err)
 			}
 		}
 	}
