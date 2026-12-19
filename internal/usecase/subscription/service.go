@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"local/unfurl/internal/domain/bfzy"
@@ -69,6 +70,11 @@ type Service struct {
 	source PageSource
 	store  Store
 	saver  FileSaver
+
+	// addMu serializes Add end to end: the duplicate check, the network fetch
+	// and the store write must be one step or two concurrent adds of the same
+	// URL both pass ensureUnique.
+	addMu sync.Mutex
 }
 
 // New builds a Service.
@@ -94,6 +100,9 @@ func (s *Service) Reorder(ids []string) error {
 // Add fetches pageURL, parses it, and stores a new subscription named after
 // the page title.
 func (s *Service) Add(ctx context.Context, pageURL string) (Subscription, error) {
+	s.addMu.Lock()
+	defer s.addMu.Unlock()
+
 	pageURL = strings.TrimSpace(pageURL)
 	if err := validatePageURL(pageURL); err != nil {
 		return Subscription{}, err
@@ -221,11 +230,13 @@ func (s *Service) ensureUnique(pageURL string) error {
 	return nil
 }
 
+var episodeNameReplacer = strings.NewReplacer("\r", " ", "\n", " ")
+
 func (s *Service) renderM3U(sub Subscription, baseURL string) string {
 	var builder strings.Builder
 	builder.WriteString("#EXTM3U\n")
 	for _, episode := range sub.Episodes {
-		name := strings.NewReplacer("\r", " ", "\n", " ").Replace(episode.Name)
+		name := episodeNameReplacer.Replace(episode.Name)
 		builder.WriteString("#EXTINF:-1,")
 		builder.WriteString(name)
 		builder.WriteString("\n")

@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -414,5 +415,80 @@ func TestDownloadSaveFailure(t *testing.T) {
 	_, _, err := newService(&fakeSource{}, newFakeStore(sub), saver).Download("sub_1", testBaseURL)
 	if !errors.Is(err, subscription.ErrSaveFailed) {
 		t.Fatalf("err = %v, want ErrSaveFailed", err)
+	}
+}
+
+type gatedPageSource struct {
+	started chan struct{}
+	once    sync.Once
+	gate    chan struct{}
+	body    []byte
+	final   *url.URL
+}
+
+func (g *gatedPageSource) Fetch(context.Context, string) ([]byte, *url.URL, error) {
+	g.once.Do(func() { close(g.started) })
+	<-g.gate
+	return g.body, g.final, nil
+}
+
+type lockedStore struct {
+	mu sync.Mutex
+	*fakeStore
+}
+
+func (s *lockedStore) List() ([]subscription.Subscription, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.fakeStore.List()
+}
+
+func (s *lockedStore) Put(sub subscription.Subscription) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.fakeStore.Put(sub)
+}
+
+func TestConcurrentAddStoresOnlyOneSubscription(t *testing.T) {
+	source := &gatedPageSource{
+		started: make(chan struct{}),
+		gate:    make(chan struct{}),
+		body:    pageHTML("某剧", "第1集$https://cdn.example.com/1.m3u8"),
+		final:   mustURL(t, "https://example.com/detail"),
+	}
+	store := &lockedStore{fakeStore: newFakeStore()}
+	svc := newService(source, store)
+
+	results := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		go func() {
+			_, err := svc.Add(context.Background(), "https://example.com/detail")
+			results <- err
+		}()
+	}
+	select {
+	case <-source.started:
+	case <-time.After(time.Second):
+		t.Fatal("Add never fetched the page")
+	}
+	time.Sleep(20 * time.Millisecond)
+	close(source.gate)
+
+	duplicates := 0
+	for i := 0; i < 2; i++ {
+		err := <-results
+		switch {
+		case err == nil:
+		case errors.Is(err, subscription.ErrDuplicate):
+			duplicates++
+		default:
+			t.Fatalf("Add: %v", err)
+		}
+	}
+	if duplicates != 1 {
+		t.Fatalf("duplicate errors = %d, want 1", duplicates)
+	}
+	if len(store.subs) != 1 {
+		t.Fatalf("stored subscriptions = %d, want 1", len(store.subs))
 	}
 }

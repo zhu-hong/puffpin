@@ -205,11 +205,28 @@ func (s *Store) write(next []subscription.Subscription) error {
 	}
 
 	temp := s.path + ".tmp"
-	if err := os.WriteFile(temp, data, 0o600); err != nil {
+	file, err := os.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
 		return fmt.Errorf("write subscriptions: %w", err)
 	}
+	cleanup := func(cause error) error {
+		if removeErr := os.Remove(temp); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+			return errors.Join(cause, fmt.Errorf("remove subscriptions temp: %w", removeErr))
+		}
+		return cause
+	}
+	if _, err := file.Write(data); err != nil {
+		return cleanup(errors.Join(fmt.Errorf("write subscriptions: %w", err), file.Close()))
+	}
+	// rename 前先把内容落到磁盘，避免断电后留下空的或截断的 JSON。
+	if err := file.Sync(); err != nil {
+		return cleanup(errors.Join(fmt.Errorf("sync subscriptions: %w", err), file.Close()))
+	}
+	if err := file.Close(); err != nil {
+		return cleanup(fmt.Errorf("write subscriptions: %w", err))
+	}
 	if err := os.Rename(temp, s.path); err != nil {
-		return fmt.Errorf("replace subscriptions: %w", err)
+		return cleanup(fmt.Errorf("replace subscriptions: %w", err))
 	}
 	return nil
 }
