@@ -29,7 +29,9 @@ function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
 		<ToastPrimitive.Viewport
 			data-slot="toast-viewport"
 			className={cn(
-				'pointer-events-none fixed inset-x-4 top-4 z-50 mx-auto w-auto max-w-sm outline-none',
+				// toast 必须盖过 dialog、popover、sheet、tooltip 的 z-50，
+				// 弹窗打开时网络错误也要能看见。
+				'pointer-events-none fixed inset-x-4 top-4 z-[100] mx-auto w-auto max-w-sm outline-none',
 				className,
 			)}
 			{...props}
