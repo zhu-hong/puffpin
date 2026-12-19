@@ -9,7 +9,7 @@ Wails 窗口固定用 `http://127.0.0.1:12138` 调本机接口；局域网浏览
 ## 目标
 
 - 同一进程只在 `:12138` 上监听一个 TCP listener，同一个端口同时服务明文 HTTP 和 TLS，共用同一套路由和静态资源。
-- 首次启动生成持久化的本地 CA，之后启动复用这个 CA。服务器证书由它签发，SAN 覆盖 `localhost`、`127.0.0.1`、`::1` 和启动时的本机非回环 IP。
+- 首次启动生成持久化的本地 CA，之后启动复用这个 CA。服务器证书由它签发，SAN 覆盖 `localhost`、`127.0.0.1`、`::1` 和当前的本机非回环 IP；运行中网络地址变化时重签。
 - 设备安装并信任 CA 后，`https://<局域网 IP>:12138` 的页面、`/api`、WebSocket 和播放器页面都能用；页面请求、生成的绝对地址和 WebSocket 地址分别是 https 和 wss。原有的 `http://127.0.0.1:12138` 和 `http://<局域网 IP>:12138` 继续可用。
 - 设置里有一个 HTTPS 分区，显示局域网 HTTPS 地址，并能下载 CA 证书。CA 私钥只留在本机磁盘，下载端只提供 CA 证书。
 
@@ -19,7 +19,6 @@ Wails 窗口固定用 `http://127.0.0.1:12138` 调本机接口；局域网浏览
 - 不做登录、鉴权、访问控制或 HTTPS 开关。
 - 不接公共 CA、ACME、Tailscale 或反向代理，不用域名。
 - 不改上游媒体协议。HTTPS 页面里直接播放 http 上游媒体会受浏览器混合内容限制，继续用 HTTP 页面可以。
-- 不做运行中的证书热更新。局域网 IP 变化后重启应用会重签服务器证书，设备上已装的 CA 不需要重装。
 
 ## 证书
 
@@ -30,6 +29,8 @@ Wails 窗口固定用 `http://127.0.0.1:12138` 调本机接口；局域网浏览
 - 服务器证书有效期 365 天，CN 为 `Unfurl`，`ExtKeyUsageServerAuth`，SAN 来自 `localnet.TLSHosts()`。启动时复用现有服务器证书的条件是：能解析、与 `server.key` 匹配、由当前 CA 签发、距过期超过 30 天、SAN 包含当前主机集合里的每一项。否则用同一个 CA 重新签发并写盘。服务器证书或私钥损坏不阻止启动，重建即可。
 
 `internal/platform/localnet` 新增 `TLSHosts() []string`：返回 `localhost`、`127.0.0.1`、`::1`，以及所有处于 Up 状态、非回环接口上的非链路本地地址，去重并排序。证书管理器 `internal/repo/localcert` 的 `LoadOrCreate(dir string) (*Authority, error)` 负责 CA；`Authority.CACertPEM() []byte` 给出下载用的 PEM；`Authority.ServerCertificate(hosts []string) (tls.Certificate, error)` 检查并签发服务器证书。
+
+`server.NewRotatingCertificate(authority, localnet.TLSHosts)` 返回 `tls.Config.GetCertificate` 的回调：最多每 5 秒或主机列表变化时重新检查一次，IP 变化后用同一 CA 重签并替换内存里的证书，新的握手直接拿到新 SAN；旧连接不断开，已安装的 CA 不用重装。
 
 ## 服务与接口
 

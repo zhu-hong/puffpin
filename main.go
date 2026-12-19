@@ -172,7 +172,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("failed to prepare the local CA: %v", err)
 	}
-	certificate, err := authority.ServerCertificate(localnet.TLSHosts())
+	certificates, err := server.NewRotatingCertificate(authority, localnet.TLSHosts)
 	if err != nil {
 		log.Fatalf("failed to prepare the HTTPS certificate: %v", err)
 	}
@@ -187,8 +187,9 @@ func main() {
 		CACertPEM:     authority.CACertPEM(),
 	})
 	httpServer := server.NewTLS(":"+strconv.Itoa(listenPort), handler, &tls.Config{
-		Certificates: []tls.Certificate{certificate},
-		MinVersion:   tls.VersionTLS12,
+		// GetCertificate 在本地网络地址变化时重签证书，不用重启。
+		GetCertificate: certificates.GetCertificate,
+		MinVersion:     tls.VersionTLS12,
 	})
 	if err := httpServer.Start(); err != nil {
 		log.Fatalf("failed to start http server: %v", err)
