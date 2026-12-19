@@ -145,6 +145,22 @@ func (s *FileService) OpenFileCacheDir() error {
 	return nil
 }
 
+// OpenFileLocation 打开已保存文件所在目录。
+func (s *FileService) OpenFileLocation(path string) error {
+	if strings.TrimSpace(path) == "" {
+		return errors.New("缺少文件路径")
+	}
+	return openFileLocation(path, openfolder.Open)
+}
+
+// openFileLocation 打开 path 所在目录；open 由调用方提供，测试无需启动文件管理器。
+func openFileLocation(path string, open func(string) error) error {
+	if err := open(filepath.Dir(path)); err != nil {
+		return fmt.Errorf("打开文件位置失败：%w", err)
+	}
+	return nil
+}
+
 // ClearFileCache deletes every cached completed upload. Existing message links
 // to those files stop working; the settings UI asks for confirmation first.
 func (s *FileService) ClearFileCache() (int64, error) {

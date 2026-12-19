@@ -150,3 +150,38 @@ func TestStartDownload(t *testing.T) {
 		}
 	})
 }
+
+func TestOpenFileLocation(t *testing.T) {
+	svc := &FileService{}
+	if err := svc.OpenFileLocation("  "); err == nil || err.Error() != "缺少文件路径" {
+		t.Fatalf("OpenFileLocation empty = %v, want 缺少文件路径", err)
+	}
+
+	t.Run("opens the file's parent directory", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "downloads")
+		var opened string
+		err := openFileLocation(filepath.Join(dir, "a.bin"), func(path string) error {
+			opened = path
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("openFileLocation: %v", err)
+		}
+		if opened != dir {
+			t.Errorf("opened = %q, want %q", opened, dir)
+		}
+	})
+
+	t.Run("wraps opener errors", func(t *testing.T) {
+		boom := errors.New("open failed")
+		err := openFileLocation(filepath.Join("tmp", "dir", "a.bin"), func(string) error {
+			return boom
+		})
+		if !errors.Is(err, boom) {
+			t.Fatalf("error = %v, want wrapped %v", err, boom)
+		}
+		if !strings.Contains(err.Error(), "打开文件位置失败") {
+			t.Errorf("error = %q, want location failure prefix", err)
+		}
+	})
+}

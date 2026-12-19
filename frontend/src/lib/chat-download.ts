@@ -139,3 +139,19 @@ export async function cancelChatDownload(file: ChatFile): Promise<void> {
 		toast.add({ type: 'error', title: errorMessage(cause) })
 	}
 }
+
+// openChatDownloadLocation 在系统文件管理器里打开已保存文件所在的目录。
+export async function openChatDownloadLocation(path: string): Promise<void> {
+	if (typeof hasWails === 'undefined' || !hasWails) {
+		return
+	}
+	try {
+		const { OpenFileLocation } = await import(
+			'../../bindings/local/unfurl/internal/service/fileservice'
+		)
+		await OpenFileLocation(path)
+	} catch (cause) {
+		console.error('chat: 打开文件位置失败', cause)
+		toast.add({ type: 'error', title: errorMessage(cause) })
+	}
+}

@@ -5,7 +5,11 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { formatBytes } from '@/lib/bytes'
 import type { ChatFile } from '@/lib/chat'
-import { cancelChatDownload, startChatDownload } from '@/lib/chat-download'
+import {
+	cancelChatDownload,
+	openChatDownloadLocation,
+	startChatDownload,
+} from '@/lib/chat-download'
 import { useChatFileStore } from '@/lib/chat-file-store'
 import { isWails } from '@/lib/platform'
 
@@ -26,6 +30,7 @@ export function FileDownloadAction({
 }: FileDownloadActionProps) {
 	const download = useChatFileStore((state) => state.downloads[file.url])
 	const [cancelling, setCancelling] = useState(false)
+	const [openingLocation, setOpeningLocation] = useState(false)
 
 	if (!isWails) {
 		return (
@@ -98,16 +103,41 @@ export function FileDownloadAction({
 			)
 		case 'done':
 			return (
-				<span
+				<Button
+					type="button"
+					variant="ghost"
+					size="xs"
+					disabled={openingLocation || !download.path}
+					aria-label={`打开文件位置：${file.name}`}
+					title="打开文件所在位置"
 					className={cn(
-						'flex shrink-0 items-center gap-1 text-xs',
-						own ? 'opacity-90' : 'text-muted-foreground',
+						'shrink-0 px-1.5 font-normal',
+						own
+							? 'text-current opacity-90 hover:bg-current/10 hover:text-current'
+							: 'text-muted-foreground hover:text-foreground',
 						className,
 					)}
+					onClick={() => {
+						const savedPath = download.path
+						if (!savedPath) {
+							return
+						}
+						setOpeningLocation(true)
+						void openChatDownloadLocation(savedPath).finally(() =>
+							setOpeningLocation(false),
+						)
+					}}
 				>
-					<CircleCheck className="size-3.5" />
+					{openingLocation ? (
+						<Loader2
+							aria-hidden="true"
+							className="size-3.5 animate-spin motion-reduce:animate-none"
+						/>
+					) : (
+						<CircleCheck aria-hidden="true" className="size-3.5" />
+					)}
 					已保存
-				</span>
+				</Button>
 			)
 		case 'failed':
 			return (

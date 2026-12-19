@@ -4,6 +4,8 @@
 
 2026-12-20 更新：Wails 窗口的附件按钮改为原生多选对话框，`PickFiles()` 批量登记原路径并逐个发送；发送失败时停止发送后续文件并只提示一次。Wails 在 Windows 上返回的取消错误统一按取消处理。
 
+2026-12-20 更新：Wails 下载完成后的对勾和「已保存」改为可点击按钮，点击在 Finder / Explorer 中打开保存该文件的目录；打开期间显示加载图标，失败时 error toast。
+
 2026-12-20 更新：下行文件帧的 `file.url` 改为相对路径 `/api/chat/files/<记录 id>/content`；前端收到后按当前页面的 `API_BASE` 拼完整地址，避免 HTTPS 页面收到发送端生成的 http 地址被安全策略拦截。
 
 2026-12-20 更新：抽样哈希的采样块从 4 MiB 改为 16 MiB，与上传分片同值；前端只切一次 16 MiB 分片，哈希和上传共用；抽样域固定为 `unfurl-sampled-sha256`（不带版本号）。
@@ -280,11 +282,13 @@ StartDownload(url: string, name: string): DownloadStart
 CancelDownload(taskID: string): boolean       // 中止进行中的下载；未知或已结束的任务返回 false
 FileCacheInfo(): FileCacheInfo                // {Used, Dir}
 OpenFileCacheDir(): void                     // 调起系统文件管理器打开缓存目录
+OpenFileLocation(path: string): void          // 打开已保存文件所在目录
 ClearFileCache(): number                     // 返回释放的字节数；失败 reject
 ```
 
 - `StartDownload` 校验 url 是 http(s)，打开 `app.Dialog.SaveFile()`（`SetFilename(name)`）。取消返回空 taskID。确认后启动下载任务，返回 `{taskId, path}`。
 - `StartDownload` 用 Go 的 `(结果, error)` 返回：用户取消是空 taskID + `nil` 错误（Windows 上 Wails 的取消错误同样按取消处理）；url 不合法、保存框出错或启动下载失败返回 error，由 Wails 绑定变成前端 reject，调用方 toast 报错。取消和失败不能都塞进空结果。
+- `OpenFileLocation` 先校验 path 非空，再取 `filepath.Dir(path)` 调用 `openfolder.Open`；路径为空返回「缺少文件路径」，打开失败返回「打开文件位置失败」。只走 Wails 绑定，不暴露 HTTP。
 - 落盘路径由保存框决定，只经 Wails 绑定进入后端；HTTP 不暴露任何写本地文件的端点。
 
 下载用例：
@@ -334,7 +338,7 @@ ClearFileCache(): number                     // 返回释放的字节数；失�
 - 大小格式化纯函数（如 `1.2 MB`）。
 - 操作区按环境分支：
   - 浏览器：下载链接 `<a>`。
-  - Wails：`下载` 按钮；下载中显示 `Progress` 和百分比；完成显示「已保存」；失败显示错误小字和「重试」。
+  - Wails：`下载` 按钮；下载中显示 `Progress` 和百分比；完成显示可点击的对勾和「已保存」按钮，点击调用 `OpenFileLocation(path)` 打开保存目录，打开期间显示加载图标；失败显示错误小字和「重试」。
   - 自己发的文件也有下载按钮。
 - 下载状态在 `chat-file-store` 里按 `file.url` 索引（多条同 URL 的消息共享一个状态）：`starting`（保存框和任务启动期间，按钮禁用）、`downloading`（操作按钮提供「取消」，调用 `CancelDownload(taskId)`）、`done`、`failed`。状态里保存 `taskId`，来自 `StartDownload` 返回值和 `chat:download` 事件。
 - 气泡样式复用 `Bubble`（自己的 `default`，别人的 `muted`）和现有 token，不新建样式体系。
@@ -356,7 +360,7 @@ Go：
 - `api/chatfiles.go`：6 个端点、状态 DTO、错误码映射。
 - `api/ws.go`：file 上行帧校验、拼 URL、广播。
 - `api/adblock.go` 的 `Deps` 增加 `ChatFiles *chatfile.Service` 和本机地址函数；`api/router.go` 注册路由；`api/protocol_test.go` 登记端点和错误码（带动态 ID 的探针扩展准备步骤）。
-- `internal/service/file.go`：`FileService`（带 `cacheDir`），`PickFiles`、`StartDownload`、`FileCacheInfo`（含 `Dir`）、`OpenFileCacheDir`、`ClearFileCache`；对话框和事件负载 DTO。`internal/platform/openfolder`：macOS `open` / Windows `explorer.exe` 打开目录。
+- `internal/service/file.go`：`FileService`（带 `cacheDir`），`PickFiles`、`StartDownload`、`OpenFileLocation`、`FileCacheInfo`（含 `Dir`）、`OpenFileCacheDir`、`ClearFileCache`；对话框和事件负载 DTO。`internal/platform/openfolder`：macOS `open` / Windows `explorer.exe` 打开目录。
 - `main.go`：装配 store、usecase、downloader、FileService；创建 `chatfile.New(fileStore)` 需处理 error；`filestore.NewInstance(root, listenPort)` 的端口作用域传 `listenPort`；注入事件监听；端口绑定成功后清理同端口其它实例 staging；退出时先取消下载再删除本实例 staging，保留 blobs。
 
 前端：
@@ -386,7 +390,7 @@ Go：
 - domain：名称、大小、mime、分片边界（0 字节、整片、末片）、ValidHash；32 MiB 阈值、抽样区间顺序/边界、以 8 GiB 为例的抽样总量、preamble 与跨语言固定向量。
 - filestore：staging 按监听端口隔离，其它端口实例的清理不能删除本端口正在上传的 staging 文件；同端口其它实例仍会清理。
 - usecase：创建/位图乱序并发写、重复片幂等、索引/长度错误、complete 幂等和等待、并发 complete 等待通道、SHA-256 不匹配拒绝、大文件抽样 hash 上传成功而全量 hash 被拒绝、staging 大小不符、共享上传会话与秒传、同内容去重、重启后持久秒传、无总配额限制时多个 8 GiB 上传可并存、超过旧 8 GiB 上限的上传可创建、磁盘不足且扣除 reservedBytes 的磁盘预留、空闲上传会话回收、24 小时闲置记录过期但 blob 保留、写失败不置位、取消最后记录清 staging、ready 记录取消保留 blob、缓存用量与清空、清除中 ErrCacheBusy、linked 登记校验和变化检测；Downloader 续传（206/200/416）、失败保留 `.part`、完成 rename、进度节流。
-- `internal/service`：`PickFiles` 多选登记顺序、空选择、Windows 取消错误、其他对话框错误、登记失败整批报错；`StartDownload` 取消与错误路径。
+- `internal/service`：`PickFiles` 多选登记顺序、空选择、Windows 取消错误、其他对话框错误、登记失败整批报错；`StartDownload` 取消与错误路径；`OpenFileLocation` 目录提取、空路径和打开失败。
 - api：真实 HTTP 走完整流程（hash 创建、乱序 204、状态 receivedChunks、complete 校验）；秒传记录的名字/下载链接；每种错误码和状态码；GET 状态；DELETE；下载 Range/HEAD/Content-Disposition/nosniff、非法 Range 返回 416 JSON 信封并带 `Content-Range`、多段 Range 返回 200；WS 合法 fileId、非法 fileId、未就绪、同一 fileId 连发两次生成两条独立消息；广播 file 帧字段、服务端生成的 from、回环 Host 时 URL 使用注入的局域网地址；协议测试登记全部新路由和错误码。
 
 前端：
@@ -395,7 +399,7 @@ Go：
 - `chat-upload.test.ts`：Worker 哈希 mock 的调用与进度状态；分片并发（3 路同时发出）；字节进度汇总；Create 响应 `receivedChunks` 只补缺失片；每次选文件（包括再次选同一文件）都重新哈希并 POST，秒传不 PUT；重试时上传记录 404，用已算哈希重新创建；多文件队列最多 3 个活跃；单片网络重试；不可重试失败后重试只补缺失片；取消中止分片并 DELETE；创建中取消后 DELETE 新记录；哈希不符清 hash 重算；文件只切一次、哈希和上传共用同一组 Blob、重试不重新切；WS 断开时 ready 重试补发；空文件；清理旧 `chat:upload:` 键且不使用旧记录；Wails 多选逐个发送、中途失败停止后续、取消不提示；hash-wasm worker 结果由浏览器 E2E 校验。
 - `chat-hash-plan.test.ts`：阈值、头尾整片/中间头中尾区间、preamble、与 Go 相同的固定向量、按分片大小切一次且空文件无分片。
 - `chat-hash-worker.test.ts`：通过真实 Worker 接收 16 MiB 分片，校验小文件、空文件和 33,554,433 字节抽样向量的 SHA-256。
-- `chat-download.test.ts`、`http-core.test.ts`、`bytes.test.ts`、大小格式化。
+- `chat-download.test.ts`（下载事件、取消、打开保存位置）、`http-core.test.ts`、`bytes.test.ts`、大小格式化。
 - `pnpm typecheck`、`pnpm test`、`pnpm format`、`pnpm build`。
 
 ## 已确认的决定
@@ -410,7 +414,7 @@ Go：
 ## 验证结果
 
 - Go：`go test ./...`、`go vet ./...`、`go test -race ./api ./internal/usecase/chatfile ./internal/repo/filedownload ./internal/repo/filestore ./internal/domain/chatfile` 全部通过。
-- 前端：`pnpm typecheck`、`pnpm test`（214 个用例）、`pnpm format`、`pnpm build` 通过。
+- 前端：`pnpm typecheck`、`pnpm test`（216 个用例）、`pnpm format`、`pnpm build` 通过。
 - 构建：`wails3 package`、`wails3 build GOOS=windows GOARCH=amd64` 通过，无构建告警。
 - 浏览器双端实测（同一个 Chrome 的两个 origin：`127.0.0.1` 与 `localhost`，临时 Go 后端端口 12139）：
   - 设置：浏览器 `hasWails=false` 打开设置只有「外观」「资料」，没有「存储」；`filterSettingsSections` 的两种 `hasWails` 单测通过。

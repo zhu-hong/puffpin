@@ -1,17 +1,27 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const { cancelDownloadMock, openFileLocationMock, toastAddMock } = vi.hoisted(
+	() => ({
+		cancelDownloadMock: vi.fn(),
+		openFileLocationMock: vi.fn(),
+		toastAddMock: vi.fn(),
+	}),
+)
 
 vi.mock('@/components/ui/toast', () => ({
-	toast: { add: vi.fn() },
+	toast: { add: (...args: unknown[]) => toastAddMock(...args) },
 }))
-
-const cancelDownloadMock = vi.hoisted(() => vi.fn())
-
 vi.mock('../../bindings/local/unfurl/internal/service/fileservice', () => ({
-	CancelDownload: cancelDownloadMock,
+	CancelDownload: (...args: unknown[]) => cancelDownloadMock(...args),
+	OpenFileLocation: (...args: unknown[]) => openFileLocationMock(...args),
 	StartDownload: vi.fn(),
 }))
 
-import { applyChatDownloadEvent, cancelChatDownload } from './chat-download'
+import {
+	applyChatDownloadEvent,
+	cancelChatDownload,
+	openChatDownloadLocation,
+} from './chat-download'
 import { useChatFileStore } from './chat-file-store'
 
 describe('applyChatDownloadEvent', () => {
@@ -159,5 +169,42 @@ describe('cancelChatDownload', () => {
 
 		expect(cancelDownloadMock).toHaveBeenCalledWith('task-1')
 		vi.unstubAllGlobals()
+	})
+})
+
+describe('openChatDownloadLocation', () => {
+	beforeEach(() => {
+		openFileLocationMock.mockReset()
+		toastAddMock.mockReset()
+	})
+	afterEach(() => {
+		vi.unstubAllGlobals()
+		vi.restoreAllMocks()
+	})
+
+	it('在 Wails 里用保存路径打开文件位置', async () => {
+		vi.stubGlobal('hasWails', true)
+		openFileLocationMock.mockResolvedValue(undefined)
+
+		await openChatDownloadLocation('/Users/z/Downloads/a.bin')
+
+		expect(openFileLocationMock).toHaveBeenCalledWith(
+			'/Users/z/Downloads/a.bin',
+		)
+		expect(toastAddMock).not.toHaveBeenCalled()
+	})
+
+	it('打开文件位置失败时提示错误', async () => {
+		vi.stubGlobal('hasWails', true)
+		openFileLocationMock.mockRejectedValue(new Error('open failed'))
+		const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+		await openChatDownloadLocation('/Users/z/Downloads/a.bin')
+
+		expect(errorLog).toHaveBeenCalled()
+		expect(toastAddMock).toHaveBeenCalledWith({
+			type: 'error',
+			title: 'open failed',
+		})
 	})
 })

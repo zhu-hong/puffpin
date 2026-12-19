@@ -48,6 +48,13 @@ export function OpenFileCacheDir(): $CancellablePromise<void> {
 }
 
 /**
+ * OpenFileLocation 打开已保存文件所在目录。
+ */
+export function OpenFileLocation(path: string): $CancellablePromise<void> {
+    return $Call.ByID(243879495, path);
+}
+
+/**
  * PickFiles 打开多选对话框并登记所选路径，不复制文件内容。
  * 用户取消时返回空列表和 nil 错误。
  */
