@@ -187,7 +187,7 @@ func doJSON(t *testing.T, engine *gin.Engine, method, path, body string) *httpte
 	if body != "" {
 		reader = strings.NewReader(body)
 	}
-	req := httptest.NewRequest(method, path, reader)
+	req := newTestRequest(method, path, reader)
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -365,9 +365,9 @@ func TestPlaylistFile(t *testing.T) {
 	}
 	want := "#EXTM3U\n" +
 		"#EXTINF:-1,第1集\n" +
-		"http://example.com/api/bf/adblock/playlist?url=https%3A%2F%2Fcdn.example.com%2F1.m3u8\n" +
+		"http://127.0.0.1:12138/api/bf/adblock/playlist?url=https%3A%2F%2Fcdn.example.com%2F1.m3u8\n" +
 		"#EXTINF:-1,第2集\n" +
-		"http://example.com/api/bf/adblock/playlist?url=https%3A%2F%2Fcdn.example.com%2F2.m3u8\n"
+		"http://127.0.0.1:12138/api/bf/adblock/playlist?url=https%3A%2F%2Fcdn.example.com%2F2.m3u8\n"
 	if rec.Body.String() != want {
 		t.Fatalf("body = %q, want %q", rec.Body.String(), want)
 	}
@@ -510,7 +510,7 @@ func TestPlaylistInline(t *testing.T) {
 // 导出的 m3u 里每条地址都要用调用方访问本服务的主机，局域网设备下载后才能直接播。
 func TestSubscriptionPlaylistUsesRequestHost(t *testing.T) {
 	engine := newSubscriptionEngine(newTestSubscriptionService())
-	req := httptest.NewRequest(http.MethodGet, "/api/bf/subscriptions/probe/playlist.m3u", nil)
+	req := newTestRequest(http.MethodGet, "/api/bf/subscriptions/probe/playlist.m3u", nil)
 	req.Host = "192.168.1.7:12138"
 	rec := httptest.NewRecorder()
 	engine.ServeHTTP(rec, req)

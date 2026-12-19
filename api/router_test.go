@@ -11,7 +11,7 @@ import (
 
 func TestRouterHealthz(t *testing.T) {
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	req := newTestRequest(http.MethodGet, "/healthz", nil)
 
 	NewRouter(http.NotFoundHandler(), Deps{}).ServeHTTP(rec, req)
 
@@ -25,7 +25,7 @@ func TestRouterHealthz(t *testing.T) {
 
 func TestRouterUnknownRouteReturns404(t *testing.T) {
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/does-not-exist", nil)
+	req := newTestRequest(http.MethodGet, "/does-not-exist", nil)
 
 	NewRouter(http.NotFoundHandler(), Deps{}).ServeHTTP(rec, req)
 
@@ -46,7 +46,7 @@ func TestRouterRootServesWeb(t *testing.T) {
 	})
 
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req := newTestRequest(http.MethodGet, "/", nil)
 
 	NewRouter(web, Deps{}).ServeHTTP(rec, req)
 
@@ -66,7 +66,7 @@ func TestRouterAPIBeatsWeb(t *testing.T) {
 	})
 
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	req := newTestRequest(http.MethodGet, "/healthz", nil)
 
 	NewRouter(web, Deps{}).ServeHTTP(rec, req)
 
@@ -88,7 +88,7 @@ func TestRouterModeFollowsBuildTag(t *testing.T) {
 
 func TestRouterAPIUnknownPathReturnsJSON404(t *testing.T) {
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/api/does-not-exist", nil)
+	req := newTestRequest(http.MethodGet, "/api/does-not-exist", nil)
 
 	NewRouter(http.NotFoundHandler(), Deps{}).ServeHTTP(rec, req)
 
@@ -98,14 +98,14 @@ func TestRouterAPIUnknownPathReturnsJSON404(t *testing.T) {
 	if got := decodeError(t, rec).Code; got != CodeNotFound {
 		t.Fatalf("code = %q, want %q", got, CodeNotFound)
 	}
-	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "*" {
-		t.Fatalf("allow-origin = %q, want *", got)
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "" {
+		t.Fatalf("allow-origin = %q, want empty for a request without Origin", got)
 	}
 }
 
 func TestRouterMethodNotAllowedReturnsJSON405(t *testing.T) {
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/api/bf/adblock/analyze", nil)
+	req := newTestRequest(http.MethodPost, "/api/bf/adblock/analyze", nil)
 
 	NewRouter(http.NotFoundHandler(), Deps{}).ServeHTTP(rec, req)
 
@@ -115,8 +115,8 @@ func TestRouterMethodNotAllowedReturnsJSON405(t *testing.T) {
 	if got := decodeError(t, rec).Code; got != CodeMethodNotAllowed {
 		t.Fatalf("code = %q, want %q", got, CodeMethodNotAllowed)
 	}
-	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "*" {
-		t.Fatalf("allow-origin = %q, want *", got)
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "" {
+		t.Fatalf("allow-origin = %q, want empty for a request without Origin", got)
 	}
 }
 
@@ -124,7 +124,7 @@ func TestRouterMethodNotAllowedReturnsJSON405(t *testing.T) {
 // turns them into 405 and the cross-origin JSON POST never leaves the browser.
 func TestRouterOptionsPreflightIs204(t *testing.T) {
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodOptions, "/api/bf/subscriptions", nil)
+	req := newTestRequest(http.MethodOptions, "/api/bf/subscriptions", nil)
 	req.Header.Set("Origin", "wails://wails")
 	req.Header.Set("Access-Control-Request-Method", http.MethodPost)
 
@@ -133,8 +133,8 @@ func TestRouterOptionsPreflightIs204(t *testing.T) {
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusNoContent)
 	}
-	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "*" {
-		t.Fatalf("allow-origin = %q, want *", got)
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "wails://wails" {
+		t.Fatalf("allow-origin = %q, want the request Origin echoed", got)
 	}
 }
 
@@ -144,7 +144,7 @@ func TestRouterOptionsPreflightAllowsWriteMethods(t *testing.T) {
 	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodDelete} {
 		t.Run(method, func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			req := httptest.NewRequest(http.MethodOptions, "/api/bf/subscriptions/probe", nil)
+			req := newTestRequest(http.MethodOptions, "/api/bf/subscriptions/probe", nil)
 			req.Header.Set("Origin", "wails://wails")
 			req.Header.Set("Access-Control-Request-Method", method)
 

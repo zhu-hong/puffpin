@@ -50,7 +50,7 @@ func newPlaylistServer(body string, status int) *httptest.Server {
 func analyse(t *testing.T, engine *gin.Engine, source string) (int, analyseResponse, string) {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/bf/adblock/analyze?url="+url.QueryEscape(source), nil))
+	engine.ServeHTTP(rec, newTestRequest(http.MethodGet, "/api/bf/adblock/analyze?url="+url.QueryEscape(source), nil))
 
 	var body analyseResponse
 	if rec.Code == http.StatusOK {
@@ -70,7 +70,7 @@ func TestAnalyseEndpoint(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", status, raw)
 	}
-	want := "http://example.com/api/bf/adblock/playlist?url=" + url.QueryEscape(upstream.URL+"/index.m3u8")
+	want := "http://127.0.0.1:12138/api/bf/adblock/playlist?url=" + url.QueryEscape(upstream.URL+"/index.m3u8")
 	if body.PlayURL != want {
 		t.Fatalf("playUrl = %q, want %q", body.PlayURL, want)
 	}
@@ -99,7 +99,7 @@ func TestPlayURLServesFilteredPlaylist(t *testing.T) {
 		t.Fatalf("parse playUrl: %v", err)
 	}
 	rec := httptest.NewRecorder()
-	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, parsed.RequestURI(), nil))
+	engine.ServeHTTP(rec, newTestRequest(http.MethodGet, parsed.RequestURI(), nil))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
@@ -119,7 +119,7 @@ func TestCORSPreflight(t *testing.T) {
 	engine := NewRouter(http.NotFoundHandler(), Deps{})
 
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodOptions, "/api/bf/adblock/analyze", nil)
+	req := newTestRequest(http.MethodOptions, "/api/bf/adblock/analyze", nil)
 	req.Header.Set("Origin", "wails://wails")
 	req.Header.Set("Access-Control-Request-Method", http.MethodGet)
 	engine.ServeHTTP(rec, req)
@@ -127,8 +127,8 @@ func TestCORSPreflight(t *testing.T) {
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusNoContent)
 	}
-	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "*" {
-		t.Fatalf("allow-origin = %q", got)
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "wails://wails" {
+		t.Fatalf("allow-origin = %q, want the request Origin echoed", got)
 	}
 	if got := rec.Header().Get("Access-Control-Allow-Headers"); !strings.Contains(got, "Content-Type") {
 		t.Fatalf("allow-headers = %q", got)
@@ -178,7 +178,7 @@ func TestAnalyseMapsPlaylistErrors(t *testing.T) {
 
 			engine := newTestEngine(upstream, &stubLauncher{})
 			rec := httptest.NewRecorder()
-			engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/bf/adblock/analyze?url="+url.QueryEscape(upstream.URL+"/index.m3u8"), nil))
+			engine.ServeHTTP(rec, newTestRequest(http.MethodGet, "/api/bf/adblock/analyze?url="+url.QueryEscape(upstream.URL+"/index.m3u8"), nil))
 
 			if rec.Code != tc.want {
 				t.Fatalf("status = %d, want %d (body %s)", rec.Code, tc.want, rec.Body.String())
@@ -210,14 +210,14 @@ func TestAnalysePlayURLUsesRequestHost(t *testing.T) {
 		},
 		{
 			name: "TLS",
-			host: "unfurl.example",
+			host: "192.168.1.8:12138",
 			tls:  true,
-			want: "https://unfurl.example/api/bf/adblock/playlist?url=" + url.QueryEscape(source),
+			want: "https://192.168.1.8:12138/api/bf/adblock/playlist?url=" + url.QueryEscape(source),
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodGet, "/api/bf/adblock/analyze?url="+url.QueryEscape(source), nil)
+			req := newTestRequest(http.MethodGet, "/api/bf/adblock/analyze?url="+url.QueryEscape(source), nil)
 			req.Host = tc.host
 			if tc.tls {
 				req.TLS = &tls.ConnectionState{}

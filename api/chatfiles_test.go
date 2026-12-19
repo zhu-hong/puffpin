@@ -206,7 +206,7 @@ func serveChatFileRequest(engine *gin.Engine, method, path, body string, headers
 	if body != "" {
 		reader = strings.NewReader(body)
 	}
-	req := httptest.NewRequest(method, path, reader)
+	req := newTestRequest(method, path, reader)
 	for key, value := range headers {
 		req.Header.Set(key, value)
 	}

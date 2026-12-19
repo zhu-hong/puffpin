@@ -178,7 +178,7 @@ func TestTrackpadCheckEndpointRefreshesPermission(t *testing.T) {
 	check := func() trackpadStatusDTO {
 		t.Helper()
 		rec := httptest.NewRecorder()
-		engine.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/trackpad/check", nil))
+		engine.ServeHTTP(rec, newTestRequest(http.MethodPost, "/api/trackpad/check", nil))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("check status = %d, body = %s", rec.Code, rec.Body.String())
 		}
@@ -213,7 +213,7 @@ func TestCapabilityEndpointReportsTrackpadSupport(t *testing.T) {
 		Trackpad: trackpad.New(&stubTrackpadInput{supported: true, trusted: false}),
 	})
 	rec := httptest.NewRecorder()
-	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/capabilities", nil))
+	engine.ServeHTTP(rec, newTestRequest(http.MethodGet, "/api/capabilities", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -230,7 +230,7 @@ func TestCapabilityEndpointReportsTrackpadSupport(t *testing.T) {
 		Trackpad: trackpad.New(&stubTrackpadInput{supported: false}),
 	})
 	rec = httptest.NewRecorder()
-	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/capabilities", nil))
+	engine.ServeHTTP(rec, newTestRequest(http.MethodGet, "/api/capabilities", nil))
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode unsupported: %v", err)
 	}
@@ -243,7 +243,7 @@ func TestTrackpadSocketRequiresPermission(t *testing.T) {
 	server, _ := newTrackpadServer(t, &stubTrackpadInput{supported: true, trusted: false})
 
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/api/trackpad/ws", nil)
+	req := newTestRequest(http.MethodGet, "/api/trackpad/ws", nil)
 	NewRouter(http.NotFoundHandler(), Deps{Trackpad: mustTrackpadService(t, false)}).ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusForbidden {
@@ -310,7 +310,7 @@ func TestWebSocketOriginAllowed(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodGet, "http://192.168.1.10:12138/api/trackpad/ws", nil)
+			req := newTestRequest(http.MethodGet, "http://192.168.1.10:12138/api/trackpad/ws", nil)
 			if tc.origin != "" {
 				req.Header.Set("Origin", tc.origin)
 			}
@@ -345,8 +345,8 @@ func TestTrackpadSocketRejectsForeignOrigin(t *testing.T) {
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if body.Error.Code != CodeBadRequest {
-		t.Fatalf("code = %q, want %q", body.Error.Code, CodeBadRequest)
+	if body.Error.Code != CodeForbiddenOrigin {
+		t.Fatalf("code = %q, want %q", body.Error.Code, CodeForbiddenOrigin)
 	}
 }
 

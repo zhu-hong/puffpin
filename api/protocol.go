@@ -37,6 +37,8 @@ const (
 	CodeFileRangeNotSatisfiable    = "file_range_not_satisfiable"
 	CodeFilePreviewUnsupported     = "file_preview_unsupported"
 	CodeInternal                   = "internal_error"
+	CodeForbiddenOrigin            = "forbidden_origin"
+	CodeForbiddenHost              = "forbidden_host"
 )
 
 type errorBody struct {

@@ -102,6 +102,10 @@ func chatSocket(deps Deps) gin.HandlerFunc {
 			abortWithError(c, http.StatusBadRequest, CodeBadRequest, "websocket upgrade required")
 			return
 		}
+		if !originAllowed(c.Request) {
+			abortWithError(c, http.StatusForbidden, CodeForbiddenOrigin, "origin not allowed")
+			return
+		}
 		id := c.Query("id")
 		if !chat.ValidID(id) {
 			abortWithError(c, http.StatusBadRequest, CodeBadRequest, "id must be 8-64 letters, digits or hyphens")
@@ -114,9 +118,9 @@ func chatSocket(deps Deps) gin.HandlerFunc {
 		}
 
 		conn, err := websocket.Accept(c.Writer, c.Request, &websocket.AcceptOptions{
-			// Wails 窗口的 origin 和请求 Host 不同源（macOS 是 wails://，
-			// Windows 是 http://wails.localhost）；现有 CORS 已经全开，这里
-			// 保持同一种信任模型，不另做白名单。
+			// 来源已由 corsMiddleware 和上面的 originAllowed 校验；Wails 窗口的
+			// origin（wails://、http://wails.localhost）与请求 Host 不同源，
+			// 库的默认同源校验会拒绝它。
 			InsecureSkipVerify: true,
 		})
 		if err != nil {

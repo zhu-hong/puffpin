@@ -15,7 +15,7 @@ func TestHTTPSInfoBuildsTheLANURL(t *testing.T) {
 		HTTPSPort: 12138,
 	})
 	rec := httptest.NewRecorder()
-	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/https", nil))
+	engine.ServeHTTP(rec, newTestRequest(http.MethodGet, "/api/https", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -44,7 +44,7 @@ func TestHTTPSInfoWithoutLANAddress(t *testing.T) {
 				HTTPSPort: 12138,
 			})
 			rec := httptest.NewRecorder()
-			engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/https", nil))
+			engine.ServeHTTP(rec, newTestRequest(http.MethodGet, "/api/https", nil))
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 			}
@@ -68,7 +68,7 @@ func TestCACertificateDownload(t *testing.T) {
 
 	for _, secure := range []bool{false, true} {
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodGet, "/api/https/ca.crt", nil)
+		req := newTestRequest(http.MethodGet, "/api/https/ca.crt", nil)
 		if secure {
 			req.TLS = &tls.ConnectionState{}
 		}

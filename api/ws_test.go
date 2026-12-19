@@ -537,7 +537,7 @@ func TestLocalFileBaseURLFallsBackToRequestHost(t *testing.T) {
 		got = localFileBaseURL(c, nil)
 	})
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "http://192.168.1.20:12138/test", nil)
+	req := newTestRequest(http.MethodGet, "http://192.168.1.20:12138/test", nil)
 	engine.ServeHTTP(rec, req)
 	if got != "http://192.168.1.20:12138" {
 		t.Fatalf("fallback base url = %q", got)
@@ -547,7 +547,7 @@ func TestLocalFileBaseURLFallsBackToRequestHost(t *testing.T) {
 	engine2.GET("/test", func(c *gin.Context) {
 		got = localFileBaseURL(c, func() (string, bool) { return "10.0.0.8", true })
 	})
-	engine2.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "http://127.0.0.1:9999/test", nil))
+	engine2.ServeHTTP(httptest.NewRecorder(), newTestRequest(http.MethodGet, "http://127.0.0.1:9999/test", nil))
 	if got != "http://10.0.0.8:9999" {
 		t.Fatalf("LAN base url = %q", got)
 	}
@@ -559,7 +559,7 @@ func TestLocalFileBaseURLFollowsTLS(t *testing.T) {
 	engine.GET("/test", func(c *gin.Context) {
 		got = localFileBaseURL(c, func() (string, bool) { return "10.0.0.8", true })
 	})
-	req := httptest.NewRequest(http.MethodGet, "https://127.0.0.1:12138/test", nil)
+	req := newTestRequest(http.MethodGet, "https://127.0.0.1:12138/test", nil)
 	req.TLS = &tls.ConnectionState{}
 	engine.ServeHTTP(httptest.NewRecorder(), req)
 	if got != "https://10.0.0.8:12138" {

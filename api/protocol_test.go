@@ -37,7 +37,7 @@ func decodeError(t *testing.T, rec *httptest.ResponseRecorder) errorBody {
 func TestAnalyseMissingURLErrorCode(t *testing.T) {
 	engine := newTestEngine(newPlaylistServer("", http.StatusOK), &stubLauncher{})
 	rec := httptest.NewRecorder()
-	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/bf/adblock/analyze", nil))
+	engine.ServeHTTP(rec, newTestRequest(http.MethodGet, "/api/bf/adblock/analyze", nil))
 
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusBadRequest)
@@ -50,7 +50,7 @@ func TestAnalyseMissingURLErrorCode(t *testing.T) {
 func TestPlaylistMissingURLErrorCode(t *testing.T) {
 	engine := newTestEngine(newPlaylistServer("", http.StatusOK), &stubLauncher{})
 	rec := httptest.NewRecorder()
-	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/bf/adblock/playlist", nil))
+	engine.ServeHTTP(rec, newTestRequest(http.MethodGet, "/api/bf/adblock/playlist", nil))
 
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusBadRequest)
@@ -337,7 +337,7 @@ func TestAPIEndpointProtocolCoverage(t *testing.T) {
 			if p.prepare != nil {
 				probePath = p.prepare(t, engine)
 			}
-			req := httptest.NewRequest(p.method, probePath, body)
+			req := newTestRequest(p.method, probePath, body)
 			if p.body != nil {
 				req.Header.Set("Content-Type", "application/json")
 			}
@@ -405,7 +405,7 @@ func TestAPIEndpointProtocolCoverage(t *testing.T) {
 				failurePath = p.failurePath
 			}
 			rec := httptest.NewRecorder()
-			req := httptest.NewRequest(p.method, failurePath, nil)
+			req := newTestRequest(p.method, failurePath, nil)
 			engine.ServeHTTP(rec, req)
 
 			if rec.Code >= 200 && rec.Code < 300 {
@@ -427,7 +427,7 @@ func TestRecoveryReturnsInternalEnvelope(t *testing.T) {
 	engine.GET("/boom", func(*gin.Context) { panic("boom") })
 
 	rec := httptest.NewRecorder()
-	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/boom", nil))
+	engine.ServeHTTP(rec, newTestRequest(http.MethodGet, "/boom", nil))
 
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusInternalServerError)
@@ -466,6 +466,8 @@ var protocolCodes = []string{
 	CodeFileRangeNotSatisfiable,
 	CodeFilePreviewUnsupported,
 	CodeInternal,
+	CodeForbiddenOrigin,
+	CodeForbiddenHost,
 }
 
 func TestEveryProtocolCodeIsProduced(t *testing.T) {
@@ -502,7 +504,7 @@ func TestEveryProtocolCodeIsProduced(t *testing.T) {
 	})
 
 	analyze := func(source string) *http.Request {
-		return httptest.NewRequest(http.MethodGet,
+		return newTestRequest(http.MethodGet,
 			"/api/bf/adblock/analyze?url="+url.QueryEscape(source+"/index.m3u8"), nil)
 	}
 
@@ -516,7 +518,7 @@ func TestEveryProtocolCodeIsProduced(t *testing.T) {
 		return service, NewRouter(http.NotFoundHandler(), Deps{ChatFiles: service})
 	}
 	postFile := func(engine *gin.Engine, body string) *http.Request {
-		req := httptest.NewRequest(http.MethodPost, "/api/chat/files", strings.NewReader(body))
+		req := newTestRequest(http.MethodPost, "/api/chat/files", strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		return req
 	}
@@ -560,7 +562,7 @@ func TestEveryProtocolCodeIsProduced(t *testing.T) {
 	if _, err := rangeService.Complete(rangeFile.ID); err != nil {
 		t.Fatalf("prepare range complete: %v", err)
 	}
-	rangeRequest := httptest.NewRequest(http.MethodGet, "/api/chat/files/"+rangeFile.ID+"/content", nil)
+	rangeRequest := newTestRequest(http.MethodGet, "/api/chat/files/"+rangeFile.ID+"/content", nil)
 	rangeRequest.Header.Set("Range", "bytes=5-")
 
 	goneService, goneFileEngine := newFileEngine()
@@ -593,31 +595,41 @@ func TestEveryProtocolCodeIsProduced(t *testing.T) {
 		engine *gin.Engine
 		req    *http.Request
 	}{
-		{CodeNotFound, okEngine, httptest.NewRequest(http.MethodGet, "/api/does-not-exist", nil)},
-		{CodeMethodNotAllowed, okEngine, httptest.NewRequest(http.MethodPost, "/api/bf/adblock/analyze", nil)},
-		{CodeBadRequest, okEngine, httptest.NewRequest(http.MethodPost, "/api/bf/subscriptions", strings.NewReader("nope"))},
-		{CodeAdBlockBadURL, okEngine, httptest.NewRequest(http.MethodGet, "/api/bf/adblock/analyze", nil)},
+		{CodeNotFound, okEngine, newTestRequest(http.MethodGet, "/api/does-not-exist", nil)},
+		{CodeForbiddenOrigin, okEngine, func() *http.Request {
+			r := newTestRequest(http.MethodGet, "/api/https", nil)
+			r.Header.Set("Origin", "http://evil.example")
+			return r
+		}()},
+		{CodeForbiddenHost, okEngine, func() *http.Request {
+			r := newTestRequest(http.MethodGet, "/api/https", nil)
+			r.Host = "evil.example"
+			return r
+		}()},
+		{CodeMethodNotAllowed, okEngine, newTestRequest(http.MethodPost, "/api/bf/adblock/analyze", nil)},
+		{CodeBadRequest, okEngine, newTestRequest(http.MethodPost, "/api/bf/subscriptions", strings.NewReader("nope"))},
+		{CodeAdBlockBadURL, okEngine, newTestRequest(http.MethodGet, "/api/bf/adblock/analyze", nil)},
 		{CodeAdBlockInvalidPlaylist, htmlEngine, analyze(html.URL)},
 		{CodeAdBlockUnsupported, liveEngine, analyze(live.URL)},
 		{CodeAdBlockUpstreamError, notFoundEngine, analyze(notFound.URL)},
-		{CodeSubscriptionBadURL, okEngine, httptest.NewRequest(http.MethodPost, "/api/bf/subscriptions", strings.NewReader(`{"url":"ftp://x"}`))},
-		{CodeSubscriptionDuplicate, okEngine, httptest.NewRequest(http.MethodPost, "/api/bf/subscriptions", strings.NewReader(`{"url":"https://example.com/detail"}`))},
-		{CodeSubscriptionNotFound, okEngine, httptest.NewRequest(http.MethodDelete, "/api/bf/subscriptions/missing", nil)},
-		{CodeSubscriptionUpstream, subscriptionUpstreamEngine, httptest.NewRequest(http.MethodPost, "/api/bf/subscriptions", strings.NewReader(`{"url":"https://example.com/new"}`))},
-		{CodeSubscriptionInvalidPage, subscriptionInvalidEngine, httptest.NewRequest(http.MethodPost, "/api/bf/subscriptions", strings.NewReader(`{"url":"https://example.com/new"}`))},
-		{CodeSubscriptionSaveFailed, subscriptionSaveEngine, httptest.NewRequest(http.MethodPost, "/api/bf/subscriptions/probe/save", nil)},
-		{CodeTrackpadPermissionRequired, permissionEngine, httptest.NewRequest(http.MethodGet, "/api/trackpad/ws", nil)},
+		{CodeSubscriptionBadURL, okEngine, newTestRequest(http.MethodPost, "/api/bf/subscriptions", strings.NewReader(`{"url":"ftp://x"}`))},
+		{CodeSubscriptionDuplicate, okEngine, newTestRequest(http.MethodPost, "/api/bf/subscriptions", strings.NewReader(`{"url":"https://example.com/detail"}`))},
+		{CodeSubscriptionNotFound, okEngine, newTestRequest(http.MethodDelete, "/api/bf/subscriptions/missing", nil)},
+		{CodeSubscriptionUpstream, subscriptionUpstreamEngine, newTestRequest(http.MethodPost, "/api/bf/subscriptions", strings.NewReader(`{"url":"https://example.com/new"}`))},
+		{CodeSubscriptionInvalidPage, subscriptionInvalidEngine, newTestRequest(http.MethodPost, "/api/bf/subscriptions", strings.NewReader(`{"url":"https://example.com/new"}`))},
+		{CodeSubscriptionSaveFailed, subscriptionSaveEngine, newTestRequest(http.MethodPost, "/api/bf/subscriptions/probe/save", nil)},
+		{CodeTrackpadPermissionRequired, permissionEngine, newTestRequest(http.MethodGet, "/api/trackpad/ws", nil)},
 		{CodeFileBadRequest, badRequestFileEngine, postFile(badRequestFileEngine, `{"name":"a/b","size":1,"hash":"`+hashA+`"}`)},
 		{CodeFileDiskFull, diskFullFileEngine, postFile(diskFullFileEngine, `{"name":"a.bin","size":2,"hash":"`+hashA+`"}`)},
-		{CodeFileUploadNotFound, uploadNotFoundFileEngine, httptest.NewRequest(http.MethodGet, "/api/chat/files/not-a-valid-id", nil)},
-		{CodeFileChunkSizeMismatch, chunkSizeFileEngine, httptest.NewRequest(http.MethodPut, "/api/chat/files/"+chunkSizeFile.ID+"/chunks/0", strings.NewReader("ab"))},
-		{CodeFileIncomplete, incompleteFileEngine, httptest.NewRequest(http.MethodPost, "/api/chat/files/"+incompleteFile.ID+"/complete", nil)},
-		{CodeFileHashMismatch, hashMismatchFileEngine, httptest.NewRequest(http.MethodPost, "/api/chat/files/"+hashMismatchFile.ID+"/complete", nil)},
+		{CodeFileUploadNotFound, uploadNotFoundFileEngine, newTestRequest(http.MethodGet, "/api/chat/files/not-a-valid-id", nil)},
+		{CodeFileChunkSizeMismatch, chunkSizeFileEngine, newTestRequest(http.MethodPut, "/api/chat/files/"+chunkSizeFile.ID+"/chunks/0", strings.NewReader("ab"))},
+		{CodeFileIncomplete, incompleteFileEngine, newTestRequest(http.MethodPost, "/api/chat/files/"+incompleteFile.ID+"/complete", nil)},
+		{CodeFileHashMismatch, hashMismatchFileEngine, newTestRequest(http.MethodPost, "/api/chat/files/"+hashMismatchFile.ID+"/complete", nil)},
 		{CodeFileStorageFailed, storageFailFileEngine, postFile(storageFailFileEngine, `{"name":"a.bin","size":1,"hash":"`+hashA+`"}`)},
-		{CodeFileNotFound, notFoundFileEngine, httptest.NewRequest(http.MethodGet, "/api/chat/files/"+notFoundFile.ID+"/content", nil)},
-		{CodeFileGone, goneFileEngine, httptest.NewRequest(http.MethodGet, "/api/chat/files/"+goneFile.ID+"/content", nil)},
+		{CodeFileNotFound, notFoundFileEngine, newTestRequest(http.MethodGet, "/api/chat/files/"+notFoundFile.ID+"/content", nil)},
+		{CodeFileGone, goneFileEngine, newTestRequest(http.MethodGet, "/api/chat/files/"+goneFile.ID+"/content", nil)},
 		{CodeFileRangeNotSatisfiable, rangeFileEngine, rangeRequest},
-		{CodeFilePreviewUnsupported, rangeFileEngine, httptest.NewRequest(http.MethodGet, "/api/chat/files/"+rangeFile.ID+"/preview", nil)},
+		{CodeFilePreviewUnsupported, rangeFileEngine, newTestRequest(http.MethodGet, "/api/chat/files/"+rangeFile.ID+"/preview", nil)},
 	}
 
 	produced := map[string]bool{}
@@ -639,7 +651,7 @@ func TestEveryProtocolCodeIsProduced(t *testing.T) {
 	panicEngine.Use(recoveryMiddleware(io.Discard))
 	panicEngine.GET("/boom", func(*gin.Context) { panic("boom") })
 	panicRec := httptest.NewRecorder()
-	panicEngine.ServeHTTP(panicRec, httptest.NewRequest(http.MethodGet, "/boom", nil))
+	panicEngine.ServeHTTP(panicRec, newTestRequest(http.MethodGet, "/boom", nil))
 	if got := decodeError(t, panicRec).Code; got != CodeInternal {
 		t.Errorf("panic produced %q, want %q", got, CodeInternal)
 	}

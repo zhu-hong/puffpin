@@ -7,9 +7,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -93,7 +91,7 @@ func trackpadSocketHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		if !websocketOriginAllowed(c.Request) {
-			abortWithError(c, http.StatusForbidden, CodeBadRequest, "origin not allowed")
+			abortWithError(c, http.StatusForbidden, CodeForbiddenOrigin, "origin not allowed")
 			return
 		}
 
@@ -247,33 +245,9 @@ func (f trackpadIncomingFrame) command() domaintrackpad.Command {
 	}
 }
 
+// websocketOriginAllowed 与其它 /api 路由共用同一份来源规则。
 func websocketOriginAllowed(r *http.Request) bool {
-	origin := strings.TrimSpace(r.Header.Get("Origin"))
-	if origin == "" {
-		return true
-	}
-	parsed, err := url.Parse(origin)
-	if err != nil || parsed.Host == "" {
-		return false
-	}
-	if strings.EqualFold(parsed.Scheme, "wails") {
-		return true
-	}
-	if strings.EqualFold(parsed.Hostname(), "wails.localhost") {
-		return true
-	}
-	if strings.EqualFold(parsed.Host, r.Host) {
-		return true
-	}
-	return isLoopbackHostname(parsed.Hostname())
-}
-
-func isLoopbackHostname(host string) bool {
-	if strings.EqualFold(host, "localhost") {
-		return true
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
+	return originAllowed(r)
 }
 
 func startTrackpadPing(conn *websocket.Conn) func() {
