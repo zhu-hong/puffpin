@@ -155,14 +155,22 @@ func (d *Downloader) Start(rawURL, savePath string) (string, error) {
 	go func() {
 		defer func() {
 			taskCancel()
-			d.mu.Lock()
-			delete(d.active, savePath)
-			d.mu.Unlock()
+			d.releaseActive(savePath, id)
 			d.wg.Done()
 		}()
 		d.run(taskCtx, id, rawURL, savePath)
 	}()
 	return id, nil
+}
+
+// releaseActive removes savePath only if taskID is still the registered task,
+// so a finished task's late cleanup cannot delete a newer task's slot.
+func (d *Downloader) releaseActive(savePath, taskID string) {
+	d.mu.Lock()
+	if task, ok := d.active[savePath]; ok && task.id == taskID {
+		delete(d.active, savePath)
+	}
+	d.mu.Unlock()
 }
 
 // Cancel asks the active task with taskID to stop. It reports whether a task
@@ -212,6 +220,9 @@ func (d *Downloader) run(parent context.Context, taskID, rawURL, savePath string
 		download.State = DownloadStateFailed
 		download.Message = message
 		download.Path = ""
+		// 先释放保存路径再发终态事件：监听方收到 failed 后立刻查看 active
+		// 或再次 Start 时，看到的已经是结束后的状态。
+		d.releaseActive(savePath, taskID)
 		// A failure event must reach the UI even if it is the first event.
 		lastEmit = time.Time{}
 		emit(true)
@@ -284,6 +295,7 @@ resolve:
 				}
 				download.State = DownloadStateDone
 				download.Path = savePath
+				d.releaseActive(savePath, taskID)
 				lastEmit = time.Time{}
 				emit(true)
 				return
@@ -363,6 +375,7 @@ resolve:
 	download.State = DownloadStateDone
 	download.Path = savePath
 	download.Message = ""
+	d.releaseActive(savePath, taskID)
 	lastEmit = time.Time{}
 	emit(true)
 }

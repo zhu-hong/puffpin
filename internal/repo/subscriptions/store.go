@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -46,6 +45,11 @@ func NewStore(path string) *Store {
 func (s *Store) List() ([]subscription.Subscription, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	unlock, err := s.lockFile()
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	if err := s.refreshLocked(); err != nil {
 		return nil, err
 	}
@@ -60,6 +64,11 @@ func (s *Store) List() ([]subscription.Subscription, error) {
 func (s *Store) Get(id string) (subscription.Subscription, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	unlock, err := s.lockFile()
+	if err != nil {
+		return subscription.Subscription{}, false, err
+	}
+	defer unlock()
 	if err := s.refreshLocked(); err != nil {
 		return subscription.Subscription{}, false, err
 	}
@@ -248,41 +257,16 @@ func (s *Store) refreshLocked() error {
 	return nil
 }
 
-// The lock directory is created with Mkdir so creation is atomic on both
-// supported platforms. A crashed holder leaves only a stale directory which is
-// reclaimed after this age.
-var (
-	subscriptionLockWait       = 2 * time.Second
-	subscriptionLockStaleAfter = 10 * time.Second
+const (
+	subscriptionLockWait = 2 * time.Second
+	subscriptionLockPoll = 10 * time.Millisecond
 )
 
-// lockFile serializes writers across processes sharing subscriptions.json.
+// lockFile takes the OS-level lock shared by every instance opening the same
+// subscriptions file. The kernel releases it if the holder crashes; a lock is
+// never reclaimed just because the holder has been quiet for a while.
 func (s *Store) lockFile() (func(), error) {
-	lockPath := s.path + ".lock"
-	deadline := time.Now().Add(subscriptionLockWait)
-	for {
-		err := os.Mkdir(lockPath, 0o700)
-		if err == nil {
-			return func() {
-				if removeErr := os.Remove(lockPath); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
-					slog.Warn("remove subscriptions lock failed", "err", removeErr)
-				}
-			}, nil
-		}
-		if !errors.Is(err, os.ErrExist) {
-			return nil, fmt.Errorf("lock subscriptions: %w", err)
-		}
-		if info, statErr := os.Stat(lockPath); statErr == nil && time.Since(info.ModTime()) > subscriptionLockStaleAfter {
-			if removeErr := os.Remove(lockPath); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
-				return nil, fmt.Errorf("remove stale subscriptions lock: %w", removeErr)
-			}
-			continue
-		}
-		if time.Now().After(deadline) {
-			return nil, errors.New("subscriptions file is busy")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	return acquireFileLock(s.path + ".lock")
 }
 
 // commitLocked writes next, then updates the in-memory snapshot and the raw

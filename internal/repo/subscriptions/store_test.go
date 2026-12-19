@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -377,22 +379,46 @@ func TestTwoStoresDoNotLoseEachOthersUpdates(t *testing.T) {
 	}
 }
 
-func TestStoreReclaimsStaleWriterLock(t *testing.T) {
-	store, path := newTestStore(t)
-	lockDir := path + ".lock"
-	if err := os.Mkdir(lockDir, 0o700); err != nil {
-		t.Fatalf("create stale lock dir: %v", err)
+func TestConcurrentWritesFromTwoStoresKeepAll(t *testing.T) {
+	_, path := newTestStore(t)
+	first := subscriptions.NewStore(path)
+	second := subscriptions.NewStore(path)
+
+	const perStore = 12
+	var wg sync.WaitGroup
+	errs := make(chan error, perStore*2)
+	for i := 0; i < perStore; i++ {
+		index := i
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			if err := first.Put(testSubscription(fmt.Sprintf("a%02d", index), "甲", time.Now())); err != nil {
+				errs <- err
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			if err := second.Put(testSubscription(fmt.Sprintf("b%02d", index), "乙", time.Now())); err != nil {
+				errs <- err
+			}
+		}()
 	}
-	old := time.Now().Add(-time.Hour)
-	if err := os.Chtimes(lockDir, old, old); err != nil {
-		t.Fatalf("age lock dir: %v", err)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatalf("concurrent Put: %v", err)
 	}
 
-	if err := store.Put(testSubscription("sub_a", "甲", time.Now())); err != nil {
-		t.Fatalf("Put with a stale lock: %v", err)
+	list, err := first.List()
+	if err != nil {
+		t.Fatalf("List: %v", err)
 	}
-	if _, err := os.Stat(lockDir); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("lock dir still exists after the write: %v", err)
+	seen := make(map[string]bool, len(list))
+	for _, sub := range list {
+		seen[sub.ID] = true
+	}
+	if len(seen) != perStore*2 {
+		t.Fatalf("stored subscriptions = %d, want %d; writes were lost", len(seen), perStore*2)
 	}
 }
 
