@@ -23,7 +23,7 @@
 - 离线消息、历史消息、文件列表页、接收方自动保存副本。
 - 拖拽、粘贴、图片缩略图和音视频预览。
 - 浏览器里的应用内下载进度和续传（用浏览器自带）。
-- 下载取消；应用重启后恢复下载任务列表（`.part` 续传保留，但要重新点下载触发）。
+- 应用重启后恢复下载任务列表（`.part` 续传保留，但要重新点下载触发）。
 - 上传会话跨进程恢复（会话是内存态，暂存分片退出即清）；已完成内容不随退出清除。
 - 刷新后自动继续上传（要重新选同一个文件才触发）。
 - 多标签页上传协调、定时清理缓存、自动淘汰旧内容。
@@ -260,6 +260,7 @@ Wails 绑定（`internal/service`，不进 HTTP）：
 PickFile(): PickedFile                        // 取消返回零值（id 为空）；失败 reject
 StartDownload(url: string, name: string): DownloadStart
 // 取消返回空 taskID；成功返回 {taskId, path}；失败 reject
+CancelDownload(taskID: string): boolean       // 中止进行中的下载；未知或已结束的任务返回 false
 FileCacheInfo(): FileCacheInfo                // {Used, Dir}
 OpenFileCacheDir(): void                     // 调起系统文件管理器打开缓存目录
 ClearFileCache(): number                     // 返回释放的字节数；失败 reject
@@ -276,6 +277,7 @@ ClearFileCache(): number                     // 返回释放的字节数；失�
 - `.part` 文件是 `<savePath>.part`，同目录的 `<savePath>.part.meta` 记录来源 URL。只有 meta 匹配当前 URL 才把 `.part` 当作可续传；不匹配或缺少 meta 就从零重下并覆盖，避免把另一个文件的前缀拼进来。开始前它有可续传内容且长度小于远程总长时，发 `Range: bytes=<已有长度>-` 续传：响应 206 且起始偏移相符就追加，响应 200 就截断重写；响应 416 且已有长度等于远程总长时直接按完成处理。
 - 远程总长取 `Content-Range` 的总长；总长是 `*`（或缺失）时用 `Content-Length` 加起始偏移推导。
 - 同一 `savePath` 同时只允许一个下载任务；第二个任务返回 `ErrPathBusy`，Wails 绑定报错，前端 toast 提示「这个保存位置正在下载，等它结束再试」。任务结束或失败后释放路径。
+- `Downloader.Cancel(taskID)` 中止进行中的任务，取消后状态为 `failed`（消息「下载已取消」），`.part` 保留供下次续传；前端下载中的操作按钮改为「取消」。60 秒没收到任何字节时自动以「下载超时：长时间没有收到数据」失败并释放路径。
 - 下载用独立的 HTTP client：无总超时，设置连接和响应头超时；不复用播放列表那个 15 秒超时的 client。进程退出时取消所有任务。
 - 每收一块写 `.part` 并更新 `received`。完成后 `Sync`、关闭、`os.Rename` 到最终路径（目标已存在时先删再 rename，Windows 不能覆盖重命名），成功后删除 meta。
 - 失败保留 `.part` 和 meta，状态 `failed` 带可展示的原因。用户再次点下载、选同一路径后自动续传。
@@ -318,7 +320,7 @@ ClearFileCache(): number                     // 返回释放的字节数；失�
   - 浏览器：下载链接 `<a>`。
   - Wails：`下载` 按钮；下载中显示 `Progress` 和百分比；完成显示「已保存」；失败显示错误小字和「重试」。
   - 自己发的文件也有下载按钮。
-- 下载状态在 `chat-file-store` 里按 `file.url` 索引（多条同 URL 的消息共享一个状态）：`starting`（保存框和任务启动期间，按钮禁用）、`downloading`、`done`、`failed`。
+- 下载状态在 `chat-file-store` 里按 `file.url` 索引（多条同 URL 的消息共享一个状态）：`starting`（保存框和任务启动期间，按钮禁用）、`downloading`（操作按钮提供「取消」，调用 `CancelDownload(taskId)`）、`done`、`failed`。状态里保存 `taskId`，来自 `StartDownload` 返回值和 `chat:download` 事件。
 - 气泡样式复用 `Bubble`（自己的 `default`，别人的 `muted`）和现有 token，不新建样式体系。
 - 新增 shadcn `progress` 原语（`pnpm dlx shadcn@latest add progress`），颜色用语义类。
 
@@ -385,7 +387,7 @@ Go：
 3. 每个文件 4 路分片并发；多选文件时 3 个文件任务并行，其余排队；拖拽和粘贴不在这一版。
 4. 不设单文件大小上限，也不设总缓存配额，只受磁盘可用空间限制；linked 文件同样不设上限；相同 hash+size 的活跃上传共享会话，但每条发送请求有自己的记录、名字和 mime。
 5. 是否能秒传、还缺哪些分片完全由服务端按内容 hash 判定；每次选文件都重新算内容 hash 并 POST（不保存 localStorage 上传索引）。旧版的 `chat:upload:` 键在加载/选文件时清掉；刷新后要重新选同一文件才能续传，不做自动恢复。
-6. 浏览器下载用原生；应用内下载进度只在 Wails 窗口，下载任务不支持取消（`chat:download` 事件和 `.part` 续传规则不变）。
+6. 浏览器下载用原生；应用内下载进度只在 Wails 窗口，下载中可点「取消」中止任务并保留 `.part` 续传（`chat:download` 事件和 `.part` 续传规则不变）。
 
 ## 验证结果
 
