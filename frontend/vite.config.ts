@@ -32,16 +32,8 @@ export default defineConfig({
 							test: /node_modules[\\/]@wailsio[\\/]/,
 						},
 						{
-							name: 'base-ui',
-							test: /node_modules[\\/]@base-ui[\\/]/,
-						},
-						{
 							name: 'tanstack',
 							test: /node_modules[\\/]@tanstack[\\/]/,
-						},
-						{
-							name: 'vendor',
-							test: /node_modules[\\/]/,
 						},
 					],
 				},

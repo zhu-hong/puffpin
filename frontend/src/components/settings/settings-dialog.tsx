@@ -1,9 +1,19 @@
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { AboutPopover } from '@/components/settings/about-popover'
 import { settingsSections } from '@/components/settings/registry'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useIsMobile } from '@/hooks/use-mobile'
+
+function SectionFallback() {
+	return (
+		<div className="flex flex-col gap-4" aria-busy="true">
+			<Skeleton className="h-5 w-24" />
+			<Skeleton className="h-20 w-full" />
+		</div>
+	)
+}
 
 type SettingsDialogProps = {
 	open: boolean
@@ -64,7 +74,9 @@ export function SettingsDialog({
 							value={activeSection.id}
 							className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-2"
 						>
-							<ActiveSection />
+							<Suspense fallback={<SectionFallback />}>
+								<ActiveSection />
+							</Suspense>
 						</TabsContent>
 						<div className="flex shrink-0 items-center justify-end px-4 pb-3">
 							<AboutPopover />
@@ -93,7 +105,9 @@ export function SettingsDialog({
 								value={activeSection.id}
 								className="min-h-0 flex-1 overflow-y-auto px-5 pb-5"
 							>
-								<ActiveSection />
+								<Suspense fallback={<SectionFallback />}>
+									<ActiveSection />
+								</Suspense>
 							</TabsContent>
 							<div className="flex shrink-0 items-center justify-end px-5 pb-3">
 								<AboutPopover />
