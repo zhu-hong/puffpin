@@ -58,6 +58,18 @@ func abortWithError(c *gin.Context, status int, code, message string) {
 	c.AbortWithStatusJSON(status, errorResponse{Error: errorBody{Code: code, Message: message}})
 }
 
+// maxJSONBodyBytes bounds JSON request bodies. The chunk upload endpoint has
+// its own 16 MiB limit; every other request is small metadata.
+const maxJSONBodyBytes = 1 << 20
+
+// limitJSONBody caps c.Request.Body before ShouldBindJSON reads it, so an
+// oversized body cannot grow the process without bound.
+func limitJSONBody(c *gin.Context) {
+	if c.Request.Body != nil {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxJSONBodyBytes)
+	}
+}
+
 // isAPIPath reports a path the API owns, including the bare /api prefix.
 func isAPIPath(path string) bool {
 	return path == "/api" || strings.HasPrefix(path, "/api/")

@@ -105,6 +105,10 @@ type UploadStatus struct {
 }
 
 type uploadSession struct {
+	// writeMu 串行化同一会话的分片写入。它只保护磁盘写，不挡其它会话和
+	// Status/Open/Create 这些全局操作。
+	writeMu sync.Mutex
+
 	ID              string
 	Hash            string
 	Size            int64
@@ -408,44 +412,95 @@ func (s *Service) Status(id string) (UploadStatus, error) {
 // not fail.
 func (s *Service) WriteChunk(id string, index int64, data []byte) (UploadStatus, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	now := s.now()
 	s.sweepIdleLocked(now)
 	rec, ok := s.records[id]
 	if !ok || rec.linked {
+		s.mu.Unlock()
+		return UploadStatus{}, ErrUploadNotFound
+	}
+	if rec.State == StateReady {
+		rec.lastAccess = now
+		status := statusOf(rec)
+		s.mu.Unlock()
+		return status, nil
+	}
+	session := rec.session
+	if session == nil {
+		s.mu.Unlock()
+		return UploadStatus{}, fmt.Errorf("%w: missing upload session", ErrStorage)
+	}
+	s.mu.Unlock()
+
+	// 同一会话的分片写串行化，但全局锁不在磁盘写期间持有：不同会话可以
+	// 并行落盘，Status/Open/Create 也不会被一次 16 MiB 的 WriteAt 挡住。
+	session.writeMu.Lock()
+	defer session.writeMu.Unlock()
+
+	s.mu.Lock()
+	now = s.now()
+	s.sweepIdleLocked(now)
+	rec, ok = s.records[id]
+	if !ok || rec.linked || rec.session != session {
+		s.mu.Unlock()
 		return UploadStatus{}, ErrUploadNotFound
 	}
 	chunks := domain.ChunkCount(rec.Size)
 	if index < 0 || index >= chunks {
+		s.mu.Unlock()
 		return UploadStatus{}, ErrBadRequest
 	}
 	if rec.State == StateReady {
 		rec.lastAccess = now
-		return statusOf(rec), nil
-	}
-	session := rec.session
-	if session == nil {
-		return UploadStatus{}, fmt.Errorf("%w: missing upload session", ErrStorage)
+		status := statusOf(rec)
+		s.mu.Unlock()
+		return status, nil
 	}
 	if session.Received[int(index)] {
 		rec.lastAccess = now
 		session.LastActivity = now
-		return statusOf(rec), nil
+		status := statusOf(rec)
+		s.mu.Unlock()
+		return status, nil
 	}
 	expected, ok := domain.ChunkLength(rec.Size, index)
 	if !ok {
+		s.mu.Unlock()
 		return UploadStatus{}, ErrBadRequest
 	}
 	if int64(len(data)) != expected {
+		s.mu.Unlock()
 		return UploadStatus{}, ErrChunkSize
 	}
 	rec.lastAccess = now
 	session.LastActivity = now
+	s.mu.Unlock()
+
 	if err := s.store.WriteUploadAt(session.ID, index*ChunkSize, data); err != nil {
+		s.mu.Lock()
+		_, stillThere := s.records[id]
+		s.mu.Unlock()
+		if !stillThere {
+			return UploadStatus{}, ErrUploadNotFound
+		}
 		return UploadStatus{}, fmt.Errorf("%w: write chunk: %v", ErrStorage, err)
 	}
-	session.Received[int(index)] = true
-	session.ReceivedCount++
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rec, ok = s.records[id]
+	if !ok || rec.linked || rec.session != session {
+		return UploadStatus{}, ErrUploadNotFound
+	}
+	if rec.State == StateReady {
+		return statusOf(rec), nil
+	}
+	if !session.Received[int(index)] {
+		session.Received[int(index)] = true
+		session.ReceivedCount++
+	}
+	rec.lastAccess = s.now()
+	session.LastActivity = rec.lastAccess
 	return statusOf(rec), nil
 }
 
@@ -458,12 +513,18 @@ func hashStagedFile(reader io.ReadSeeker, size int64) (string, error) {
 		if _, err := hasher.Write(domain.SampledHashPreamble(size)); err != nil {
 			return "", err
 		}
+		// 每个采样段只有几 KiB；复用同一块缓冲，避免每段分配一次 32 KiB。
+		buf := make([]byte, domain.HashSampleSize)
 		for _, span := range domain.SampleHashRanges(size) {
 			if _, err := reader.Seek(span.Offset, io.SeekStart); err != nil {
 				return "", err
 			}
-			if _, err := io.CopyN(hasher, reader, span.Length); err != nil {
+			n, err := io.CopyBuffer(hasher, io.LimitReader(reader, span.Length), buf)
+			if err != nil {
 				return "", err
+			}
+			if n != span.Length {
+				return "", io.ErrUnexpectedEOF
 			}
 		}
 	} else if _, err := io.Copy(hasher, reader); err != nil {

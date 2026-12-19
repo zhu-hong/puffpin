@@ -446,3 +446,47 @@ func TestRemoveOtherInstancesIsScopedToPort(t *testing.T) {
 		t.Fatalf("other port staging was removed: %v", err)
 	}
 }
+
+func TestBlobLookupUsesIndexAndPicksUpExternalFiles(t *testing.T) {
+	root := t.TempDir()
+	store, err := NewInstance(root, testListenPort)
+	if err != nil {
+		t.Fatalf("NewInstance: %v", err)
+	}
+	if err := store.CreateUpload(testUploadID); err != nil {
+		t.Fatalf("CreateUpload: %v", err)
+	}
+	if err := store.WriteUploadAt(testUploadID, 0, []byte("one")); err != nil {
+		t.Fatalf("WriteUploadAt: %v", err)
+	}
+	if _, err := store.PromoteUpload(testUploadID, testHashA, "one.txt"); err != nil {
+		t.Fatalf("PromoteUpload: %v", err)
+	}
+	if size, exists, err := store.BlobSize(testHashA); err != nil || !exists || size != 3 {
+		t.Fatalf("BlobSize(A) = (%d, %v, %v), want (3, true, nil)", size, exists, err)
+	}
+
+	// 另一个实例往共享缓存目录里写了 blob，当前实例的索引还没有它。
+	external := filepath.Join(store.blobsDir, testHashB+"-other.txt")
+	if err := os.WriteFile(external, []byte("two"), 0o600); err != nil {
+		t.Fatalf("write external blob: %v", err)
+	}
+	if size, exists, err := store.BlobSize(testHashB); err != nil || !exists || size != 3 {
+		t.Fatalf("BlobSize(B) = (%d, %v, %v), want (3, true, nil)", size, exists, err)
+	}
+
+	// 文件被别的进程删掉后，缓存不能留下命中。
+	if err := os.Remove(external); err != nil {
+		t.Fatalf("remove external blob: %v", err)
+	}
+	if _, exists, err := store.BlobSize(testHashB); err != nil || exists {
+		t.Fatalf("BlobSize(B) after external delete = (exists %v, %v), want (false, nil)", exists, err)
+	}
+
+	if _, err := store.ClearBlobs(); err != nil {
+		t.Fatalf("ClearBlobs: %v", err)
+	}
+	if _, exists, err := store.BlobSize(testHashA); err != nil || exists {
+		t.Fatalf("BlobSize(A) after clear = (exists %v, %v), want (false, nil)", exists, err)
+	}
+}

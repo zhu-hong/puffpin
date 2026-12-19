@@ -63,6 +63,7 @@ func listSubscriptions(deps Deps) gin.HandlerFunc {
 
 func createSubscription(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		limitJSONBody(c)
 		var request createSubscriptionRequest
 		if err := c.ShouldBindJSON(&request); err != nil {
 			abortWithError(c, http.StatusBadRequest, CodeBadRequest, "request body must be a JSON object")
@@ -79,6 +80,7 @@ func createSubscription(deps Deps) gin.HandlerFunc {
 
 func reorderSubscriptions(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		limitJSONBody(c)
 		var request reorderSubscriptionsRequest
 		if err := c.ShouldBindJSON(&request); err != nil {
 			abortWithError(c, http.StatusBadRequest, CodeBadRequest, "request body must be a JSON object")

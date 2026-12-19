@@ -81,6 +81,7 @@ func newChatFileMetaDTO(file chatfile.File) chatFileMetaDTO {
 
 func createChatFile(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		limitJSONBody(c)
 		var input createFileRequest
 		if err := c.ShouldBindJSON(&input); err != nil {
 			abortWithError(c, http.StatusBadRequest, CodeFileBadRequest, "请求格式不正确")
@@ -115,7 +116,7 @@ func writeChatFileChunk(deps Deps) gin.HandlerFunc {
 		}
 		// Read at most one byte past a whole chunk so an oversized body is
 		// detected without buffering it all.
-		data, err := io.ReadAll(io.LimitReader(c.Request.Body, chatfile.ChunkSize+1))
+		data, err := readChunkBody(c.Request.Body, c.Request.ContentLength, chatfile.ChunkSize+1)
 		if err != nil {
 			abortWithError(c, http.StatusBadRequest, CodeFileBadRequest, "读取分片失败")
 			return
@@ -130,6 +131,19 @@ func writeChatFileChunk(deps Deps) gin.HandlerFunc {
 		}
 		c.Status(http.StatusNoContent)
 	}
+}
+
+// readChunkBody reads at most limit bytes. When the request declares a length
+// that fits, it allocates once instead of io.ReadAll's repeated growth.
+func readChunkBody(body io.Reader, contentLength int64, limit int64) ([]byte, error) {
+	if contentLength > 0 && contentLength <= limit {
+		buf := make([]byte, contentLength)
+		if _, err := io.ReadFull(body, buf); err != nil {
+			return nil, err
+		}
+		return buf, nil
+	}
+	return io.ReadAll(io.LimitReader(body, limit))
 }
 
 func completeChatFile(deps Deps) gin.HandlerFunc {

@@ -20,6 +20,7 @@ import (
 
 // memStore is an in-memory BlobStore for usecase tests.
 type memStore struct {
+	mu         sync.Mutex
 	uploads    map[string][]byte
 	blobs      map[string][]byte
 	blobNames  map[string]string
@@ -40,6 +41,8 @@ func newMemStore() *memStore {
 }
 
 func (m *memStore) CreateUpload(id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.createErr != nil {
 		return m.createErr
 	}
@@ -48,6 +51,8 @@ func (m *memStore) CreateUpload(id string) error {
 }
 
 func (m *memStore) WriteUploadAt(id string, offset int64, p []byte) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.writeErr != nil {
 		return m.writeErr
 	}
@@ -67,6 +72,8 @@ func (m *memStore) WriteUploadAt(id string, offset int64, p []byte) error {
 }
 
 func (m *memStore) UploadSize(id string) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	data, ok := m.uploads[id]
 	if !ok {
 		return 0, os.ErrNotExist
@@ -81,6 +88,8 @@ type readSeekCloser struct {
 func (readSeekCloser) Close() error { return nil }
 
 func (m *memStore) OpenUpload(id string) (io.ReadSeekCloser, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	data, ok := m.uploads[id]
 	if !ok {
 		return nil, os.ErrNotExist
@@ -89,6 +98,8 @@ func (m *memStore) OpenUpload(id string) (io.ReadSeekCloser, error) {
 }
 
 func (m *memStore) PromoteUpload(uploadID, hash, displayName string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.promoteErr != nil {
 		return false, m.promoteErr
 	}
@@ -110,11 +121,15 @@ func (m *memStore) PromoteUpload(uploadID, hash, displayName string) (bool, erro
 }
 
 func (m *memStore) DeleteUpload(id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	delete(m.uploads, id)
 	return nil
 }
 
 func (m *memStore) BlobSize(hash string) (int64, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	data, ok := m.blobs[hash]
 	if !ok {
 		return 0, false, nil
@@ -123,6 +138,8 @@ func (m *memStore) BlobSize(hash string) (int64, bool, error) {
 }
 
 func (m *memStore) OpenBlob(hash string) (io.ReadSeekCloser, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	data, ok := m.blobs[hash]
 	if !ok {
 		return nil, os.ErrNotExist
@@ -131,6 +148,8 @@ func (m *memStore) OpenBlob(hash string) (io.ReadSeekCloser, error) {
 }
 
 func (m *memStore) BlobUsage() (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	var total int64
 	for _, data := range m.blobs {
 		total += int64(len(data))
@@ -139,6 +158,8 @@ func (m *memStore) BlobUsage() (int64, error) {
 }
 
 func (m *memStore) ClearBlobs() (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	var freed int64
 	for hash, data := range m.blobs {
 		freed += int64(len(data))
@@ -148,6 +169,8 @@ func (m *memStore) ClearBlobs() (int64, error) {
 }
 
 func (m *memStore) StatPath(path string) (int64, time.Time, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	info, err := os.Stat(path)
 	if err != nil {
 		return 0, time.Time{}, false, err
@@ -156,10 +179,14 @@ func (m *memStore) StatPath(path string) (int64, time.Time, bool, error) {
 }
 
 func (m *memStore) OpenPath(path string) (io.ReadSeekCloser, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	return os.Open(path)
 }
 
 func (m *memStore) FreeSpace() (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	return m.free, m.freeErr
 }
 

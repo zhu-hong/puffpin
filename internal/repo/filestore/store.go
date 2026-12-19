@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -29,6 +30,12 @@ type Store struct {
 	stagingRoot string
 	dir         string
 	instanceID  string
+
+	// blobIndex caches hash → blob file name so OpenBlob/BlobSize/PromoteUpload
+	// do not read the whole blobs directory every time. A lookup miss falls back
+	// to a directory scan, which also picks up files added by another instance.
+	blobMu    sync.RWMutex
+	blobIndex map[string]string
 }
 
 // NewInstance prepares the persistent blob directory and a fresh staging
@@ -123,22 +130,53 @@ func (s *Store) blobPath(hash, displayName string) string {
 }
 
 // findBlobPath locates the blob for hash regardless of whether it is stored
-// under the legacy bare name or the named format.
+// under the legacy bare name or the named format. The in-memory index serves
+// repeated lookups; a miss rescans the directory so blobs written by another
+// instance sharing the cache root are still found.
 func (s *Store) findBlobPath(hash string) (string, error) {
-	entries, err := os.ReadDir(s.blobsDir)
-	if err != nil {
+	s.blobMu.RLock()
+	name, ok := s.blobIndex[hash]
+	s.blobMu.RUnlock()
+	if ok {
+		path := filepath.Join(s.blobsDir, name)
+		if _, err := os.Stat(path); err == nil {
+			return path, nil
+		}
+	}
+
+	s.blobMu.Lock()
+	defer s.blobMu.Unlock()
+	if err := s.rebuildBlobIndexLocked(); err != nil {
 		return "", err
 	}
+	name, ok = s.blobIndex[hash]
+	if !ok {
+		return "", os.ErrNotExist
+	}
+	return filepath.Join(s.blobsDir, name), nil
+}
+
+// rebuildBlobIndexLocked rereads the blobs directory. Callers hold blobMu.
+func (s *Store) rebuildBlobIndexLocked() error {
+	entries, err := os.ReadDir(s.blobsDir)
+	if err != nil {
+		return err
+	}
+	index := make(map[string]string, len(entries))
 	for _, entry := range entries {
 		if entry.IsDir() {
 			continue
 		}
-		got, ok := blobHashFromName(entry.Name())
-		if ok && got == hash {
-			return filepath.Join(s.blobsDir, entry.Name()), nil
+		hash, ok := blobHashFromName(entry.Name())
+		if !ok {
+			continue
+		}
+		if _, exists := index[hash]; !exists {
+			index[hash] = entry.Name()
 		}
 	}
-	return "", os.ErrNotExist
+	s.blobIndex = index
+	return nil
 }
 
 // CreateUpload makes an empty staging file for one upload session.
@@ -219,6 +257,12 @@ func (s *Store) PromoteUpload(uploadID, hash, displayName string) (bool, error) 
 	if err := os.Rename(src, dst); err != nil {
 		return false, err
 	}
+	s.blobMu.Lock()
+	if s.blobIndex == nil {
+		s.blobIndex = make(map[string]string)
+	}
+	s.blobIndex[hash] = filepath.Base(dst)
+	s.blobMu.Unlock()
 	return true, nil
 }
 
@@ -256,13 +300,20 @@ func (s *Store) OpenBlob(hash string) (io.ReadSeekCloser, error) {
 // BlobUsage sums the sizes of every completed blob, for the cache usage
 // display at startup. Files that are not valid blob names are left alone and not counted.
 func (s *Store) BlobUsage() (int64, error) {
+	s.blobMu.Lock()
+	defer s.blobMu.Unlock()
 	entries, err := os.ReadDir(s.blobsDir)
 	if err != nil {
 		return 0, err
 	}
+	index := make(map[string]string, len(entries))
 	var total int64
 	for _, entry := range entries {
-		if entry.IsDir() || !isBlobName(entry.Name()) {
+		if entry.IsDir() {
+			continue
+		}
+		hash, ok := blobHashFromName(entry.Name())
+		if !ok {
 			continue
 		}
 		info, err := entry.Info()
@@ -273,13 +324,19 @@ func (s *Store) BlobUsage() (int64, error) {
 			return 0, err
 		}
 		total += info.Size()
+		if _, exists := index[hash]; !exists {
+			index[hash] = entry.Name()
+		}
 	}
+	s.blobIndex = index
 	return total, nil
 }
 
 // ClearBlobs deletes every completed blob and returns the freed byte count.
 // Files that are not valid blob names are left alone.
 func (s *Store) ClearBlobs() (int64, error) {
+	s.blobMu.Lock()
+	defer s.blobMu.Unlock()
 	entries, err := os.ReadDir(s.blobsDir)
 	if err != nil {
 		return 0, err
@@ -290,13 +347,22 @@ func (s *Store) ClearBlobs() (int64, error) {
 		if entry.IsDir() || !isBlobName(entry.Name()) {
 			continue
 		}
-		if info, err := entry.Info(); err == nil {
+		info, infoErr := entry.Info()
+		if infoErr != nil && !errors.Is(infoErr, os.ErrNotExist) {
+			errs = append(errs, infoErr)
+			continue
+		}
+		if err := os.Remove(filepath.Join(s.blobsDir, entry.Name())); err != nil {
+			if !errors.Is(err, os.ErrNotExist) {
+				errs = append(errs, err)
+			}
+			continue
+		}
+		if infoErr == nil {
 			freed += info.Size()
 		}
-		if err := os.Remove(filepath.Join(s.blobsDir, entry.Name())); err != nil && !errors.Is(err, os.ErrNotExist) {
-			errs = append(errs, err)
-		}
 	}
+	s.blobIndex = nil
 	return freed, errors.Join(errs...)
 }
 
