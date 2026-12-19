@@ -12,6 +12,7 @@ type OwnedFileBubbleProps = {
 	file: ChatFile
 	own: boolean
 	tail: boolean
+	dragHandle?: ReactNode
 }
 
 type ImageFileBubbleProps = OwnedFileBubbleProps & {
@@ -32,7 +33,7 @@ function MediaLayout({ own, enterClass, children }: MediaLayoutProps) {
 		<div
 			className={cn(
 				enterClass,
-				'flex w-full min-w-0 max-w-[82%] flex-col gap-1.5',
+				'group/media flex w-full min-w-0 max-w-[82%] flex-col gap-1.5',
 				own ? 'items-end self-end' : 'items-start self-start',
 			)}
 		>
@@ -41,7 +42,13 @@ function MediaLayout({ own, enterClass, children }: MediaLayoutProps) {
 	)
 }
 
-function MediaCaption({ file }: { file: ChatFile }) {
+function MediaCaption({
+	file,
+	dragHandle,
+}: {
+	file: ChatFile
+	dragHandle?: ReactNode
+}) {
 	const tag = fileExtensionTag(file.name)
 
 	return (
@@ -53,6 +60,7 @@ function MediaCaption({ file }: { file: ChatFile }) {
 				{tag} · {formatBytes(file.size)}
 			</span>
 			<FileDownloadAction file={file} className="shrink-0" />
+			{dragHandle}
 		</div>
 	)
 }
@@ -63,12 +71,20 @@ export function ImageFileBubble({
 	own,
 	tail,
 	onPreviewImage,
+	dragHandle,
 }: ImageFileBubbleProps) {
 	const [state, setState] = useState<MediaState>('loading')
 	const enterClass = useMessageEnterClass()
 
 	if (state === 'failed') {
-		return <FileDocumentBubble file={file} own={own} tail={tail} />
+		return (
+			<FileDocumentBubble
+				file={file}
+				own={own}
+				tail={tail}
+				dragHandle={dragHandle}
+			/>
+		)
 	}
 
 	const frameClass = cn(
@@ -119,14 +135,19 @@ export function ImageFileBubble({
 			) : (
 				<div className={cn(frameClass, loadingSize)}>{media}</div>
 			)}
-			<MediaCaption file={file} />
+			<MediaCaption file={file} dragHandle={dragHandle} />
 			<FileDownloadStatus file={file} />
 		</MediaLayout>
 	)
 }
 
 // VideoFileBubble 直接渲染原生 video；元数据到了之后再决定原始比例。
-export function VideoFileBubble({ file, own, tail }: OwnedFileBubbleProps) {
+export function VideoFileBubble({
+	file,
+	own,
+	tail,
+	dragHandle,
+}: OwnedFileBubbleProps) {
 	const [state, setState] = useState<MediaState>('loading')
 	const enterClass = useMessageEnterClass()
 	const videoRef = useRef<HTMLVideoElement>(null)
@@ -157,7 +178,13 @@ export function VideoFileBubble({ file, own, tail }: OwnedFileBubbleProps) {
 
 	if (state === 'failed') {
 		return (
-			<FileDocumentBubble file={file} own={own} tail={tail} note="无法播放" />
+			<FileDocumentBubble
+				file={file}
+				own={own}
+				tail={tail}
+				note="无法播放"
+				dragHandle={dragHandle}
+			/>
 		)
 	}
 
@@ -185,14 +212,19 @@ export function VideoFileBubble({ file, own, tail }: OwnedFileBubbleProps) {
 					)}
 				/>
 			</div>
-			<MediaCaption file={file} />
+			<MediaCaption file={file} dragHandle={dragHandle} />
 			<FileDownloadStatus file={file} />
 		</MediaLayout>
 	)
 }
 
 // AudioFileBubble 保留文件卡片，在卡片里放原生 audio 播放器。
-export function AudioFileBubble({ file, own, tail }: OwnedFileBubbleProps) {
+export function AudioFileBubble({
+	file,
+	own,
+	tail,
+	dragHandle,
+}: OwnedFileBubbleProps) {
 	const [failed, setFailed] = useState(false)
 	const audioRef = useRef<HTMLAudioElement>(null)
 
@@ -219,6 +251,7 @@ export function AudioFileBubble({ file, own, tail }: OwnedFileBubbleProps) {
 			own={own}
 			tail={tail}
 			note={failed ? '无法播放' : undefined}
+			dragHandle={dragHandle}
 		>
 			{!failed && (
 				<div className="mt-2 w-72 max-w-full rounded-lg bg-background/80 p-1">

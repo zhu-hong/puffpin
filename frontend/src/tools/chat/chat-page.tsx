@@ -17,9 +17,13 @@ import {
 	useMessageScroller,
 	useMessageScrollerScrollable,
 } from '@/components/ui/message-scroller'
+import { toast } from '@/components/ui/toast'
+import { sendChatFile, sendChatMessage } from '@/lib/chat-session'
 import { useChatStore } from '@/lib/chat-store'
 import { useUserStore } from '@/lib/user'
+import { ChatDropTarget } from './chat-drop-target'
 import { Composer } from './composer'
+import { chatFileIdFromURL } from './message-drag'
 import { MessageList } from './message-list'
 import { buildTimeline, countAfterEntry } from './messages'
 import { SignalBand } from './signal-band'
@@ -83,6 +87,31 @@ function ChatPageContent() {
 		setNewCount(0)
 		scrollToEnd()
 	}, [lastEntryId, scrollToEnd])
+
+	const resendMessage = useCallback(
+		(messageId: string) => {
+			const message = entries.find((entry) => entry.id === messageId)
+			if (!message || message.from.id !== selfId) {
+				return
+			}
+			if (message.kind === 'text') {
+				if (!sendChatMessage(message.text)) {
+					toast.add({ type: 'error', title: '消息未发送：连接已断开' })
+				}
+				return
+			}
+			const fileId = chatFileIdFromURL(message.file.url)
+			if (!fileId) {
+				console.error('chat: 无法从文件消息 URL 提取文件 ID', message.file.url)
+				toast.add({ type: 'error', title: '无法重复发送这条消息' })
+				return
+			}
+			if (!sendChatFile(fileId)) {
+				toast.add({ type: 'error', title: '消息未发送：连接已断开' })
+			}
+		},
+		[entries, selfId],
+	)
 
 	const onScroll = (event: UIEvent<HTMLDivElement>) => {
 		const viewport = event.currentTarget
@@ -159,56 +188,62 @@ function ChatPageContent() {
 	}, [])
 
 	return (
-		<div className="flex h-full min-h-0 flex-col">
-			<div className="relative min-h-0 flex-1">
-				{hasTimeline ? (
-					<MessageScroller>
-						<MessageScrollerViewport
-							ref={viewportRef}
-							onScroll={onScroll}
-							aria-label="消息"
-						>
-							<MessageList items={timeline} selfId={selfId} />
-						</MessageScrollerViewport>
-						<MessageScrollerButton
-							direction="end"
-							variant="outline"
-							size="sm"
-							behavior={reducedMotion ? 'auto' : 'smooth'}
-							className={cn(
-								'left-auto right-4 bottom-3 translate-x-0 gap-1.5 rounded-full shadow-sm',
-								countEntering &&
-									'motion-safe:animate-[chat-count-in_180ms_ease-out_both]',
-							)}
-							aria-label={
-								newCount > 0 ? `回到底部，${newCount} 条新消息` : '回到底部'
-							}
-							onClick={() => {
-								anchorIdRef.current = lastEntryId
-								setNewCount(0)
-							}}
-						>
-							<span className="tabular-nums">
-								{newCount > 0 ? `${newCount} 条新消息` : '回到底部'}
-							</span>
-							<ArrowDown aria-hidden="true" />
-						</MessageScrollerButton>
-					</MessageScroller>
-				) : state === 'open' ? (
-					<Empty className="h-full">
-						<EmptyMedia>
-							<SignalBand state={state} variant="field" />
-						</EmptyMedia>
-					</Empty>
-				) : null}
-			</div>
+		<ChatDropTarget enabled={state === 'open'} onResendMessage={resendMessage}>
+			<div className="flex h-full min-h-0 flex-col">
+				<div className="relative min-h-0 flex-1">
+					{hasTimeline ? (
+						<MessageScroller>
+							<MessageScrollerViewport
+								ref={viewportRef}
+								onScroll={onScroll}
+								aria-label="消息"
+							>
+								<MessageList
+									items={timeline}
+									selfId={selfId}
+									onResendMessage={resendMessage}
+								/>
+							</MessageScrollerViewport>
+							<MessageScrollerButton
+								direction="end"
+								variant="outline"
+								size="sm"
+								behavior={reducedMotion ? 'auto' : 'smooth'}
+								className={cn(
+									'left-auto right-4 bottom-3 translate-x-0 gap-1.5 rounded-full shadow-sm',
+									countEntering &&
+										'motion-safe:animate-[chat-count-in_180ms_ease-out_both]',
+								)}
+								aria-label={
+									newCount > 0 ? `回到底部，${newCount} 条新消息` : '回到底部'
+								}
+								onClick={() => {
+									anchorIdRef.current = lastEntryId
+									setNewCount(0)
+								}}
+							>
+								<span className="tabular-nums">
+									{newCount > 0 ? `${newCount} 条新消息` : '回到底部'}
+								</span>
+								<ArrowDown aria-hidden="true" />
+							</MessageScrollerButton>
+						</MessageScroller>
+					) : state === 'open' ? (
+						<Empty className="h-full">
+							<EmptyMedia>
+								<SignalBand state={state} variant="field" />
+							</EmptyMedia>
+						</Empty>
+					) : null}
+				</div>
 
-			<Composer
-				state={state}
-				error={error}
-				onSent={scrollToBottom}
-				textareaRef={composerRef}
-			/>
-		</div>
+				<Composer
+					state={state}
+					error={error}
+					onSent={scrollToBottom}
+					textareaRef={composerRef}
+				/>
+			</div>
+		</ChatDropTarget>
 	)
 }

@@ -24,6 +24,7 @@ type FileDocumentBubbleProps = {
 	tail: boolean
 	note?: string
 	children?: ReactNode
+	dragHandle?: ReactNode
 }
 
 // FileDocumentBubble 是纸/墨文件卡片：类型签、文件名、大小和操作区。
@@ -33,6 +34,7 @@ export function FileDocumentBubble({
 	tail,
 	note,
 	children,
+	dragHandle,
 }: FileDocumentBubbleProps) {
 	const kind = fileKind(file.name, file.mime)
 	const tag = fileExtensionTag(file.name)
@@ -132,6 +134,7 @@ export function FileDocumentBubble({
 								</a>
 							))}
 						<FileDownloadAction file={file} own={own} />
+						{dragHandle}
 					</div>
 					{children}
 					{note && (

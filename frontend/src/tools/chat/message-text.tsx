@@ -1,6 +1,6 @@
 import { cn } from 'cn'
 import { Check, ChevronDown, ChevronUp, Copy, Loader2 } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { Bubble, BubbleContent } from '@/components/ui/bubble'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/toast'
@@ -13,9 +13,15 @@ type TextMessageProps = {
 	message: Extract<ChatMessage, { kind: 'text' }>
 	own: boolean
 	tail: boolean
+	dragHandle?: ReactNode
 }
 
-export function TextMessage({ message, own, tail }: TextMessageProps) {
+export function TextMessage({
+	message,
+	own,
+	tail,
+	dragHandle,
+}: TextMessageProps) {
 	const textId = useId()
 	const foldable = shouldFoldText(message.text)
 	// 能折起的消息默认收起，点「展开全文」再看完整内容。
@@ -29,6 +35,7 @@ export function TextMessage({ message, own, tail }: TextMessageProps) {
 				own ? 'justify-end' : 'justify-start',
 			)}
 		>
+			{own && dragHandle}
 			{own && <CopyMessageButton text={message.text} />}
 			<Bubble
 				align={own ? 'end' : 'start'}

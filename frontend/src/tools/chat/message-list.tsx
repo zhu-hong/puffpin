@@ -20,6 +20,7 @@ import { UserAvatar } from '@/components/user'
 import { FileBubble } from './file-bubble'
 import { buildImagePreviewItems } from './file-preview'
 import { ChatImagePreview } from './image-preview'
+import { MessageDragHandle } from './message-drag-handle'
 import { TextMessage } from './message-text'
 import type { MessageGroupItem } from './messages'
 import { formatDivider, stableGroupKeys } from './messages'
@@ -27,9 +28,14 @@ import { formatDivider, stableGroupKeys } from './messages'
 type MessageListProps = {
 	items: MessageGroupItem[]
 	selfId: string
+	onResendMessage: (messageId: string) => void
 }
 
-export function MessageList({ items, selfId }: MessageListProps) {
+export function MessageList({
+	items,
+	selfId,
+	onResendMessage,
+}: MessageListProps) {
 	const keyLookupRef = useRef<Map<string, string>>(new Map())
 	const [activeImageId, setActiveImageId] = useState<string | null>(null)
 	const groupKeys = useMemo(() => {
@@ -86,6 +92,30 @@ export function MessageList({ items, selfId }: MessageListProps) {
 										<BubbleGroup className="w-full">
 											{item.messages.map((message, index) => {
 												const tail = index === item.messages.length - 1
+												const label = (
+													message.kind === 'text'
+														? message.text
+														: message.file.name
+												)
+													.replace(/\s+/g, ' ')
+													.trim()
+												const labelChars = Array.from(label)
+												const dragHandle = own ? (
+													<MessageDragHandle
+														messageId={message.id}
+														label={
+															labelChars.length > 40
+																? `${labelChars.slice(0, 40).join('')}…`
+																: label
+														}
+														onResend={() => onResendMessage(message.id)}
+														className={
+															message.kind === 'file'
+																? 'text-current'
+																: undefined
+														}
+													/>
+												) : undefined
 
 												return message.kind === 'file' ? (
 													<FileBubble
@@ -94,6 +124,7 @@ export function MessageList({ items, selfId }: MessageListProps) {
 														own={own}
 														tail={tail}
 														onPreviewImage={() => setActiveImageId(message.id)}
+														dragHandle={dragHandle}
 													/>
 												) : (
 													<TextMessage
@@ -101,6 +132,7 @@ export function MessageList({ items, selfId }: MessageListProps) {
 														message={message}
 														own={own}
 														tail={tail}
+														dragHandle={dragHandle}
 													/>
 												)
 											})}

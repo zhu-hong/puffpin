@@ -223,7 +223,7 @@ export function Composer({ state, error, onSent, textareaRef }: ComposerProps) {
 							composing.current = false
 							compositionEndedAt.current = performance.now()
 						}}
-						placeholder="说点什么…"
+						placeholder="To Me, My X-Men 🕶️"
 						aria-label="消息"
 						disabled={state !== 'open'}
 						className="min-h-10 max-h-40 flex-1 resize-none overflow-y-auto py-2"
