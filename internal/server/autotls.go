@@ -39,19 +39,37 @@ func newAutoTLSListener(inner net.Listener, tlsConfig *tls.Config) *autoTLSListe
 }
 
 func (l *autoTLSListener) acceptLoop() {
+	var tempDelay time.Duration
 	for {
 		conn, err := l.Listener.Accept()
 		if err != nil {
-			if !l.isClosed() {
-				l.mu.Lock()
-				if l.err == nil {
-					l.err = err
-				}
-				l.mu.Unlock()
-				_ = l.Close()
+			if l.isClosed() {
+				return
 			}
+			// 文件描述符耗尽这类临时错误退避重试，和 net/http.Server.Serve
+			// 的做法一致；一刀切关掉 listener 会让服务一直停到重启。
+			var netErr net.Error
+			if errors.As(err, &netErr) && netErr.Temporary() {
+				if tempDelay == 0 {
+					tempDelay = 5 * time.Millisecond
+				} else {
+					tempDelay *= 2
+				}
+				if tempDelay > time.Second {
+					tempDelay = time.Second
+				}
+				time.Sleep(tempDelay)
+				continue
+			}
+			l.mu.Lock()
+			if l.err == nil {
+				l.err = err
+			}
+			l.mu.Unlock()
+			_ = l.Close()
 			return
 		}
+		tempDelay = 0
 		go l.classify(conn)
 	}
 }

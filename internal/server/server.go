@@ -28,6 +28,9 @@ func New(addr string, handler http.Handler) *Server {
 			Addr:              addr,
 			Handler:           handler,
 			ReadHeaderTimeout: 10 * time.Second,
+			// WebSocket 和大文件下载会长期占连接，不能设 ReadTimeout；空闲的
+			// keep-alive 连接则不需要一直占着 fd 和 goroutine。
+			IdleTimeout: 120 * time.Second,
 		},
 	}
 }

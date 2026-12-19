@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -167,5 +168,77 @@ func TestTLSDetectionDoesNotBlockOtherConnections(t *testing.T) {
 	}
 	if string(body) != "pong" {
 		t.Fatalf("body = %q, want pong", body)
+	}
+}
+
+func TestServerSetsIdleTimeout(t *testing.T) {
+	srv := New("127.0.0.1:0", http.NotFoundHandler())
+	if srv.httpServer.IdleTimeout != 120*time.Second {
+		t.Fatalf("IdleTimeout = %v, want 120s", srv.httpServer.IdleTimeout)
+	}
+}
+
+type temporaryAcceptError struct{}
+
+func (temporaryAcceptError) Error() string   { return "temporary accept failure" }
+func (temporaryAcceptError) Timeout() bool   { return true }
+func (temporaryAcceptError) Temporary() bool { return true }
+
+// flakyListener 第一次 Accept 返回 Temporary 错误，之后正常转发。
+type flakyListener struct {
+	net.Listener
+	failed atomic.Bool
+}
+
+func (l *flakyListener) Accept() (net.Conn, error) {
+	if l.failed.CompareAndSwap(false, true) {
+		return nil, temporaryAcceptError{}
+	}
+	return l.Listener.Accept()
+}
+
+func TestAutoTLSListenerRetriesTemporaryAcceptError(t *testing.T) {
+	inner, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	listener := newAutoTLSListener(&flakyListener{Listener: inner}, &tls.Config{MinVersion: tls.VersionTLS12})
+	t.Cleanup(func() { _ = listener.Close() })
+
+	accepted := make(chan net.Conn, 1)
+	acceptErr := make(chan error, 1)
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			acceptErr <- err
+			return
+		}
+		accepted <- conn
+	}()
+
+	var conn net.Conn
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		conn, err = net.DialTimeout("tcp", listener.Addr().String(), 50*time.Millisecond)
+		if err == nil {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err != nil {
+		t.Fatalf("listener did not accept after a temporary error: %v", err)
+	}
+	defer conn.Close()
+	if _, err := conn.Write([]byte("G")); err != nil {
+		t.Fatalf("write first byte: %v", err)
+	}
+
+	select {
+	case got := <-accepted:
+		_ = got.Close()
+	case err := <-acceptErr:
+		t.Fatalf("Accept failed after a temporary error: %v", err)
+	case <-time.After(2 * time.Second):
+		t.Fatal("Accept did not return the connection")
 	}
 }

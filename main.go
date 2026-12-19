@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -200,36 +201,41 @@ func main() {
 	// Stop the HTTP service when the app quits. Wails runs shutdown hooks
 	// synchronously on the main thread, so the port is free before the process
 	// exits.
+	var shutdownOnce sync.Once
 	shutdownHTTP := func() {
-		// 停止中的下载保留 .part，下次点下载可以续传。
-		downloader.Close()
-		// WebSocket 连接是 hijack 的，http.Server.Shutdown 既不等也不关。
-		// 先让 Hub 发关闭帧，留 100ms 给帧发出，再关 HTTP。
-		if err := trackpadService.Close(); err != nil {
-			log.Printf("failed to close trackpad service: %v", err)
-		}
-		chatHub.Close()
-		time.Sleep(100 * time.Millisecond)
+		shutdownOnce.Do(func() {
+			// 停止中的下载保留 .part，下次点下载可以续传。
+			downloader.Close()
+			// WebSocket 连接是 hijack 的，http.Server.Shutdown 既不等也不关。
+			// 先让 Hub 发关闭帧，留 100ms 给帧发出，再关 HTTP。
+			if err := trackpadService.Close(); err != nil {
+				log.Printf("failed to close trackpad service: %v", err)
+			}
+			chatHub.Close()
+			time.Sleep(100 * time.Millisecond)
 
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if err := httpServer.Shutdown(ctx); err != nil {
-			log.Printf("failed to shut down http server: %v", err)
-		}
-		if err := fileStore.RemoveInstance(); err != nil {
-			log.Printf("failed to remove file instance dir: %v", err)
-		}
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := httpServer.Shutdown(ctx); err != nil {
+				log.Printf("failed to shut down http server: %v", err)
+			}
+			if err := fileStore.RemoveInstance(); err != nil {
+				log.Printf("failed to remove file instance dir: %v", err)
+			}
+		})
 	}
 	app.OnShutdown(shutdownHTTP)
-	// Also covers app.Run returning an error, where the hook may not fire.
+	// app.Run 返回错误时 OnShutdown 钩子可能不会触发；defer 覆盖正常退出。
 	defer shutdownHTTP()
 
 	// Run the application. This blocks until the application has been exited.
 	err = app.Run()
 
-	// If an error occurred while running the application, log it and exit.
+	// log.Fatal 会跳过 defer，所以错误路径先显式清理再退出。
 	if err != nil {
-		log.Fatal(err)
+		shutdownHTTP()
+		log.Printf("application exited with error: %v", err)
+		os.Exit(1)
 	}
 }
 
