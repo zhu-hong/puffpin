@@ -242,23 +242,6 @@ export function Composer({ state, error, onSent, textareaRef }: ComposerProps) {
 						</Button>
 					</InputGroupAddon>
 				</div>
-				{enterSends && (
-					<div className="hidden w-full flex-wrap items-center gap-1.5 px-1 pt-1 text-xs text-muted-foreground sm:flex">
-						<kbd className="rounded-sm border border-border bg-background px-1 py-0.5 font-mono text-xs leading-none">
-							Enter
-						</kbd>
-						<span>发送</span>
-						<span aria-hidden="true">·</span>
-						<kbd className="rounded-sm border border-border bg-background px-1 py-0.5 font-mono text-xs leading-none">
-							Shift
-						</kbd>
-						<span aria-hidden="true">+</span>
-						<kbd className="rounded-sm border border-border bg-background px-1 py-0.5 font-mono text-xs leading-none">
-							Enter
-						</kbd>
-						<span>换行</span>
-					</div>
-				)}
 			</InputGroup>
 		</div>
 	)

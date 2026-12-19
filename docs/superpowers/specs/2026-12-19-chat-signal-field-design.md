@@ -2,6 +2,8 @@
 
 状态：已实施（2026-12-19）
 
+2026-12-19 续改：按用户要求删除输入框下方的「Enter 发送 · Shift + Enter 换行」快捷键提示行，不改变 Enter／Shift+Enter 与输入法的实际行为。
+
 本次在已选的「信号场」上并入 `docs/zhejiao-chat-handoff/` 的气泡、输入框、按钮和文件卡设计。吸收的是视觉语汇和交互细节；宿主的画布、主题、消息模型和文件流程不照搬。
 
 ## 意图
@@ -124,7 +126,6 @@
 │  ┌───────────────────────────────────────┐  │
 │  │ ▁▃▅▂▆▃▁▅▃  信号带（h-4）              │  │
 │  │ (附件)  说点什么…              (发送)   │  │
-│  │ Enter 发送 · Shift + Enter 换行          │  │
 │  └───────────────────────────────────────┘  │
 └─────────────────────────────────────────────┘
 ↑ 上传纸签、状态行保持在外层上方；上方同时保留新消息计数浮钮
@@ -164,10 +165,10 @@
 ### 输入区
 
 - 使用已装的 `InputGroup`、`InputGroupTextarea`、`InputGroupAddon` 收成一个圆角纸面输入区（约 `rounded-3xl`，`border-input`，`shadow-sm`，内边距 spacing 类）。沿用 InputGroup 的 focus ring / focus-within 样式；不要另画一层边框。
-- InputGroup 内有 3 层：
+- InputGroup 内有 2 层（原先的第 3 层快捷键提示行已按用户要求删除）：
   1. 顶部的 `SignalBand`（`h-4`）。
   2. 一行 `[圆形附件 Button] [InputGroupTextarea] [圆形发送 Button]`，`items-end`，`gap-2`。附件按钮是 outline 圆形次操作，尺寸约 `size-10`，hover 可轻微旋转；发送按钮是 `size-11` 圆形主色按钮，用纸飞机 Send 图标，`aria-label="发送"`，禁用时保持可读的弱化样式。按钮 hover／active 用 transform 的轻微旋转和缩放，`motion-reduce` 关闭。
-  3. 仅在 `pointer:fine` 设备上有快捷键提示行：`Enter 发送 · Shift + Enter 换行`，用 `<kbd>` 风格的键帽和 `text-xs text-muted-foreground`。触屏（`pointer:coarse`）不显示；不写「也可以把文件拖到这里」，因为没有实现拖拽。≤760px 隐藏整行。`Textarea` 已自带 `aria-label="消息"`。
+- 不显示快捷键提示行，也不写「也可以把文件拖到这里」。`Textarea` 已自带 `aria-label="消息"`。
 - textarea 保留 `id="chat-message-input"`、`name="message"`、`rows={1}`、自动长高 `min-h-10 max-h-40`、`resize-none`、全部键盘／IME 逻辑。placeholder 继续「说点什么…」。
 - 原来的 `Textarea` 替代为 `InputGroupTextarea`，仍显式传 `id` / `name`。`InputGroupAddon` 的默认 click-to-focus 只查 `input`，不要依赖它聚焦 textarea。
 - 状态行（连接中／重连中／错误和重新连接）保持读屏可用、就地在 InputGroup 上方；字数 >1800 的计数逻辑不变。UploadList 也在上方。不要把状态信息做成浮层 toast。
@@ -223,7 +224,7 @@
 - 新增 `frontend/src/tools/chat/signal-band.tsx`：信号带／空态待机波和纯状态分类（可导出一个类型）。
 - 新增 `frontend/src/tools/chat/file-kind.ts`（名字由实现定）：扩展名／MIME → 文件类型和类型签文字的纯函数及单测。
 - 改 `frontend/src/tools/chat/chat-page.tsx`：空态待机波、新消息计数、回到底部按钮／滚动。
-- 改 `frontend/src/tools/chat/composer.tsx`：InputGroup 组合、圆形按钮、快捷键提示、信号带、发送扫波、上传纸签。
+- 改 `frontend/src/tools/chat/composer.tsx`：InputGroup 组合、圆形按钮、信号带、发送扫波、上传纸签。
 - 改 `frontend/src/tools/chat/message-list.tsx`：纸墨气泡、折角、组末元信息、长文折叠、入场 class。
 - 改 `frontend/src/tools/chat/file-bubble.tsx`：文件类型签、下载按钮与纸墨配色。
 - 改 `frontend/src/components/ui/bubble.tsx`：只允许增加一个用语义 token 的纸墨变体（以及必要的小尾角里类），不改既有变体的行为或 API。若可以用单次 className 组合做到，优先不改原语。
@@ -245,7 +246,7 @@
 
 - 收到／发出文字气泡的纸墨关系、右上折角、小尾角、组末元信息在浅色和深色下成立；折角边缘不盖正文，不被裁切错位。收到组末显示名字与时间，自己只有时间。
 - 空态出现放大的待机波、「还没有消息」「说第一句」；点击按钮聚焦输入框。已连接并收到消息后空态消失。输入第一句草稿时空态不消失。
-- 300 字内连续输入时信号带起伏不跳；清空或发送成功后回到底线，失焦但草稿仍在保持 active。输入区有圆形附件按钮和圆形发送按钮，按钮状态／aria-label 完整；快捷键提示只在精细指针出现，长行不把输入区挤坏。
+- 300 字内连续输入时信号带起伏不跳；清空或发送成功后回到底线，失焦但草稿仍在保持 active。输入区有圆形附件按钮和圆形发送按钮，按钮状态／aria-label 完整；输入框下方没有快捷键提示行。
 - 发送按钮按压／hover 有反馈；发送成功后信号带扫一次；回显气泡上浮入场，旧气泡不重播。发送失败不清草稿，也不播成功扫波。
 - 超过 72 字的文字消息默认展开；点「折起来」后两行、`aria-expanded` 同步、再点回到全文；纯文件消息没有折叠按钮；切换主题、密度、工具页不丢折叠状态。
 - 文件气泡的类型签、截断文件名、`类型 · 大小`、下载／重试／进度都正常；扩展名／MIME 判定有单测；上传任务纸签可取消、可重试；不伪造下载。
