@@ -7,12 +7,13 @@ const (
 	// the sampled digest below, trading exactness for much less reading.
 	SampledHashThreshold int64 = 32 << 20
 	// HashSampleBlockSize is the fixed sampling window for large-file hashes. It
-	// is independent of the 16 MiB upload chunk size.
-	HashSampleBlockSize int64 = 4 << 20
+	// matches the upload chunk size so the frontend can slice a file once and
+	// reuse the same chunks for hashing and uploading.
+	HashSampleBlockSize int64 = ChunkSize
 	// HashSampleSize is the head/middle/tail block sampled from each middle window.
 	HashSampleSize int64 = 4 << 10
 
-	sampledHashDomain = "unfurl-sampled-sha256-v1\n"
+	sampledHashDomain = "unfurl-sampled-sha256\n"
 )
 
 // HashRange is one byte range of a file that contributes to its sampled digest.
@@ -39,7 +40,7 @@ func SampledHashPreamble(size int64) []byte {
 // SampleHashRanges returns the byte ranges hashed for a large file, in file
 // order: the full first sampling window, then head/middle/tail blocks of every
 // middle window, then the full last window. It returns nil for sizes that use
-// the full hash. Sampling windows are fixed 4 MiB and unrelated to upload chunks.
+// the full hash. Sampling windows are fixed 16 MiB and match the upload chunks.
 func SampleHashRanges(size int64) []HashRange {
 	if !UsesSampledHash(size) {
 		return nil

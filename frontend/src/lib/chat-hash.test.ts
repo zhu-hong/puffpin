@@ -26,8 +26,8 @@ class FakeWorker {
 	}
 }
 
-function file(): File {
-	return new File(['abc'], 'a.bin')
+function file() {
+	return { size: 3, chunks: [new Blob(['abc'])] }
 }
 
 beforeEach(() => {

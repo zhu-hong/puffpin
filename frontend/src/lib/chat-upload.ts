@@ -6,6 +6,11 @@ import {
 	useChatFileStore,
 } from './chat-file-store'
 import { hashFileSha256 } from './chat-hash'
+import {
+	type FileChunks,
+	HASH_SAMPLE_BLOCK_SIZE,
+	sliceFileChunks,
+} from './chat-hash-plan'
 import { sendChatFile } from './chat-session'
 import { errorMessage } from './error-message'
 import { ApiError, putUploadBlob, request } from './http'
@@ -37,6 +42,7 @@ type UploadStatus = {
 
 type TaskRuntime = {
 	file: File
+	slices?: FileChunks
 	hash?: string
 	controller?: AbortController
 	cancelled: boolean
@@ -219,22 +225,27 @@ async function uploadChunks(
 	status: UploadStatus,
 	signal: AbortSignal,
 ): Promise<void> {
-	const file = runtime.file
-	const size = file.size
-	const chunkSize = status.chunkSize
-	if (!(chunkSize > 0)) {
-		throw new Error('服务端分片大小不合法')
+	const slices = runtime.slices
+	if (!slices) {
+		throw new Error('文件分片缺失')
 	}
-	const chunks = status.chunks
-	const lengthOf = (index: number) =>
-		Math.min(chunkSize, size - index * chunkSize)
+	const size = slices.size
+	const chunkSize = status.chunkSize
+	if (
+		chunkSize !== HASH_SAMPLE_BLOCK_SIZE ||
+		status.chunks !== slices.chunks.length
+	) {
+		throw new Error('文件分片参数不一致')
+	}
+	const chunks = slices.chunks
+	const lengthOf = (index: number) => chunks[index]?.size ?? 0
 	const confirmed = new Set<number>()
 	let confirmedLoaded = 0
 	for (const index of status.receivedChunks) {
 		if (
 			Number.isInteger(index) &&
 			index >= 0 &&
-			index < chunks &&
+			index < chunks.length &&
 			!confirmed.has(index)
 		) {
 			confirmed.add(index)
@@ -259,7 +270,7 @@ async function uploadChunks(
 		error: undefined,
 	})
 	const missing: number[] = []
-	for (let index = 0; index < chunks; index += 1) {
+	for (let index = 0; index < chunks.length; index += 1) {
 		if (!confirmed.has(index)) {
 			missing.push(index)
 		}
@@ -281,8 +292,10 @@ async function uploadChunks(
 			if (index === undefined) {
 				return
 			}
-			const start = index * chunkSize
-			const chunk = file.slice(start, Math.min(size, start + chunkSize))
+			const chunk = chunks[index]
+			if (!chunk) {
+				throw new Error('文件分片缺失')
+			}
 			if (!inFlight.has(index)) {
 				inFlight.set(index, 0)
 			}
@@ -383,6 +396,11 @@ async function runTask(id: string): Promise<void> {
 	runtime.controller = controller
 	const signal = controller.signal
 	const file = runtime.file
+	let slices = runtime.slices
+	if (!slices) {
+		slices = sliceFileChunks(file)
+		runtime.slices = slices
+	}
 	let hash = runtime.hash
 	let uploadID = task.uploadId ?? null
 	if (hash) {
@@ -448,7 +466,7 @@ async function runTask(id: string): Promise<void> {
 				patchTask(id, { loaded }),
 			)
 			try {
-				hash = await hashFileSha256(file, {
+				hash = await hashFileSha256(slices, {
 					signal,
 					onProgress: (loaded) => reporter.report(loaded),
 				})
@@ -498,7 +516,7 @@ async function runTask(id: string): Promise<void> {
 			return
 		}
 		if (cause instanceof ApiError && cause.code === 'file_hash_mismatch') {
-			// 文件在上传途中变了：删掉这次会话，重试时重新读取文件计算哈希。
+			// 文件在上传途中变了：删掉这次会话，重试时复用同一组分片计算哈希。
 			runtime.hash = undefined
 			if (uploadID) {
 				deleteUploadRecord(uploadID)

@@ -23,6 +23,14 @@ vi.mock('./chat-session', () => ({
 vi.mock('./chat-hash', () => ({
 	hashFileSha256: (...args: unknown[]) => hashFileMock(...args),
 }))
+vi.mock('./chat-hash-plan', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('./chat-hash-plan')>()
+	return {
+		...actual,
+		HASH_SAMPLE_BLOCK_SIZE: 4,
+		sliceFileChunks: (file: Blob) => actual.sliceFileChunks(file, 4),
+	}
+})
 vi.mock('@/components/ui/toast', () => ({
 	toast: { add: vi.fn() },
 }))
@@ -212,7 +220,7 @@ describe('chat-upload', () => {
 		})
 		hashFileMock.mockImplementation(
 			async (
-				_file: File,
+				_slices: unknown,
 				options?: { onProgress?: (loaded: number, total: number) => void },
 			) => {
 				options?.onProgress?.(6, SIZE)
@@ -374,11 +382,11 @@ describe('chat-upload', () => {
 		const files = [0, 1, 2, 3].map((index) =>
 			makeFile(`f${index}.bin`, `0123456789ab`),
 		)
-		const resolvers = new Map<string, (hash: string) => void>()
+		const resolvers: Array<(hash: string) => void> = []
 		hashFileMock.mockImplementation(
-			(file: File) =>
+			() =>
 				new Promise<string>((resolve) => {
-					resolvers.set(file.name, resolve)
+					resolvers.push(resolve)
 				}),
 		)
 		mockRequest(
@@ -406,11 +414,11 @@ describe('chat-upload', () => {
 		expect(before.filter((task) => task.state === 'waiting')).toHaveLength(1)
 		expect(before.find((task) => task.state === 'waiting')?.id).toBe(ids[3])
 
-		resolvers.get('f0.bin')?.(HASH)
-		resolvers.get('f1.bin')?.(HASH)
-		resolvers.get('f2.bin')?.(HASH)
+		resolvers[0]?.(HASH)
+		resolvers[1]?.(HASH)
+		resolvers[2]?.(HASH)
 		await waitFor(() => hashFileMock.mock.calls.length === 4)
-		resolvers.get('f3.bin')?.(HASH)
+		resolvers[3]?.(HASH)
 		await waitFor(() => useChatFileStore.getState().uploads.length === 0)
 		expect(sendChatFileMock).toHaveBeenCalledTimes(4)
 	})
@@ -820,5 +828,53 @@ describe('chat-upload', () => {
 		expect(putIndexes).toEqual([1])
 		expect(storage.size).toBe(0)
 		expect(sendChatFileMock).toHaveBeenCalledWith(ID)
+	})
+
+	it('哈希与上传共用同一组分片，重试不重新切文件', async () => {
+		installStorage()
+		const file = makeFile('reuse.bin', '0123456789ab')
+		const sliceSpy = vi.spyOn(file, 'slice')
+		let rejectChunk = true
+		mockRequest(async (path, init) => {
+			const method = init?.method ?? 'GET'
+			if (path === '/api/chat/files' && method === 'POST') {
+				return uploadingStatus({ id: 'reuse-id' })
+			}
+			if (method === 'GET' && path === '/api/chat/files/reuse-id') {
+				return uploadingStatus({
+					id: 'reuse-id',
+					receivedChunks: [0, 2],
+				})
+			}
+			if (path.endsWith('/complete') && method === 'POST') {
+				return completeMeta('reuse-id')
+			}
+			throw new Error(`unexpected ${method} ${path}`)
+		})
+		mockPut((path) => {
+			if (chunkIndex(path) === 1 && rejectChunk) {
+				throw new ApiError('file_chunk_size_mismatch', '分片大小不对', 400)
+			}
+		})
+
+		const taskId = uploadChatFile(file)
+		await waitFor(
+			() =>
+				useChatFileStore.getState().uploads.find((task) => task.id === taskId)
+					?.state === 'failed',
+		)
+		const hashed = hashFileMock.mock.calls[0]?.[0] as { chunks: Blob[] }
+		expect(sliceSpy).toHaveBeenCalledTimes(3)
+		expect(hashed.chunks).toHaveLength(3)
+
+		rejectChunk = false
+		retryChatUpload(taskId)
+		await waitFor(() => useChatFileStore.getState().uploads.length === 0)
+
+		expect(hashFileMock).toHaveBeenCalledTimes(1)
+		expect(sliceSpy).toHaveBeenCalledTimes(3)
+		for (const [, blob] of putUploadBlobMock.mock.calls) {
+			expect(hashed.chunks).toContain(blob)
+		}
 	})
 })

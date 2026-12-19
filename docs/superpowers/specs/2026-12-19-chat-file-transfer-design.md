@@ -4,6 +4,8 @@
 
 2026-12-20 更新：下行文件帧的 `file.url` 改为相对路径 `/api/chat/files/<记录 id>/content`；前端收到后按当前页面的 `API_BASE` 拼完整地址，避免 HTTPS 页面收到发送端生成的 http 地址被安全策略拦截。
 
+2026-12-20 更新：抽样哈希的采样块从 4 MiB 改为 16 MiB，与上传分片同值；前端只切一次 16 MiB 分片，哈希和上传共用；抽样域固定为 `unfurl-sampled-sha256`（不带版本号）。
+
 ## 意图
 
 同频（`/tools/chat`）在房间内互发文件。浏览器上传的文件不整份读进内存，按内容哈希去重，相同内容直接秒传；已完成的内容跨进程重启保留。大文件上传和下载都不卡界面，中断后可以接着传。多选文件时按队列发送，每个文件的分片并发上传。
@@ -46,14 +48,15 @@
 决定秒传和上传会话的 `hash` 是 64 位小写十六进制摘要：
 
 - **大小 ≤ 32 MiB**：全文件 SHA-256，和旧版一致；已有小文件 blob 继续命中。
-- **大小 > 32 MiB**：抽样 SHA-256。采样使用固定的 4 MiB 块（`HashSampleBlockSize`，与 16 MiB 上传分片无关）。计算 `SHA-256("unfurl-sampled-sha256-v1\n" || uint64_be(size) || data)`，其中 `data` 按文件顺序拼接：
-  1. 第一个采样块完整的 4 MiB；
-  2. 每个中间采样块（`blocks = ceil(size / 4 MiB)`，索引 1 到 `blocks-2`）的头部 4 KiB、正中间 4 KiB、尾部 4 KiB（区间起点是 `i*4MiB`、`i*4MiB + 2MiB - 2KiB`、`i*4MiB + 4MiB - 4KiB`）；
-  3. 最后一个采样块的完整字节（整块 4 MiB，或不足 4 MiB 的尾块）。
-- 以 8 GiB 文件为例，只读 33,529,856 字节（约 32 MiB，不到全量的 0.4%）。32 MiB 边界本身仍用全量 hash，33,554,433 字节开始的抽样向量见两端测试。
-- Go 规则在 `internal/domain/chatfile/hash.go`（`UsesSampledHash`、`SampleHashRanges`、`SampledHashPreamble`），前端规则在 `frontend/src/lib/chat-hash-plan.ts`；两边用同一个固定向量 `4eebd7dc4c98d7b739d62720674a4a40205ce09d5b4e9e7c3dad9d073b0466bd`（内容 `byte(i % 251)`，大小 33,554,433）校验。
+- **大小 > 32 MiB**：抽样 SHA-256。采样使用固定的 16 MiB 块（`HashSampleBlockSize`，与上传分片同值）。计算 `SHA-256("unfurl-sampled-sha256\n" || uint64_be(size) || data)`，其中 `data` 按文件顺序拼接：
+  1. 第一个采样块完整的 16 MiB；
+  2. 每个中间采样块（`blocks = ceil(size / 16 MiB)`，索引 1 到 `blocks-2`）的头部 4 KiB、正中间 4 KiB、尾部 4 KiB（区间起点是 `i*16MiB`、`i*16MiB + 8MiB - 2KiB`、`i*16MiB + 16MiB - 4KiB`）；
+  3. 最后一个采样块的完整字节（整块 16 MiB，或不足 16 MiB 的尾块）。
+- 以 8 GiB 文件为例，只读 39,821,312 字节（约 38 MiB，不到全量的 0.5%）。32 MiB 边界本身仍用全量 hash，33,554,433 字节开始的抽样向量见两端测试。
+- Go 规则在 `internal/domain/chatfile/hash.go`（`UsesSampledHash`、`SampleHashRanges`、`SampledHashPreamble`），前端规则在 `frontend/src/lib/chat-hash-plan.ts`；两边用同一个固定向量 `d96a174efa9eebade3a2689a24eb5808050ce74893023cb18ed325219a439a06`（内容 `byte(i % 251)`，大小 33,554,433）校验。
+- 前端在算哈希前按 16 MiB 把文件 `slice` 一次，得到 `FileChunks {size, chunks}` 并存入任务 runtime；哈希 Worker 从对应分片读取采样区间，上传和重试直接发送同一组 `Blob`，不再按分片大小重新切。中间块仍只读该块内头、中、尾各 4 KiB，不读整块 16 MiB。
 - **误判风险**：抽样 hash 不是逐字节的精确内容身份。大小相同、未采样位置不同但抽样位置相同的两个文件会被视为同一内容并秒传。接受这个概率性去重来换取大文件速度；它不用于加密或完整性保证。
-- 旧版按全量 SHA-256 存放的 >32 MiB blob 不会命中新的抽样 hash，会重新上传；旧小文件缓存不受影响。
+- 此前按全量 SHA-256 或 4 MiB 采样块存放的 >32 MiB blob 不会命中新摘要，会重新上传；≤32 MiB 缓存不受影响。
 
 ## 方案与数据模型
 
@@ -219,10 +222,11 @@ files/
 
 ### 计算哈希
 
-- `chat-hash-plan.ts` 决定读取区间：≤32 MiB 按 4 MiB 读取块读完整文件；>32 MiB 按固定 4 MiB 采样块读第一块完整 4 MiB、每个中间块的头/中/尾 4 KiB、最后一块完整字节，并先 update 域名前缀和 size。`chat-hash-worker.ts` 在 Web Worker 里 `createSHA256()` 按区间 `arrayBuffer()`，用 `hash-wasm` 流式 update，最后 `digest('hex')` 回传 64 位 hash；出错回 `{type:"error", message}`。
-- `hashFileSha256(file, {signal, onProgress})` 在主页创建 `new Worker(new URL(...), {type:'module'})`；外部 signal abort 时 `worker.terminate()` 并抛 `ApiError('aborted')`。`worker.onerror`、`postMessage` 失败和 worker 返回的 error 都 reject，调用方统一进入 failed 状态，不吞错。
+- `chat-hash-plan.ts` 决定读取区间：≤32 MiB 按 16 MiB 分片读完整文件；>32 MiB 按固定 16 MiB 采样块读第一块完整 16 MiB、每个中间块的头/中/尾 4 KiB、最后一块完整字节，并先 update 固定抽样域 `unfurl-sampled-sha256\n` 和 size。`sliceFileChunks` 把文件按 16 MiB 切一次并存入任务 runtime，哈希和上传共用这组分片。`chat-hash-worker.ts` 在 Web Worker 里接收 `{chunks, size}`，用 `createSHA256()` 按区间从对应分片 `slice(...).arrayBuffer()`（中间块子区间从该 16 MiB 分片里再切出来，只读 4 KiB），用 `hash-wasm` 流式 update，最后 `digest('hex')` 回传 64 位 hash；出错回 `{type:"error", message}`。
+- `hashFileSha256(fileChunks, {signal, onProgress})` 在主页创建 `new Worker(new URL(...), {type:'module'})`；外部 signal abort 时 `worker.terminate()` 并抛 `ApiError('aborted')`。`worker.onerror`、`postMessage` 失败和 worker 返回的 error 都 reject，调用方统一进入 failed 状态，不吞错。
+- 上传分片直接取 `runtime.slices.chunks[index]`，不重新 `file.slice`。Create 返回的 `chunkSize` 必须等于 `HASH_SAMPLE_BLOCK_SIZE`（16 MiB），`chunks` 必须等于本地分片数，否则任务失败并提示「文件分片参数不一致」。
 - 进度按「已处理抽样字节 / 抽样总字节」映射回 `file.size` 上报 `{type:"progress", loaded, total}`，这样大文件只读 0.4% 时百分比也能从 0 走到 100；Worker 每 100ms 或读完时上报一次。
-- 每次选择文件（包括刷新后重选、再次发送同一文件）都重新计算内容 hash，不按指纹缓存 hash。若哈希不符，`file_hash_mismatch` 会清掉 runtime.hash，重试时重新读取文件计算哈希。
+- 每次选择文件（包括刷新后重选、再次发送同一文件）都重新计算内容 hash，不按指纹缓存 hash。若哈希不符，`file_hash_mismatch` 会清掉 runtime.hash，重试时复用同一组分片重新计算哈希。
 
 ### 服务端判定秒传与续传
 
@@ -372,15 +376,16 @@ Go：
 前端：
 
 - `messages.test.ts`：文本和文件混合分组、时间分隔。
-- `chat-upload.test.ts`：Worker 哈希 mock 的调用与进度状态；分片并发（3 路同时发出）；字节进度汇总；Create 响应 `receivedChunks` 只补缺失片；每次选文件（包括再次选同一文件）都重新哈希并 POST，秒传不 PUT；重试时上传记录 404，用已算哈希重新创建；多文件队列最多 3 个活跃；单片网络重试；不可重试失败后重试只补缺失片；取消中止分片并 DELETE；创建中取消后 DELETE 新记录；哈希不符清 hash 重算；WS 断开时 ready 重试补发；空文件；清理旧 `chat:upload:` 键且不使用旧记录；hash-wasm worker 结果由浏览器 E2E 校验。
-- `chat-hash-plan.test.ts`：阈值、头尾整片/中间头中尾区间、preamble、与 Go 相同的固定向量。
+- `chat-upload.test.ts`：Worker 哈希 mock 的调用与进度状态；分片并发（3 路同时发出）；字节进度汇总；Create 响应 `receivedChunks` 只补缺失片；每次选文件（包括再次选同一文件）都重新哈希并 POST，秒传不 PUT；重试时上传记录 404，用已算哈希重新创建；多文件队列最多 3 个活跃；单片网络重试；不可重试失败后重试只补缺失片；取消中止分片并 DELETE；创建中取消后 DELETE 新记录；哈希不符清 hash 重算；文件只切一次、哈希和上传共用同一组 Blob、重试不重新切；WS 断开时 ready 重试补发；空文件；清理旧 `chat:upload:` 键且不使用旧记录；hash-wasm worker 结果由浏览器 E2E 校验。
+- `chat-hash-plan.test.ts`：阈值、头尾整片/中间头中尾区间、preamble、与 Go 相同的固定向量、按分片大小切一次且空文件无分片。
+- `chat-hash-worker.test.ts`：通过真实 Worker 接收 16 MiB 分片，校验小文件、空文件和 33,554,433 字节抽样向量的 SHA-256。
 - `chat-download.test.ts`、`http-core.test.ts`、`bytes.test.ts`、大小格式化。
 - `pnpm typecheck`、`pnpm test`、`pnpm format`、`pnpm build`。
 
 ## 已确认的决定
 
 1. 发送端分两条路径：Wails 零拷贝登记原路径，浏览器分片上传。Wails 窗口里没有「发送进度」。
-2. 小文件（≤32 MiB）用全量 SHA-256；超过 32 MiB 用抽样 SHA-256（头尾完整 4 MiB 采样块 + 每个中间块的头/中/尾 4 KiB）做秒传，接受概率性误判换取速度。持久缓存跨重启保留，不设 TTL、不自动淘汰，不设总缓存配额，设置里提供清空入口。
+2. 小文件（≤32 MiB）用全量 SHA-256；超过 32 MiB 用抽样 SHA-256（头尾完整 16 MiB 采样块 + 每个中间块的头/中/尾 4 KiB）做秒传，接受概率性误判换取速度。采样块与 16 MiB 上传分片同值，前端只切一次分片供哈希和上传共用。持久缓存跨重启保留，不设 TTL、不自动淘汰，不设总缓存配额，设置里提供清空入口。
 3. 每个文件 4 路分片并发；多选文件时 3 个文件任务并行，其余排队；拖拽和粘贴不在这一版。
 4. 不设单文件大小上限，也不设总缓存配额，只受磁盘可用空间限制；linked 文件同样不设上限；相同 hash+size 的活跃上传共享会话，但每条发送请求有自己的记录、名字和 mime。
 5. 是否能秒传、还缺哪些分片完全由服务端按内容 hash 判定；每次选文件都重新算内容 hash 并 POST（不保存 localStorage 上传索引）。旧版的 `chat:upload:` 键在加载/选文件时清掉；刷新后要重新选同一文件才能续传，不做自动恢复。
@@ -394,6 +399,6 @@ Go：
 - 浏览器双端实测（同一个 Chrome 的两个 origin：`127.0.0.1` 与 `localhost`，临时 Go 后端端口 12139）：
   - 设置：浏览器 `hasWails=false` 打开设置只有「外观」「资料」，没有「存储」；`filterSettingsSections` 的两种 `hasWails` 单测通过。
   - 16 MiB 分片：17 MiB 文件的 Create 响应为 `chunkSize: 16 MiB`、`chunks: 2`，资源计时里实际请求了 `chunks/0` 与 `chunks/1`，下载内容 SHA-256 一致；该文件的 hash 仍等于全量 SHA-256。
-  - 抽样哈希：33,554,433 字节的 `byte(i % 251)` 文件在浏览器算出的 hash 是 Go 固定向量 `4eebd7dc…66bd`，complete 通过，下载文件的全量 SHA-256 与原文件一致。此前测量浏览器选择文件到发出 Create 请求约 35 ms（含输入调度，不是精确的哈希计时）。
+  - 抽样哈希（2026-12-19 实测）：33,554,433 字节的 `byte(i % 251)` 文件在浏览器算出的 hash 是当天的 Go 固定向量，complete 通过，下载文件的全量 SHA-256 与原文件一致。该次实测使用的是 4 MiB 采样块，2026-12-20 改为 16 MiB 后的固定向量由两端单元测试校验。此前测量浏览器选择文件到发出 Create 请求约 35 ms（含输入调度，不是精确的哈希计时）。
   - 16 MiB 分片与设置改动前的新流程验证还覆盖过：刷新后重选同文件重新哈希并经服务端 `receivedChunks` 只补缺片；再次选同文件经服务端 `state:"ready"` 秒传、无 chunk PUT；多选 4 个 2 MiB 文件出现 3 活跃 + 1 等待；旧 `chat:upload:` 键在加载时清掉；375px 无横向溢出、取消后记录 404。改动只涉及常量、平台打开目录/设置展示和测试，相关单测与协议测试通过。
 - 未实机验证：Wails 原生对话框 `PickFile`/`StartDownload` 的点击、`chat:download` 事件真实点击路径、设置里的缓存用量/清空/打开文件夹按钮在 Wails 窗口中的显示及实际调起 Finder/Explorer；这些由绑定生成、Go 用例、typecheck 和构建覆盖；Windows 实机未验证。

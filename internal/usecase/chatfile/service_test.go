@@ -1165,7 +1165,7 @@ func TestSampledHashLargeUpload(t *testing.T) {
 	for i := range content {
 		content[i] = byte(i % 251)
 	}
-	const sampled = "4eebd7dc4c98d7b739d62720674a4a40205ce09d5b4e9e7c3dad9d073b0466bd"
+	const sampled = "d96a174efa9eebade3a2689a24eb5808050ce74893023cb18ed325219a439a06"
 	digest, err := hashStagedFile(bytes.NewReader(content), size)
 	if err != nil || digest != sampled {
 		t.Fatalf("hashStagedFile sampled digest = (%s, %v), want %s", digest, err, sampled)

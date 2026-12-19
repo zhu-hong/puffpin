@@ -73,23 +73,23 @@ func TestSampleHashRangesAreOrderedAndInsideFile(t *testing.T) {
 			}
 		}
 	}
-	// 以 8 GiB 为例：4 MiB first + 4 MiB last + 2046 middle sampling windows * 12 KiB.
+	// 以 8 GiB 为例：16 MiB first + 16 MiB last + 510 middle sampling windows * 12 KiB.
 	var total int64
 	for _, span := range SampleHashRanges(8 << 30) {
 		total += span.Length
 	}
-	if total != 33_529_856 {
-		t.Errorf("8 GiB sampled bytes = %d, want 33529856", total)
+	if total != 39_821_312 {
+		t.Errorf("8 GiB sampled bytes = %d, want 39821312", total)
 	}
 }
 
 func TestSampledHashPreamble(t *testing.T) {
 	const size = int64(33_554_433)
 	header := SampledHashPreamble(size)
-	if len(header) != len("unfurl-sampled-sha256-v1\n")+8 {
+	if len(header) != len("unfurl-sampled-sha256\n")+8 {
 		t.Fatalf("preamble length = %d", len(header))
 	}
-	if string(header[:len(header)-8]) != "unfurl-sampled-sha256-v1\n" {
+	if string(header[:len(header)-8]) != "unfurl-sampled-sha256\n" {
 		t.Fatalf("preamble prefix = %q", header[:len(header)-8])
 	}
 	want := []byte{0, 0, 0, 0, 2, 0, 0, 1}
@@ -101,7 +101,7 @@ func TestSampledHashPreamble(t *testing.T) {
 // TestSampledHashVector fixes one cross-language vector. The same pattern
 // content and expected digest are asserted by frontend/src/lib/chat-hash-plan.test.ts.
 func TestSampledHashVector(t *testing.T) {
-	const want = "4eebd7dc4c98d7b739d62720674a4a40205ce09d5b4e9e7c3dad9d073b0466bd"
+	const want = "d96a174efa9eebade3a2689a24eb5808050ce74893023cb18ed325219a439a06"
 	size := SampledHashThreshold + 1
 	data := make([]byte, size)
 	for i := range data {

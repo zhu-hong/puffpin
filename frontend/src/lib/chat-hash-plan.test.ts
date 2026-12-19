@@ -7,6 +7,7 @@ import {
 	hashRanges,
 	hashReadBytes,
 	SAMPLED_HASH_THRESHOLD,
+	sliceFileChunks,
 	usesSampledHash,
 } from './chat-hash-plan'
 
@@ -15,7 +16,8 @@ describe('chat-hash-plan', () => {
 		expect(usesSampledHash(0)).toBe(false)
 		expect(usesSampledHash(SAMPLED_HASH_THRESHOLD)).toBe(false)
 		expect(usesSampledHash(SAMPLED_HASH_THRESHOLD + 1)).toBe(true)
-		expect(hashRanges(SAMPLED_HASH_THRESHOLD)).toHaveLength(8)
+		expect(HASH_SAMPLE_BLOCK_SIZE).toBe(16 * 1024 * 1024)
+		expect(hashRanges(SAMPLED_HASH_THRESHOLD)).toHaveLength(2)
 		expect(
 			hashRanges(SAMPLED_HASH_THRESHOLD).every(
 				(range) => range.end - range.start === HASH_SAMPLE_BLOCK_SIZE,
@@ -26,7 +28,7 @@ describe('chat-hash-plan', () => {
 	it('大文件只采样头尾整块与每个中间块的头中尾', () => {
 		const size = SAMPLED_HASH_THRESHOLD + 1
 		const ranges = hashRanges(size)
-		expect(ranges).toHaveLength(1 + 7 * 3 + 1)
+		expect(ranges).toHaveLength(1 + 3 + 1)
 		expect(ranges[0]).toEqual({ start: 0, end: HASH_SAMPLE_BLOCK_SIZE })
 		expect(ranges[1]).toEqual({
 			start: HASH_SAMPLE_BLOCK_SIZE,
@@ -50,7 +52,7 @@ describe('chat-hash-plan', () => {
 			start: SAMPLED_HASH_THRESHOLD,
 			end: size,
 		})
-		expect(hashReadBytes(size)).toBe(4_280_321)
+		expect(hashReadBytes(size)).toBe(16_789_505)
 		let previousEnd = 0
 		for (const range of ranges) {
 			expect(range.start).toBeGreaterThanOrEqual(previousEnd)
@@ -58,13 +60,13 @@ describe('chat-hash-plan', () => {
 			expect(range.end).toBeGreaterThan(range.start)
 			previousEnd = range.end
 		}
-		expect(hashReadBytes(36 * 1024 * 1024)).toBe(8_474_624)
+		expect(hashReadBytes(36 * 1024 * 1024)).toBe(20_983_808)
 	})
 
 	it('小文件范围覆盖完整内容', () => {
 		const size = 10_000_003
 		const ranges = hashRanges(size)
-		expect(ranges[0]).toEqual({ start: 0, end: HASH_SAMPLE_BLOCK_SIZE })
+		expect(ranges[0]).toEqual({ start: 0, end: size })
 		expect(ranges[ranges.length - 1].end).toBe(size)
 		expect(hashReadBytes(size)).toBe(size)
 		expect(hashRanges(0)).toEqual([])
@@ -74,7 +76,7 @@ describe('chat-hash-plan', () => {
 	it('抽样哈希 preamble 与 Go 端一致', () => {
 		const preamble = hashPreamble(33_554_433)
 		expect(new TextDecoder().decode(preamble.slice(0, -8))).toBe(
-			'unfurl-sampled-sha256-v1\n',
+			'unfurl-sampled-sha256\n',
 		)
 		expect(
 			new DataView(preamble.buffer).getBigUint64(preamble.length - 8, false),
@@ -94,7 +96,15 @@ describe('chat-hash-plan', () => {
 			hasher.update(data.subarray(range.start, range.end))
 		}
 		expect(hasher.digest('hex')).toBe(
-			'4eebd7dc4c98d7b739d62720674a4a40205ce09d5b4e9e7c3dad9d073b0466bd',
+			'd96a174efa9eebade3a2689a24eb5808050ce74893023cb18ed325219a439a06',
 		)
 	}, 10_000)
+
+	it('按分片大小只切一次，空文件返回空数组', () => {
+		const content = new Blob(['abcdefghij'])
+		const { size, chunks } = sliceFileChunks(content, 4)
+		expect(size).toBe(10)
+		expect(chunks.map((chunk) => chunk.size)).toEqual([4, 4, 2])
+		expect(sliceFileChunks(new Blob(), 4)).toEqual({ size: 0, chunks: [] })
+	})
 })

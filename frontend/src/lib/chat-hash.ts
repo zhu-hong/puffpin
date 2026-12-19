@@ -1,3 +1,4 @@
+import type { FileChunks } from './chat-hash-plan'
 import { ApiError } from './http-core'
 
 type WorkerMessage =
@@ -11,10 +12,11 @@ export type HashFileOptions = {
 }
 
 // hashFileSha256 在 Web Worker 里用 hash-wasm 计算内容哈希：≤32 MiB 全量
-// SHA-256，大文件按 chat-hash-plan 的抽样规则。局域网 http 页面没有
-// crypto.subtle，所以不用 Web Crypto。
+// SHA-256，大文件按 chat-hash-plan 的抽样规则。输入是 sliceFileChunks 一次
+// 切好的分片，上传直接复用同一组 Blob。局域网 http 页面没有 crypto.subtle，
+// 所以不用 Web Crypto。
 export function hashFileSha256(
-	file: File,
+	file: FileChunks,
 	options: HashFileOptions = {},
 ): Promise<string> {
 	return new Promise((resolve, reject) => {
@@ -69,7 +71,7 @@ export function hashFileSha256(
 			finish(() => reject(new Error('文件读取失败')))
 		}
 		try {
-			worker.postMessage({ file })
+			worker.postMessage({ chunks: file.chunks, size: file.size })
 		} catch (cause) {
 			console.error('chat: 发送哈希任务失败', cause)
 			finish(() => reject(new Error('文件读取失败')))
