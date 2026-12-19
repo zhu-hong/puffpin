@@ -19,7 +19,7 @@
 
 ## 存储
 
-- `subscriptions.json` 的 `fileVersion` 是 2，`subscriptions` 数组的顺序就是显示顺序。
+- `subscriptions.json` 的文件版本（JSON 键 `version`）是 2，`subscriptions` 数组的顺序就是显示顺序。
 - `List()` 不再排序；`Put()` 已存在则原位替换、新订阅插到最前；`Delete()` 保持其余元素的相对顺序。
 - 读取 version 0 或 1 的文件时，按 `CreatedAt` 倒序排一次再进内存，等价于升级前的显示顺序；第一次写入时保存成 version 2。version 2 不再排序。
 - `Store.Reorder(ids)` 要求 ids 是当前全部订阅 id 的一个排列；数量、重复、未知 id 任一不符都返回 `ErrBadOrder`，不写文件、不改内存。

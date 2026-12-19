@@ -61,14 +61,11 @@ tasks:
       GOARCH: '{{.ARCH | default ARCH}}'
 
   package:
-    summary: Packages the application
+    summary: Builds the portable Windows executable (this project ships no installer)
+    # 发布产物只有 bin/unfurl.exe。下面的 installer 任务保留给显式调用，
+    # 不接入 package，也不作为发布路径。
     cmds:
-      - task: '{{if eq (.FORMAT | default "nsis") "msix"}}create:msix:package{{else}}create:nsis:installer{{end}}'
-        vars:
-          INSTALL_SCOPE: '{{.INSTALL_SCOPE | default "machine"}}'
-    vars:
-      FORMAT: '{{.FORMAT | default "nsis"}}'
-      INSTALL_SCOPE: '{{.INSTALL_SCOPE | default "machine"}}'
+      - task: build
 
   generate:syso:
     summary: Generates Windows `.syso` file

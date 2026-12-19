@@ -36,11 +36,6 @@ tasks:
     cmds:
       - wails3 dev -config ./build/config.yml -port {{.VITE_PORT}}
 
-  install:msix:tools:
-    summary: Installs tools required for Windows MSIX packaging
-    cmds:
-      - task: windows:install:msix:tools
-
   build:server:
     summary: Builds the application in server mode (no GUI, HTTP server only)
     cmds:

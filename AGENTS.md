@@ -41,10 +41,10 @@ wails3 build GOOS=windows GOARCH=amd64  # bin/unfurl.exe，x86-64 便携版，CG
 - 捕获到的错误只有两条路：继续抛，或打印到控制台并带上原始错误对象。禁止空 `catch`；预期内的兜底打 `console.warn`，其余打 `console.error`。Go 里同理，不忽略 `err`。
 - 需求优先用成熟开源方案解决：现有依赖、shadcn、常用库能覆盖的，不自己写。要自研或换库时，先说明候选方案、取舍和代价，确认后再动手。
 - 界面组件优先用 shadcn 现成的，不要自己手写控件：缺什么就 `pnpm dlx shadcn@latest add <component>` 装进来，不要用 div 拼一个近似的东西。
-- 项目用的是 shadcn 的 Base UI 版本（`components.json` 里 style 为 `base-nova`，`base` 为 `base`），不是 Radix：组合用 `render` 不用 `asChild`，toast 用 `toast.add()`，写法照已装组件和 Base UI 文档来。新组件保持和现有组件同一套颜色、圆角、间距、尺寸，不另造风格。
+- 项目用的是 shadcn 的 Base UI 版本（`components.json` 里 style 为 `base-nova`），不是 Radix：组合用 `render` 不用 `asChild`，toast 用 `toast.add()`，写法照已装组件和 Base UI 文档来。新组件保持和现有组件同一套颜色、圆角、间距、尺寸，不另造风格。
 - 密度由 `html[data-density]` 控制，compact 会把 Tailwind 的 `--spacing` 调到 0.2rem，同时缩小 `--text-*` 字号。新组件用 spacing 和 text-* 工具类，别写死像素或字号，否则不跟随密度。
 - bindings 由 wails3 生成，不手改；后端加服务后重新生成，并同步前端 import。
-- 项目级 skill 在 `.dsh/skills/shadcn`，只对本仓库生效；需要项目状态时手动跑 `shadcn info --json`。
+- 项目级 skill 在 `.dsh/skills/`（`go-clean-arch`、`shadcn`、`wails-mcp`），只对本仓库生效；`shadcn` 需要项目状态时手动跑 `shadcn info --json`。
 - 完成即收口：已完成的 plan 直接删除；已完成的 spec 删掉过时的过程内容、收敛成结论，并在开头标一行「状态：已实施（YYYY-MM-DD）」。
 
 ## 交互
@@ -90,11 +90,12 @@ macOS 最低版本 26.0。
 
 - 成功：2xx + 业务对象本身，不加信封；204 表示无内容。
 - 失败：非 2xx + `{"error":{"code":"...","message":"..."}}`。code 形如 `<域>_<原因>`，发布后不改；message 只保证可展示，不保证稳定。
-- 例外：Content-Type 非 JSON 的端点（playlist、订阅下载）成功时不套信封，出错时仍返回 JSON 错误信封。
+- 例外：Content-Type 非 JSON 的端点（去广告 playlist、订阅下载、聊天文件 content/preview、CA 证书）成功时不套信封，出错时仍返回 JSON 错误信封；具体清单以 `api/protocol_test.go` 的 `apiEndpoints` 为准。
 - 例外：`GET /api/chat/ws` 成功升级为 WebSocket（101）；缺 `Upgrade` 头、`id` 或 `name` 非法时返回 JSON 错误信封；升级后的错误走 WS 帧。
 - 例外：`GET /api/trackpad/ws` 成功升级为 WebSocket（101）；控制服务未运行返回 403 `trackpad_permission_required`，缺 `Upgrade` 或 Origin 不允许返回 JSON 错误信封；升级后的错误走 WS 帧。
+- `/api` 入口统一经过 Host/Origin 白名单（`api/origin.go`）：Host 只接受 localhost、`*.localhost` 或 IP 字面量；Origin 只接受 `wails://`、localhost/`*.localhost`、回环或同源，否则 403 `forbidden_origin` / `forbidden_host`。新增入口不要绕过这两层。
 - 新增或修改 `/api` 路由，必须同步登记到 `api/protocol_test.go` 的 `apiEndpoints`，并跑 `go test ./api`。
-- 主应用前端不直接 fetch，一律走 `frontend/src/lib/http.ts` 的 `request<T>`；播放器独立页例外，它用 `lib/http-core.ts` 和 `player/playlist.ts` 自己的抓取。
+- 主应用前端不直接 fetch，一律走 `frontend/src/lib/http.ts` 的 `request<T>`；播放器独立页例外，它用 `lib/http-core.ts` 和 `player/core/playlist.ts` 自己的抓取。
 - 请求失败默认由 `request<T>` 弹 error toast 并抛出 `ApiError`；调用方要就地展示错误时，给 `request<T>` 传第三个参数 `{ silent: true }`，不要两处同时提示。其余调用方只 `await` 成功值。
 - 所有接口返回的绝对地址都按本次请求的主机拼（`api/request.go` 的 `requestBaseURL`），不要写死 `127.0.0.1:12138`，不只是播放器和 m3u。Wails 窗口请求回环，生成的回环地址本机可用；局域网设备请求自己的地址，生成的结果在它那边也能用。`main.go` 只保留监听端口，不保留对外服务地址常量。
 

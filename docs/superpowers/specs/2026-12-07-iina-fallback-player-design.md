@@ -26,7 +26,7 @@
 - 换源菜单列出订阅和固定 IPTV 播放列表，选择后把新地址写回 `?url=` 并重新加载；订阅超过 20 个才显示过滤框。换源期间用播放目标的快照写续播点，避免把旧媒体的进度记到新条目上。
 - 画中画用 `disablepictureinpicture`，同时在皮肤 open shadow root 注入 `media-pip-button, media-cast-button { display: none !important }`，隐藏画中画和投屏按钮，全屏按钮保留。
 - 独立 `vite.player.config.ts` 构建，不加载 React、Tailwind、Router 插件；`pnpm build` 先主构建再 player 构建，player 构建用 `emptyOutDir: false`，产物是 `dist/player.html`。
-- 视频依赖锁 10.7.0：仓库 `.npmrc` 拒绝 7 天内发布的包。
+- 视频依赖锁 10.8.0（`@videojs/*` 三个包）。
 
 ## 页面行为
 

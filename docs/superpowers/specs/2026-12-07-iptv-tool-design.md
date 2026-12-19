@@ -15,7 +15,7 @@
 
 ## 实现决定
 
-在 `frontend/src/tools/registry.ts` 将 `Tool` 定义为应用内页面与外链的判别联合类型：应用内类型保留 `component`，外链类型提供 `url`。登记 `id: 'iptv'`、`name: 'IPTV'`、独立组 `IPTV`、`Tv` 图标以及 URL `http://192.168.2.100:1905/admin`。侧栏点击应用内工具仍导航到工具路由；点击外链时普通浏览器打开新标签页，Wails 环境动态导入 `@wailsio/runtime` 并调用 `Browser.OpenURL`。打开失败时打印原始错误并显示错误提示。
+在 `frontend/src/tools/registry.ts` 将 `Tool` 定义为应用内页面与外链的判别联合类型：应用内类型保留 `component`，外链类型提供 `url`。登记 `id: 'iptv'`、`name: 'IPTV'`、独立组 `IPTV`、`Tv` 图标；地址在 `frontend/src/config/iptv.ts` 的 `IPTV_ADMIN_URL` 维护，registry 只引用这个常量。侧栏点击应用内工具仍导航到工具路由；点击外链时普通浏览器打开新标签页，Wails 环境动态导入 `@wailsio/runtime` 并调用 `Browser.OpenURL`。打开失败时打印原始错误并显示错误提示。
 
 ## 验收
 

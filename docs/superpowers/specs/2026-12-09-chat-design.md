@@ -2,11 +2,13 @@
 
 状态：已实施（2026-12-09）
 
-2026-12-13 更新：聊天页已接上（见 `2026-12-13-chat-ui-design.md`）。客户端消息改为写入 store、本次运行保留最近 200 条，连接模块不再保留订阅器；传输层和协议未变。
+2026-12-13 更新：聊天页已接上（见 `2026-12-13-chat-ui-design.md`）。客户端消息改为写入 store、本次运行保留最近 200 条，连接模块不再保留订阅器。
 
 2026-12-18 更新：WebSocket 路径统一为 `/api/chat/ws`，与触摸板端点保持同一风格。
 
 2026-12-19 更新：`members` 帧去掉 `notice` 字段，加入、离开和改名只广播成员快照；聊天时间线不再追加「加入了聊天 / 离开了聊天」系统提示。
+
+2026-12-19 更新：文件帧与上传协议已实施（见 `2026-12-19-chat-file-transfer-design.md`）。上行接受 `kind: "file"` + `fileId`，文件 URL 是 `<baseURL>/api/chat/files/<id>/content`，`createChat` 的句柄多了 `sendFile(fileId)`。
 
 ## 意图
 
@@ -47,7 +49,7 @@
 - 端点：`GET /api/chat/ws?id=<ID>&name=<昵称>`，挂在 `api/ws.go`，由 `registerChatRoutes` 注册。
 - `id` 是身份，由前端生成并缓存：`8..64` 位，只允许字母、数字和 `-`，不合法返回 400。服务端不生成、不替换，身份只认前端给的这个值。
 - `name` 是显示名：`1..24` 个字符（按 rune 计），首尾空白裁掉后为空则拒绝。
-- `Accept` 用 `InsecureSkipVerify: true`。原因：Wails 窗口的 origin 与请求 Host 不同源（macOS 是 `wails://`，Windows 是 `http://wails.localhost`），白名单会在版本或平台变化时静默 403；现有 CORS 已是 `*`，信任模型没变。注释里写明这个取舍。
+- WebSocket 的 Origin 校验与其它 `/api` 路由共用 `api/origin.go` 的 `originAllowed`；Wails 窗口的 origin 与请求 Host 不同源（macOS 是 `wails://`，Windows 是 `http://wails.localhost`），通过白名单放行后才交给 `Accept`。Host 也必须是本机地址或 IP 字面量，否则在路由前被拒。
 - 读上限 `8 KiB`，文本上限 `2000` rune，超长的连接由库以 `StatusMessageTooBig` 断开。
 - 心跳：每条连接一个 goroutine，每 30s `conn.Ping(ctx)`，超时 5s；失败立即 `Leave` 并关闭连接。
 - 握手阶段的失败用现有协议信封：没有 `Upgrade` 头或名字非法返回 400 `CodeBadRequest`。满员不在握手阶段拒绝——浏览器的 WebSocket API 拿不到握手响应的状态码，400 和 503 在页面里都只是 `error` 加 `close 1006`。所以先 `Accept`，再发一条 `chat_full` 错误帧并 `Close(4001)`，前端才能把「满员」和「网络断了」分开。
@@ -60,7 +62,7 @@
 {"type":"welcome","self":{"id":"a1b2","name":"张三"},"members":[{"id":"a1b2","name":"张三"}]}
 {"type":"members","members":[...]}
 {"type":"message","kind":"text","id":"...","from":{"id":"a1b2","name":"张三"},"text":"你好","ts":1765300000000}
-{"type":"message","kind":"file","id":"...","from":{"id":"a1b2","name":"张三"},"file":{"name":"截图.png","size":184320,"mime":"image/png","url":"http://192.168.1.10:12138/files/abc"},"ts":1765300000000}
+{"type":"message","kind":"file","id":"...","from":{"id":"a1b2","name":"张三"},"file":{"name":"截图.png","size":184320,"mime":"image/png","url":"http://192.168.1.10:12138/api/chat/files/abc/content"},"ts":1765300000000}
 {"type":"pong"}
 {"type":"error","code":"chat_full","message":"房间已满"}
 ```
@@ -69,15 +71,16 @@
 
 ```json
 {"type":"message","kind":"text","text":"你好"}
+{"type":"message","kind":"file","fileId":"..."}
 {"type":"ping"}
 {"type":"rename","name":"新名"}
 ```
 
-`kind` 是消息类型：下行有 `text` 和 `file`，上行只接受 `text`，其他值回 `chat_bad_message`。
+`kind` 是消息类型：下行有 `text` 和 `file`，上行接受 `text` 与 `file`，其他值回 `chat_bad_message`。
 
 `rename` 只改现有连接的显示名：服务端校验 1–24 字，更新 Hub 里这条连接的名字并广播新的成员表；不重连、不新建连接。改完之后这条连接发出的消息和成员表都用新名字。已被顶替的旧连接改名无效。
 
-文件消息只由服务端产生，形状是 `{"kind":"file","file":{"name","size","mime","url"}}`：`name` 是原始文件名，`size` 是字节数，`mime` 是上传时的类型，`url` 是下载地址。文件上传协议还没设计，这一版只定消息形状和这四个字段，字段约束随上传方案一起定。
+文件消息的形状是 `{"kind":"file","file":{"name","size","mime","url"}}`：`name` 是原始文件名，`size` 是字节数，`mime` 是上传时的类型，`url` 是下载地址。字段约束和分片上传协议见 `2026-12-19-chat-file-transfer-design.md`。
 
 `id`、`from`、`ts` 一律由服务端生成，不信任客户端。`ts` 是 `UnixMilli`。
 
@@ -124,7 +127,7 @@ export function createChat(options: {
   onMessage: (message: ChatMessage) => void
   onMembers: (members: ChatMember[]) => void
   onState: (state: ChatState, error?: ChatError) => void
-}): { send: (text: string) => boolean; rename: (name: string) => void; close: () => void }
+}): { send: (text: string) => boolean; sendFile: (fileId: string) => boolean; rename: (name: string) => void; close: () => void }
 ```
 
 - URL：`API_BASE.replace(/^http/, 'ws')`，拼 `/api/chat/ws`，`id` 和 `name` 都 `encodeURIComponent`。`API_BASE` 已经区分 Wails 回环与浏览器 `location.origin`，不要另写。

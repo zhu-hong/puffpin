@@ -128,7 +128,7 @@ type Subscription struct {
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "subscriptions": [
     {
       "id": "sub_3f2a9c1b",
@@ -150,7 +150,7 @@ type Subscription struct {
 - 内存里加互斥锁；写文件先写同目录临时文件再 `os.Rename`，写失败不改变内存状态。
 - 读取失败（JSON 坏了、目录建不了）时存储进入错误状态，所有方法返回这个错误。不覆盖原文件，不让用户数据悄悄消失；UI 显示读取失败，用户修好文件后重启。
 - 文件不存在视为空列表。
-- 列表按 `CreatedAt` 倒序，新加的在上。
+- 文件版本（JSON 键 `version`）为 2；显示的订阅顺序以文件里的顺序为准，`List()` 不再按 `CreatedAt` 排序（见 `2026-12-09-subscription-drag-order-design.md`）。
 - ID 用 `crypto/rand` 8 字节十六进制，加 `sub_` 前缀。
 
 ### 4.4 用例（usecase/subscription）
@@ -171,15 +171,15 @@ type FileSaver interface {
     Save(suggestedName string, content []byte) (path string, cancelled bool, err error)
 }
 
-func New(source PageSource, store Store, saver FileSaver, baseURL string) *Service
+func New(source PageSource, store Store, saver FileSaver) *Service
 ```
 
 - `List()`：透传存储。
-- `Add(ctx, pageURL)`：校验 http(s) → 抓页面 → `bfzy.Parse` → 查重（同一 URL 已存在返回 `ErrDuplicate`）→ 名称默认页面标题 → 生成 ID/时间 → `Put`。
+- `Add(ctx, pageURL)`：校验 http(s) → 查重（同一 URL 已存在返回 `ErrDuplicate`）→ 抓页面 → `bfzy.Parse` → 名称默认页面标题 → 生成 ID/时间 → `Put`。查重到写入的整段由互斥锁串行化，避免并发添加同一 URL。
 - `Refresh(ctx, id)`：用存着的链接重新抓、解析，替换 episodes 和名称（页面标题非空时），更新 `updatedAt`；失败保留旧记录并返回错误。
 - `Delete(id)`：不存在返回 `ErrNotFound`。
 - `Export(id)`：用缓存的 episodes 生成 m3u，不发网络请求；文件名 `<名称>.m3u`，清洗非法字符。HTTP 下载端点和 Wails 保存都基于它。
-- `Download(id)`：只在 Wails 里调用，`Export` 后交给 `FileSaver`；取消不算错误，写失败包成 `ErrSaveFailed`。
+- `Download(id, baseURL)`：只在 Wails 里调用，`Export` 后交给 `FileSaver`；取消不算错误，写失败包成 `ErrSaveFailed`。
 
 m3u 生成：
 
@@ -215,7 +215,7 @@ GET    /api/bf/subscriptions                 列表
 POST   /api/bf/subscriptions                 添加 {"url":"..."}
 DELETE /api/bf/subscriptions/:id             删除
 POST   /api/bf/subscriptions/:id/refresh     重新解析（集数和名称同步）
-POST   /api/bf/subscriptions/:id/save        Wails 原生保存 {"path":"..."}
+POST   /api/bf/subscriptions/:id/save        Wails 原生保存，响应 {"path":"..."}
 GET    /api/bf/subscriptions/:id/playlist.m3u 浏览器下载 m3u（非 JSON 成功响应）
 ```
 
@@ -263,7 +263,7 @@ DTO：
 
 ### 4.7 前端
 
-注册表加一条：id `bf-subscriptions`，名称「暴风资源订阅」，分组「IPTV」，图标 `ListVideo`，`lazy(() => import('./bf-subscriptions'))`。路由和侧边栏不动。
+注册表加一条：id `bf-subscriptions`，名称「暴风资源订阅」，分组「暴风资源」，图标 `ListVideo`，`lazy(() => import('./bf-subscriptions'))`。路由和侧边栏不动。
 
 ```
 [ 暴风资源详情页链接                    ] [添加]
@@ -297,7 +297,7 @@ Wails 里下载会弹系统保存对话框；浏览器里直接打开下载链�
 - 同一个 `remotehttp.Fetcher` 给 adblock 和 subscription 用。
 - 存储路径 `os.UserConfigDir()` + `Unfurl/subscriptions.json`；取不到配置目录时退回 `os.TempDir()` 并打日志。
 - `filesaver.New()`。
-- `subscription.New(source, store, filesaver.New(), httpBaseURL)`。
+- `subscription.New(source, store, filesaver.New())`；生成绝对地址的 baseURL 由每次请求的 `requestBaseURL(c)` 传入。
 - `api.Deps` 加 `Subscriptions`。
 - `app.RegisterService(application.NewService(service.NewPlayer(adblockService)))`，只给 Wails 窗口用，HTTP 不再暴露打开播放器接口。
 

@@ -141,7 +141,7 @@ files/
   "hash": "64 位十六进制 SHA-256",
   "state": "uploading | ready",
   "chunks": 1,
-  "chunkSize": 4194304,
+  "chunkSize": 16777216,
   "receivedChunks": [0]
 }
 ```
