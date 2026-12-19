@@ -3,6 +3,7 @@ package chatfile
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestValidID(t *testing.T) {
@@ -121,5 +122,46 @@ func TestValidHash(t *testing.T) {
 		if ValidHash(hash) {
 			t.Errorf("ValidHash(%q) = true, want false", hash)
 		}
+	}
+}
+
+func TestBlobDisplayName(t *testing.T) {
+	cases := []struct {
+		raw  string
+		want string
+	}{
+		{"报告-最终.pdf", "报告-最终.pdf"},
+		{"photo.JPG", "photo.JPG"},
+		{"archive.tar.gz", "archive.tar.gz"},
+		{"a?b: c.txt", "a_b_ c.txt"},
+		{"a/b\\c.txt", "a_b_c.txt"},
+		{"README", "README"},
+		{".env", ".env"},
+		{"report.", "report"},
+		{"...", ""},
+		{"   ", ""},
+		{"bad\x00name.txt", "bad_name.txt"},
+		{"x\u202ey.txt", "x_y.txt"},
+		{"x.txt   ", "x.txt"},
+		{"foo.abcdefghijklmnop", "foo.abcdefghijklmnop"},
+		{"foo.abcdefghijklmnopq", "foo.abcdefghijklmnopq"},
+	}
+	for _, tc := range cases {
+		if got := BlobDisplayName(tc.raw); got != tc.want {
+			t.Errorf("BlobDisplayName(%q) = %q, want %q", tc.raw, got, tc.want)
+		}
+	}
+
+	long := strings.Repeat("长", 40) + ".pdf"
+	got := BlobDisplayName(long)
+	want := strings.Repeat("长", 30) + ".pdf"
+	if got != want {
+		t.Errorf("long name = %q (len %d), want %q", got, len(got), want)
+	}
+	if len(got) > 96 || !utf8.ValidString(got) || !strings.HasSuffix(got, ".pdf") {
+		t.Errorf("long name = %q (len %d), want <=96 bytes, valid UTF-8, with .pdf", got, len(got))
+	}
+	if got := BlobDisplayName(strings.Repeat("a", 200)); got != strings.Repeat("a", 96) {
+		t.Errorf("very long extensionless name has len %d, want 96", len(got))
 	}
 }

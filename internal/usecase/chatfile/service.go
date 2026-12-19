@@ -82,7 +82,7 @@ type BlobStore interface {
 	WriteUploadAt(uploadID string, offset int64, p []byte) error
 	UploadSize(uploadID string) (int64, error)
 	OpenUpload(uploadID string) (io.ReadSeekCloser, error)
-	PromoteUpload(uploadID, hash string) (created bool, err error)
+	PromoteUpload(uploadID, hash, displayName string) (created bool, err error)
 	DeleteUpload(uploadID string) error
 
 	BlobSize(hash string) (int64, bool, error)
@@ -105,15 +105,16 @@ type UploadStatus struct {
 }
 
 type uploadSession struct {
-	ID            string
-	Hash          string
-	Size          int64
-	Received      []bool
-	ReceivedCount int64
-	Completing    bool
-	Done          chan struct{}
-	Records       map[string]*fileRecord
-	LastActivity  time.Time
+	ID              string
+	Hash            string
+	Size            int64
+	Received        []bool
+	ReceivedCount   int64
+	BlobDisplayName string
+	Completing      bool
+	Done            chan struct{}
+	Records         map[string]*fileRecord
+	LastActivity    time.Time
 }
 
 type fileRecord struct {
@@ -366,12 +367,13 @@ func (s *Service) Create(rawName string, size int64, rawMime, hash string) (Uplo
 		return UploadStatus{}, fmt.Errorf("%w: create upload: %v", ErrStorage, err)
 	}
 	session := &uploadSession{
-		ID:           sessionID,
-		Hash:         hash,
-		Size:         size,
-		Received:     make([]bool, int(chunks)),
-		Records:      make(map[string]*fileRecord),
-		LastActivity: now,
+		ID:              sessionID,
+		Hash:            hash,
+		Size:            size,
+		Received:        make([]bool, int(chunks)),
+		Records:         make(map[string]*fileRecord),
+		BlobDisplayName: domain.BlobDisplayName(name),
+		LastActivity:    now,
 	}
 	rec, err := s.newUploadRecordLocked(session, name, mimeType)
 	if err != nil {
@@ -541,6 +543,7 @@ func (s *Service) Complete(id string) (File, error) {
 		expectedHash := session.Hash
 		uploadID := session.ID
 		size := session.Size
+		blobDisplayName := session.BlobDisplayName
 		done := make(chan struct{})
 		session.Completing = true
 		session.Done = done
@@ -550,7 +553,7 @@ func (s *Service) Complete(id string) (File, error) {
 		verifyErr := s.hashUpload(uploadID, size, expectedHash)
 		created := false
 		if verifyErr == nil {
-			created, verifyErr = s.store.PromoteUpload(uploadID, expectedHash)
+			created, verifyErr = s.store.PromoteUpload(uploadID, expectedHash, blobDisplayName)
 			if verifyErr != nil {
 				verifyErr = fmt.Errorf("%w: promote upload: %v", ErrStorage, verifyErr)
 			}

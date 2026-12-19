@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -85,16 +86,53 @@ func isInstanceID(name string) bool {
 	return isLowerHex(name, 32)
 }
 
+// blobHashFromName extracts the hash from either a legacy bare-hash blob
+// name or a new "<hash>-<display name>" name.
+func blobHashFromName(name string) (string, bool) {
+	if isLowerHex(name, blobNameLength) {
+		return name, true
+	}
+	if len(name) > blobNameLength+1 &&
+		name[blobNameLength] == '-' &&
+		isLowerHex(name[:blobNameLength], blobNameLength) {
+		return name[:blobNameLength], true
+	}
+	return "", false
+}
+
 func isBlobName(name string) bool {
-	return isLowerHex(name, blobNameLength)
+	_, ok := blobHashFromName(name)
+	return ok
 }
 
 func (s *Store) uploadPath(uploadID string) string {
 	return filepath.Join(s.dir, uploadID)
 }
 
-func (s *Store) blobPath(hash string) string {
-	return filepath.Join(s.blobsDir, hash)
+func (s *Store) blobPath(hash, displayName string) string {
+	if displayName == "" {
+		return filepath.Join(s.blobsDir, hash)
+	}
+	return filepath.Join(s.blobsDir, hash+"-"+displayName)
+}
+
+// findBlobPath locates the blob for hash regardless of whether it is stored
+// under the legacy bare name or the named format.
+func (s *Store) findBlobPath(hash string) (string, error) {
+	entries, err := os.ReadDir(s.blobsDir)
+	if err != nil {
+		return "", err
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		got, ok := blobHashFromName(entry.Name())
+		if ok && got == hash {
+			return filepath.Join(s.blobsDir, entry.Name()), nil
+		}
+	}
+	return "", os.ErrNotExist
 }
 
 // CreateUpload makes an empty staging file for one upload session.
@@ -144,12 +182,19 @@ func (s *Store) DeleteUpload(uploadID string) error {
 }
 
 // PromoteUpload moves a verified upload into the persistent blob directory.
-// When an identical-size blob already exists for hash it is kept and the
-// staging file is discarded, so created reports whether a new blob appeared.
-func (s *Store) PromoteUpload(uploadID, hash string) (bool, error) {
+// A new blob carries the display name from the first upload. When a blob
+// already exists for hash under any name, it is kept and the staging file is
+// discarded, so created reports whether a new blob appeared.
+func (s *Store) PromoteUpload(uploadID, hash, displayName string) (bool, error) {
+	if strings.ContainsAny(displayName, `/\`) || displayName == "." || displayName == ".." {
+		return false, fmt.Errorf("invalid blob display name")
+	}
 	src := s.uploadPath(uploadID)
-	dst := s.blobPath(hash)
-	if info, err := os.Stat(dst); err == nil {
+	if existing, err := s.findBlobPath(hash); err == nil {
+		info, statErr := os.Stat(existing)
+		if statErr != nil {
+			return false, statErr
+		}
 		srcInfo, statErr := os.Stat(src)
 		if statErr != nil {
 			return false, statErr
@@ -164,6 +209,7 @@ func (s *Store) PromoteUpload(uploadID, hash string) (bool, error) {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return false, err
 	}
+	dst := s.blobPath(hash, displayName)
 	if err := os.Rename(src, dst); err != nil {
 		return false, err
 	}
@@ -172,7 +218,14 @@ func (s *Store) PromoteUpload(uploadID, hash string) (bool, error) {
 
 // BlobSize reports whether a completed blob exists and how large it is.
 func (s *Store) BlobSize(hash string) (int64, bool, error) {
-	info, err := os.Stat(s.blobPath(hash))
+	path, err := s.findBlobPath(hash)
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	info, err := os.Stat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return 0, false, nil
 	}
@@ -187,7 +240,11 @@ func (s *Store) BlobSize(hash string) (int64, bool, error) {
 
 // OpenBlob opens a completed blob for reading.
 func (s *Store) OpenBlob(hash string) (io.ReadSeekCloser, error) {
-	return os.Open(s.blobPath(hash))
+	path, err := s.findBlobPath(hash)
+	if err != nil {
+		return nil, err
+	}
+	return os.Open(path)
 }
 
 // BlobUsage sums the sizes of every completed blob, for the cache usage

@@ -22,6 +22,7 @@ import (
 type memStore struct {
 	uploads    map[string][]byte
 	blobs      map[string][]byte
+	blobNames  map[string]string
 	free       int64
 	freeErr    error
 	createErr  error
@@ -31,9 +32,10 @@ type memStore struct {
 
 func newMemStore() *memStore {
 	return &memStore{
-		uploads: make(map[string][]byte),
-		blobs:   make(map[string][]byte),
-		free:    1 << 40,
+		uploads:   make(map[string][]byte),
+		blobs:     make(map[string][]byte),
+		blobNames: make(map[string]string),
+		free:      1 << 40,
 	}
 }
 
@@ -86,7 +88,7 @@ func (m *memStore) OpenUpload(id string) (io.ReadSeekCloser, error) {
 	return readSeekCloser{bytes.NewReader(data)}, nil
 }
 
-func (m *memStore) PromoteUpload(uploadID, hash string) (bool, error) {
+func (m *memStore) PromoteUpload(uploadID, hash, displayName string) (bool, error) {
 	if m.promoteErr != nil {
 		return false, m.promoteErr
 	}
@@ -102,6 +104,7 @@ func (m *memStore) PromoteUpload(uploadID, hash string) (bool, error) {
 		return false, nil
 	}
 	m.blobs[hash] = append([]byte(nil), data...)
+	m.blobNames[hash] = displayName
 	delete(m.uploads, uploadID)
 	return true, nil
 }
@@ -499,6 +502,61 @@ func TestSharedUploadSessionAndInstantShare(t *testing.T) {
 	}
 	if len(store.blobs) != 1 {
 		t.Fatalf("blob count after instant share = %d, want 1", len(store.blobs))
+	}
+}
+
+func TestBlobNameComesFromFirstUpload(t *testing.T) {
+	store := newMemStore()
+	service := newService(t, store)
+	content := []byte("first upload wins")
+	hash := sha256Hex(content)
+
+	first, err := service.Create(
+		"first?.pdf",
+		int64(len(content)),
+		"application/pdf",
+		hash,
+	)
+	if err != nil {
+		t.Fatalf("first Create: %v", err)
+	}
+	second, err := service.Create(
+		"second.txt",
+		int64(len(content)),
+		"text/plain",
+		hash,
+	)
+	if err != nil {
+		t.Fatalf("second Create: %v", err)
+	}
+	if _, err := service.WriteChunk(second.ID, 0, content); err != nil {
+		t.Fatalf("WriteChunk: %v", err)
+	}
+	// Complete through the second record; the first upload still names the blob.
+	if _, err := service.Complete(second.ID); err != nil {
+		t.Fatalf("Complete: %v", err)
+	}
+	if got := store.blobNames[hash]; got != "first_.pdf" {
+		t.Fatalf("blob name = %q, want %q", got, "first_.pdf")
+	}
+	if first.Name != "first?.pdf" {
+		t.Fatalf("original file name changed to %q", first.Name)
+	}
+
+	third, err := service.Create(
+		"third.jpg",
+		int64(len(content)),
+		"image/jpeg",
+		hash,
+	)
+	if err != nil {
+		t.Fatalf("instant share Create: %v", err)
+	}
+	if third.State != StateReady {
+		t.Fatalf("third state = %s, want ready", third.State)
+	}
+	if got := store.blobNames[hash]; got != "first_.pdf" {
+		t.Fatalf("blob name after instant share = %q, want %q", got, "first_.pdf")
 	}
 }
 

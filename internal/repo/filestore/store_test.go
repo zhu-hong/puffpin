@@ -86,7 +86,7 @@ func TestPromoteUploadPersistsBlob(t *testing.T) {
 	if err := store.WriteUploadAt(testUploadID, 0, []byte("persisted")); err != nil {
 		t.Fatalf("WriteUploadAt: %v", err)
 	}
-	created, err := store.PromoteUpload(testUploadID, testHashA)
+	created, err := store.PromoteUpload(testUploadID, testHashA, "")
 	if err != nil || !created {
 		t.Fatalf("PromoteUpload = (%v, %v), want (true, nil)", created, err)
 	}
@@ -115,7 +115,7 @@ func TestPromoteUploadPersistsBlob(t *testing.T) {
 	if err := store.WriteUploadAt(testUploadID, 0, []byte("persisted")); err != nil {
 		t.Fatalf("second WriteUploadAt: %v", err)
 	}
-	created, err = store.PromoteUpload(testUploadID, testHashA)
+	created, err = store.PromoteUpload(testUploadID, testHashA, "")
 	if err != nil || created {
 		t.Fatalf("duplicate PromoteUpload = (%v, %v), want (false, nil)", created, err)
 	}
@@ -130,7 +130,7 @@ func TestPromoteUploadPersistsBlob(t *testing.T) {
 	if err := store.WriteUploadAt(testUploadID, 0, []byte("short")); err != nil {
 		t.Fatalf("third WriteUploadAt: %v", err)
 	}
-	if _, err := store.PromoteUpload(testUploadID, testHashA); err == nil {
+	if _, err := store.PromoteUpload(testUploadID, testHashA, ""); err == nil {
 		t.Fatal("PromoteUpload accepted a size mismatch")
 	}
 
@@ -183,6 +183,169 @@ func TestStorePathAndFreeSpace(t *testing.T) {
 	}
 }
 
+func TestPromoteUploadUsesFirstDisplayName(t *testing.T) {
+	root := t.TempDir()
+	store, err := NewInstance(root)
+	if err != nil {
+		t.Fatalf("NewInstance: %v", err)
+	}
+	content := []byte("named blob")
+	if err := store.CreateUpload(testUploadID); err != nil {
+		t.Fatalf("CreateUpload: %v", err)
+	}
+	if err := store.WriteUploadAt(testUploadID, 0, content); err != nil {
+		t.Fatalf("WriteUploadAt: %v", err)
+	}
+	created, err := store.PromoteUpload(testUploadID, testHashA, "报告-最终.pdf")
+	if err != nil || !created {
+		t.Fatalf("PromoteUpload = (%v, %v), want (true, nil)", created, err)
+	}
+
+	wantName := testHashA + "-报告-最终.pdf"
+	entries, err := os.ReadDir(store.blobsDir)
+	if err != nil {
+		t.Fatalf("ReadDir: %v", err)
+	}
+	if len(entries) != 1 || entries[0].Name() != wantName {
+		t.Fatalf("blob entries = %v, want only %q", blobEntryNames(entries), wantName)
+	}
+	if size, exists, err := store.BlobSize(testHashA); err != nil || !exists || size != int64(len(content)) {
+		t.Fatalf("BlobSize = (%d, %v, %v)", size, exists, err)
+	}
+	blob, err := store.OpenBlob(testHashA)
+	if err != nil {
+		t.Fatalf("OpenBlob: %v", err)
+	}
+	if got := readAll(t, blob); got != string(content) {
+		t.Fatalf("blob content = %q", got)
+	}
+
+	// A later upload of the same content may carry another name, but the
+	// first display name stays and no second file is created.
+	if err := store.CreateUpload(testUploadID); err != nil {
+		t.Fatalf("second CreateUpload: %v", err)
+	}
+	if err := store.WriteUploadAt(testUploadID, 0, content); err != nil {
+		t.Fatalf("second WriteUploadAt: %v", err)
+	}
+	created, err = store.PromoteUpload(testUploadID, testHashA, "别的名字.txt")
+	if err != nil || created {
+		t.Fatalf("duplicate PromoteUpload = (%v, %v), want (false, nil)", created, err)
+	}
+	entries, err = os.ReadDir(store.blobsDir)
+	if err != nil {
+		t.Fatalf("second ReadDir: %v", err)
+	}
+	if len(entries) != 1 || entries[0].Name() != wantName {
+		t.Fatalf("blob entries after duplicate = %v, want only %q", blobEntryNames(entries), wantName)
+	}
+}
+
+func TestNamedAndLegacyBlobsShareLookupUsageAndClear(t *testing.T) {
+	root := t.TempDir()
+	store, err := NewInstance(root)
+	if err != nil {
+		t.Fatalf("NewInstance: %v", err)
+	}
+	legacyContent := []byte("legacy blob")
+	if err := os.WriteFile(filepath.Join(store.blobsDir, testHashA), legacyContent, 0o600); err != nil {
+		t.Fatalf("write legacy blob: %v", err)
+	}
+	namedContent := []byte("named blob")
+	if err := store.CreateUpload(testUploadID); err != nil {
+		t.Fatalf("CreateUpload: %v", err)
+	}
+	if err := store.WriteUploadAt(testUploadID, 0, namedContent); err != nil {
+		t.Fatalf("WriteUploadAt: %v", err)
+	}
+	if _, err := store.PromoteUpload(testUploadID, testHashB, "notes.txt"); err != nil {
+		t.Fatalf("PromoteUpload: %v", err)
+	}
+
+	for _, tc := range []struct {
+		hash string
+		want string
+	}{
+		{testHashA, string(legacyContent)},
+		{testHashB, string(namedContent)},
+	} {
+		size, exists, err := store.BlobSize(tc.hash)
+		if err != nil || !exists || size != int64(len(tc.want)) {
+			t.Fatalf("BlobSize(%s) = (%d, %v, %v)", tc.hash, size, exists, err)
+		}
+		blob, err := store.OpenBlob(tc.hash)
+		if err != nil {
+			t.Fatalf("OpenBlob(%s): %v", tc.hash, err)
+		}
+		if got := readAll(t, blob); got != tc.want {
+			t.Fatalf("OpenBlob(%s) = %q, want %q", tc.hash, got, tc.want)
+		}
+	}
+
+	usage, err := store.BlobUsage()
+	if err != nil {
+		t.Fatalf("BlobUsage: %v", err)
+	}
+	if want := int64(len(legacyContent) + len(namedContent)); usage != want {
+		t.Fatalf("BlobUsage = %d, want %d", usage, want)
+	}
+
+	// Promoting new content for a legacy bare-hash blob discards staging and
+	// must not create a second file with a display name.
+	if err := store.CreateUpload(testUploadID); err != nil {
+		t.Fatalf("legacy reuse CreateUpload: %v", err)
+	}
+	if err := store.WriteUploadAt(testUploadID, 0, legacyContent); err != nil {
+		t.Fatalf("legacy reuse WriteUploadAt: %v", err)
+	}
+	created, err := store.PromoteUpload(testUploadID, testHashA, "later.txt")
+	if err != nil || created {
+		t.Fatalf("legacy reuse PromoteUpload = (%v, %v), want (false, nil)", created, err)
+	}
+	entries, err := os.ReadDir(store.blobsDir)
+	if err != nil {
+		t.Fatalf("ReadDir: %v", err)
+	}
+	for _, entry := range entries {
+		if entry.Name() == testHashA+"-later.txt" {
+			t.Fatal("legacy blob gained a second named file")
+		}
+	}
+	if _, exists, err := store.BlobSize(testHashA); err != nil || !exists {
+		t.Fatalf("legacy blob missing after reuse: (%v, %v)", exists, err)
+	}
+
+	keepName := "keep.txt"
+	if err := os.WriteFile(filepath.Join(store.blobsDir, keepName), []byte("keep"), 0o600); err != nil {
+		t.Fatalf("write keep: %v", err)
+	}
+	freed, err := store.ClearBlobs()
+	if err != nil {
+		t.Fatalf("ClearBlobs: %v", err)
+	}
+	if want := int64(len(legacyContent) + len(namedContent)); freed != want {
+		t.Fatalf("ClearBlobs freed = %d, want %d", freed, want)
+	}
+	entries, err = os.ReadDir(store.blobsDir)
+	if err != nil {
+		t.Fatalf("ReadDir after clear: %v", err)
+	}
+	if len(entries) != 1 || entries[0].Name() != keepName {
+		t.Fatalf("entries after clear = %v, want only %q", blobEntryNames(entries), keepName)
+	}
+	if usage, err := store.BlobUsage(); err != nil || usage != 0 {
+		t.Fatalf("BlobUsage after clear = (%d, %v), want 0", usage, err)
+	}
+}
+
+func blobEntryNames(entries []os.DirEntry) []string {
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	return names
+}
+
 func TestRemoveOtherInstancesKeepsBlobs(t *testing.T) {
 	root := t.TempDir()
 	first, err := NewInstance(root)
@@ -202,7 +365,7 @@ func TestRemoveOtherInstancesKeepsBlobs(t *testing.T) {
 	if err := first.WriteUploadAt(testUploadID, 0, []byte("blob")); err != nil {
 		t.Fatalf("first WriteUploadAt: %v", err)
 	}
-	if _, err := first.PromoteUpload(testUploadID, testHashA); err != nil {
+	if _, err := first.PromoteUpload(testUploadID, testHashA, ""); err != nil {
 		t.Fatalf("first PromoteUpload: %v", err)
 	}
 	if err := first.CreateUpload(testUploadID); err != nil {

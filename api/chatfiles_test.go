@@ -93,7 +93,7 @@ func (s *testBlobStore) OpenUpload(id string) (io.ReadSeekCloser, error) {
 	return testReadSeekCloser{bytes.NewReader(data)}, nil
 }
 
-func (s *testBlobStore) PromoteUpload(uploadID, hash string) (bool, error) {
+func (s *testBlobStore) PromoteUpload(uploadID, hash, _ string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	data, ok := s.uploads[uploadID]
