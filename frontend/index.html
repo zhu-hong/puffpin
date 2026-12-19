@@ -19,7 +19,9 @@
 				var density = localStorage.getItem("unfurl-density");
 				if (density !== "compact" && density !== "comfortable") density = "compact";
 				document.documentElement.dataset.density = density;
-			} catch (error) { }
+			} catch (error) {
+				console.warn("读取本地显示偏好失败，使用默认值", error);
+			}
 		})(window);
 	</script>
 	<style>

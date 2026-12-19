@@ -50,6 +50,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from '@/components/ui/toast'
+import { copyText } from '@/lib/clipboard'
 import { play as openPlayer } from '@/lib/player'
 import {
 	addSubscription,
@@ -397,27 +398,13 @@ export function BfSubscriptions() {
 	}
 
 	const copyLink = async (sub: Subscription) => {
-		const link = playlistUrl(sub.id)
-		let copied = false
-		if (hasWails) {
-			try {
-				const { Clipboard } = await import('@wailsio/runtime')
-				await Clipboard.SetText(link)
-				copied = true
-			} catch (cause) {
-				console.warn('Wails 剪贴板写入失败，改用浏览器剪贴板', cause)
-			}
+		try {
+			await copyText(playlistUrl(sub.id))
+			markCopied(sub.id)
+		} catch (cause) {
+			console.error('复制 m3u 下载链接失败', cause)
+			toast.add({ type: 'error', title: '复制失败，请手动选中链接' })
 		}
-		if (!copied) {
-			try {
-				await navigator.clipboard.writeText(link)
-			} catch (cause) {
-				console.error('复制 m3u 下载链接失败', cause)
-				toast.add({ type: 'error', title: '复制失败，请手动选中链接' })
-				return
-			}
-		}
-		markCopied(sub.id)
 	}
 
 	const play = async (sub: Subscription) => {

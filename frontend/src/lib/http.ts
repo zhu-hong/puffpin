@@ -44,7 +44,7 @@ export async function request<T>(
 			signal: options?.signal,
 		})
 	} catch (error) {
-		if (!silent && error instanceof ApiError) {
+		if (!silent && error instanceof ApiError && error.code !== 'aborted') {
 			toast.add({ type: 'error', title: error.message })
 		}
 		throw error

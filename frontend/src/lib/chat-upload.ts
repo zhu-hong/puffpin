@@ -153,11 +153,11 @@ function retryable(error: unknown): boolean {
 	if (!(error instanceof ApiError)) {
 		return false
 	}
-	return (
-		error.code === 'timeout' ||
-		error.code === 'network_error' ||
-		(error.status ?? 0) >= 500
-	)
+	if (error.code === 'timeout' || error.code === 'network_error') {
+		return true
+	}
+	// 507 是磁盘满，重试几次也不会变。
+	return (error.status ?? 0) >= 500 && error.status !== 507
 }
 
 function wait(ms: number, signal: AbortSignal): Promise<void> {
@@ -281,9 +281,15 @@ async function uploadChunks(
 			}
 			const start = index * chunkSize
 			const chunk = file.slice(start, Math.min(size, start + chunkSize))
-			inFlight.set(index, 0)
+			if (!inFlight.has(index)) {
+				inFlight.set(index, 0)
+			}
 			await putChunkWithRetry(status.id, index, chunk, signal, (loaded) => {
-				inFlight.set(index, Math.min(loaded, lengthOf(index)))
+				// 重试从头再报进度时保留该分片已到达过的最大值，进度条不回退。
+				inFlight.set(
+					index,
+					Math.max(inFlight.get(index) ?? 0, Math.min(loaded, lengthOf(index))),
+				)
 				reporter.report(totalLoaded())
 			})
 			confirmed.add(index)
@@ -320,6 +326,36 @@ function finishTask(id: string, runtime: TaskRuntime, uploadID: string): void {
 	removeUploadTask(id)
 }
 
+async function completeUpload(
+	uploadID: string,
+	signal: AbortSignal,
+): Promise<void> {
+	let attempt = 0
+	while (true) {
+		if (signal.aborted) {
+			throw abortedError()
+		}
+		try {
+			await request<unknown>(
+				`/api/chat/files/${encodeURIComponent(uploadID)}/complete`,
+				{ method: 'POST' },
+				{ silent: true, signal, timeoutMs: COMPLETE_TIMEOUT_MS },
+			)
+			return
+		} catch (cause) {
+			if (signal.aborted) {
+				throw abortedError()
+			}
+			// complete 是幂等的：超时或 5xx 时自动重试，不必让用户手动点。
+			if (!retryable(cause) || attempt >= RETRY_DELAYS_MS.length) {
+				throw cause
+			}
+			await wait(RETRY_DELAYS_MS[attempt], signal)
+			attempt += 1
+		}
+	}
+}
+
 async function completeTask(
 	id: string,
 	runtime: TaskRuntime,
@@ -327,11 +363,7 @@ async function completeTask(
 	signal: AbortSignal,
 ): Promise<void> {
 	patchTask(id, { state: 'finishing', loaded: runtime.file.size })
-	await request<unknown>(
-		`/api/chat/files/${encodeURIComponent(uploadID)}/complete`,
-		{ method: 'POST' },
-		{ silent: true, signal, timeoutMs: COMPLETE_TIMEOUT_MS },
-	)
+	await completeUpload(uploadID, signal)
 	if (runtime.cancelled) {
 		return
 	}

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/toast'
+import { copyText } from '@/lib/clipboard'
 import { play as openPlayer } from '@/lib/player'
 import { type AnalyseResult, analyse as analyseSource } from './api'
 
@@ -70,29 +71,11 @@ export function BfAdBlock() {
 		if (!result || copying) return
 		setCopying(true)
 		try {
-			// 打包后的窗口里浏览器剪贴板不可用，先走 Wails 运行时，
-			// 再用浏览器 API 兜底，窗口和普通浏览器标签页都能用。
-			let copied = false
-			if (hasWails) {
-				try {
-					const { Clipboard } = await import('@wailsio/runtime')
-					await Clipboard.SetText(result.playUrl)
-					copied = true
-				} catch (cause) {
-					// 运行时复制失败，下面用浏览器 API 再试一次。
-					console.warn('Wails 剪贴板写入失败，改用浏览器剪贴板', cause)
-				}
-			}
-			if (!copied) {
-				try {
-					await navigator.clipboard.writeText(result.playUrl)
-				} catch (cause) {
-					console.error('复制播放地址失败', cause)
-					toast.add({ type: 'error', title: '复制失败，请手动选中地址' })
-					return
-				}
-			}
+			await copyText(result.playUrl)
 			markCopied()
+		} catch (cause) {
+			console.error('复制播放地址失败', cause)
+			toast.add({ type: 'error', title: '复制失败，请手动选中地址' })
 		} finally {
 			setCopying(false)
 		}

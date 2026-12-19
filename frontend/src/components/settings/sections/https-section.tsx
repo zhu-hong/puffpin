@@ -8,6 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from '@/components/ui/toast'
 import { API_BASE } from '@/config/app'
 import { copyText } from '@/lib/clipboard'
+import { request } from '@/lib/http'
 import { type HTTPSInfo, httpsCaDownloadURL } from '@/lib/https'
 import { openExternal } from '@/lib/open-external'
 
@@ -16,7 +17,9 @@ const HTTPS_INFO_KEY = '/api/https'
 // HTTPS 入口和 CA 下载在 Wails 窗口和浏览器里都能看到：局域网设备正是从
 // HTTP 页面下载并信任 CA，之后才用 HTTPS 地址访问。
 export function HttpsSection() {
-	const { data, error, isLoading } = useSWR<HTTPSInfo>(HTTPS_INFO_KEY)
+	const { data, error, isLoading } = useSWR<HTTPSInfo>(HTTPS_INFO_KEY, () =>
+		request<HTTPSInfo>(HTTPS_INFO_KEY, undefined, { silent: true }),
+	)
 
 	const download = (caUrl: string) => {
 		void openExternal(httpsCaDownloadURL(API_BASE, caUrl), 'CA 证书')

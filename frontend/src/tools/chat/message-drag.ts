@@ -40,7 +40,8 @@ export function chatFileIdFromURL(url: string): string | null {
 	let pathname: string
 	try {
 		pathname = new URL(url, 'http://localhost').pathname
-	} catch {
+	} catch (cause) {
+		console.warn('聊天文件地址无法解析', url, cause)
 		return null
 	}
 	const prefix = '/api/chat/files/'
@@ -55,7 +56,8 @@ export function chatFileIdFromURL(url: string): string | null {
 	try {
 		const fileId = decodeURIComponent(rawId)
 		return fileId === '' || fileId.includes('/') ? null : fileId
-	} catch {
+	} catch (cause) {
+		console.warn('聊天文件 ID 无法解码', rawId, cause)
 		return null
 	}
 }

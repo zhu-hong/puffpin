@@ -503,7 +503,7 @@ describe('chat-upload', () => {
 			if (path.endsWith('/complete') && method === 'POST') {
 				completeCalls += 1
 				if (completeCalls === 1) {
-					throw new ApiError('file_storage_failed', '写盘失败', 500)
+					throw new ApiError('file_upload_not_found', '上传记录不存在', 404)
 				}
 				return completeMeta(NEW_ID)
 			}
@@ -646,6 +646,30 @@ describe('chat-upload', () => {
 		expect(hashFileMock).toHaveBeenCalledTimes(2)
 		expect(sendChatFileMock).toHaveBeenCalledWith(NEW_ID)
 	})
+
+	it('complete 网络失败会自动重试并完成', async () => {
+		const file = makeFile()
+		let completeCalls = 0
+		mockRequest(async (path, init) => {
+			const method = init?.method ?? 'GET'
+			if (path === '/api/chat/files' && method === 'POST') {
+				return uploadingStatus()
+			}
+			if (path.endsWith('/complete') && method === 'POST') {
+				completeCalls += 1
+				if (completeCalls === 1) {
+					throw new ApiError('network_error', '网络请求失败')
+				}
+				return completeMeta(ID)
+			}
+			throw new Error(`unexpected ${method} ${path}`)
+		})
+
+		uploadChatFile(file)
+		await waitFor(() => useChatFileStore.getState().uploads.length === 0, 3000)
+		expect(completeCalls).toBe(2)
+		expect(sendChatFileMock).toHaveBeenCalledWith(ID)
+	}, 8000)
 
 	it('上传完成但 WS 断开时停在待发送，重试补发后移除任务', async () => {
 		const file = makeFile()
