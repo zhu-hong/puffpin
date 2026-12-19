@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -488,5 +489,43 @@ func TestBlobLookupUsesIndexAndPicksUpExternalFiles(t *testing.T) {
 	}
 	if _, exists, err := store.BlobSize(testHashA); err != nil || exists {
 		t.Fatalf("BlobSize(A) after clear = (exists %v, %v), want (false, nil)", exists, err)
+	}
+}
+
+func TestClearBlobsPartialFailureCountsOnlyDeletedBytes(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("chmod 不能阻止 Windows 删除文件")
+	}
+	store, err := NewInstance(t.TempDir(), testListenPort)
+	if err != nil {
+		t.Fatalf("NewInstance: %v", err)
+	}
+	first := filepath.Join(store.blobsDir, testHashA+"-a.txt")
+	second := filepath.Join(store.blobsDir, testHashB+"-b.txt")
+	if err := os.WriteFile(first, []byte("aaa"), 0o600); err != nil {
+		t.Fatalf("write first blob: %v", err)
+	}
+	if err := os.WriteFile(second, []byte("bbbb"), 0o600); err != nil {
+		t.Fatalf("write second blob: %v", err)
+	}
+	if err := os.Chmod(store.blobsDir, 0o500); err != nil {
+		t.Fatalf("chmod blobs dir: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(store.blobsDir, 0o700) })
+
+	freed, clearErr := store.ClearBlobs()
+	if clearErr == nil {
+		t.Fatal("ClearBlobs succeeded on a read-only directory")
+	}
+	if freed != 0 {
+		t.Fatalf("freed = %d, want 0 when every removal failed", freed)
+	}
+
+	if err := os.Chmod(store.blobsDir, 0o700); err != nil {
+		t.Fatalf("restore blobs dir: %v", err)
+	}
+	freed, clearErr = store.ClearBlobs()
+	if clearErr != nil || freed != 7 {
+		t.Fatalf("ClearBlobs after restore = (%d, %v), want (7, nil)", freed, clearErr)
 	}
 }
