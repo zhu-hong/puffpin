@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"runtime/debug"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -142,7 +144,7 @@ func chatSocket(deps Deps) gin.HandlerFunc {
 
 		defer func() {
 			if r := recover(); r != nil {
-				slog.Error("chat handler panic", "panic", r)
+				slog.Error("chat handler panic", "panic", r, "stack", string(debug.Stack()))
 			}
 			ws.Close(int(websocket.StatusNormalClosure), "")
 		}()
@@ -167,7 +169,7 @@ func chatSocket(deps Deps) gin.HandlerFunc {
 		stopPing := startChatPing(conn)
 		defer stopPing()
 
-		baseURL := localFileBaseURL(c, deps.LANHost)
+		baseURL := localFileBaseURL(c, deps.LANHost, deps.HTTPSPort)
 		readChatMessages(deps.Chat, deps.ChatFiles, conn, ws, id, &name, baseURL)
 	}
 }
@@ -291,7 +293,7 @@ type chatFrameError struct {
 // this process. The handshake Host may be the 127.0.0.1 loopback used by the
 // Wails window, so the host comes from LANHost when available; the port still
 // comes from the request.
-func localFileBaseURL(c *gin.Context, lanHost func() (string, bool)) string {
+func localFileBaseURL(c *gin.Context, lanHost func() (string, bool), fallbackPort int) string {
 	scheme := requestScheme(c)
 	host, port, err := net.SplitHostPort(c.Request.Host)
 	if err != nil {
@@ -299,7 +301,11 @@ func localFileBaseURL(c *gin.Context, lanHost func() (string, bool)) string {
 		port = ""
 	}
 	if port == "" {
-		if scheme == "https" {
+		// 服务只监听 listenPort（由 Deps.HTTPSPort 传入）；只有代理改写或
+		// 畸形 Host 才会丢掉端口，不能因此退回没有服务的 80/443。
+		if fallbackPort > 0 {
+			port = strconv.Itoa(fallbackPort)
+		} else if scheme == "https" {
 			port = "443"
 		} else {
 			port = "80"

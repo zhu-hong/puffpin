@@ -534,7 +534,7 @@ func TestLocalFileBaseURLFallsBackToRequestHost(t *testing.T) {
 	engine := gin.New()
 	var got string
 	engine.GET("/test", func(c *gin.Context) {
-		got = localFileBaseURL(c, nil)
+		got = localFileBaseURL(c, nil, 0)
 	})
 	rec := httptest.NewRecorder()
 	req := newTestRequest(http.MethodGet, "http://192.168.1.20:12138/test", nil)
@@ -545,7 +545,7 @@ func TestLocalFileBaseURLFallsBackToRequestHost(t *testing.T) {
 
 	engine2 := gin.New()
 	engine2.GET("/test", func(c *gin.Context) {
-		got = localFileBaseURL(c, func() (string, bool) { return "10.0.0.8", true })
+		got = localFileBaseURL(c, func() (string, bool) { return "10.0.0.8", true }, 12138)
 	})
 	engine2.ServeHTTP(httptest.NewRecorder(), newTestRequest(http.MethodGet, "http://127.0.0.1:9999/test", nil))
 	if got != "http://10.0.0.8:9999" {
@@ -557,12 +557,25 @@ func TestLocalFileBaseURLFollowsTLS(t *testing.T) {
 	engine := gin.New()
 	var got string
 	engine.GET("/test", func(c *gin.Context) {
-		got = localFileBaseURL(c, func() (string, bool) { return "10.0.0.8", true })
+		got = localFileBaseURL(c, func() (string, bool) { return "10.0.0.8", true }, 12138)
 	})
 	req := newTestRequest(http.MethodGet, "https://127.0.0.1:12138/test", nil)
 	req.TLS = &tls.ConnectionState{}
 	engine.ServeHTTP(httptest.NewRecorder(), req)
 	if got != "https://10.0.0.8:12138" {
 		t.Fatalf("TLS LAN base url = %q", got)
+	}
+}
+
+func TestLocalFileBaseURLUsesFallbackPortWhenHostHasNone(t *testing.T) {
+	engine := gin.New()
+	var got string
+	engine.GET("/test", func(c *gin.Context) {
+		got = localFileBaseURL(c, nil, 12138)
+	})
+	req := newTestRequest(http.MethodGet, "http://192.168.1.20/test", nil)
+	engine.ServeHTTP(httptest.NewRecorder(), req)
+	if got != "http://192.168.1.20:12138" {
+		t.Fatalf("base url = %q, want the listening port fallback", got)
 	}
 }

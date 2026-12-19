@@ -64,6 +64,8 @@ export async function startChatDownload(file: ChatFile): Promise<void> {
 	if (typeof hasWails === 'undefined' || !hasWails) {
 		return
 	}
+	// 订阅失败过时 eventsStarted 会被复位；发起下载前再试一次，避免进度一直卡住。
+	startChatDownloadEvents()
 	const current = useChatFileStore.getState().downloads[file.url]
 	if (current && current.state !== 'failed') {
 		return

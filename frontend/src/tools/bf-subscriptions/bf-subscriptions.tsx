@@ -51,6 +51,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from '@/components/ui/toast'
 import { copyText } from '@/lib/clipboard'
+import { openExternal } from '@/lib/open-external'
 import { play as openPlayer } from '@/lib/player'
 import {
 	addSubscription,
@@ -103,18 +104,6 @@ function formatTime(value: string): string {
 	return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
 		date.getDate(),
 	)} ${pad(date.getHours())}:${pad(date.getMinutes())}`
-}
-
-// 只在 Wails 里调用：WebView 不能直接跳外链，交给系统浏览器。
-// 普通浏览器由 <a target="_blank"> 自己开。
-async function openExternal(url: string) {
-	try {
-		const { Browser } = await import('@wailsio/runtime')
-		await Browser.OpenURL(url)
-	} catch (cause) {
-		console.error('打开详情页失败', cause)
-		toast.add({ type: 'error', title: '打开详情页失败' })
-	}
 }
 
 function ActionButton({
@@ -211,7 +200,7 @@ function SubscriptionRow({
 							onClick={(event) => {
 								if (hasWails) {
 									event.preventDefault()
-									void openExternal(sub.url)
+									void openExternal(sub.url, '详情页')
 								}
 							}}
 						>

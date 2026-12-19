@@ -123,6 +123,7 @@ static void ensureDevToolsEnabled(WKWebView *webView) {
 		@try {
 			[prefs setValue:@YES forKey:@"developerExtrasEnabled"];
 		} @catch (NSException *e) {
+			NSLog(@"ignore developerExtrasEnabled KVC failure: %@", e);
 		}
 	}
 }

@@ -28,7 +28,8 @@ export function startChat(): void {
 	})
 }
 
-// restartChat 给面板的「重新连接」和改昵称用：断掉当前连接再按同一身份重连。
+// restartChat 给面板的「重新连接」用：断掉当前连接再按同一身份重连。
+// 改昵称走 rename 帧，不断线（见文件末尾的订阅）。
 export function restartChat(): void {
 	handle?.close()
 	handle = null
@@ -39,7 +40,7 @@ export function restartChat(): void {
 export function stopChat(): void {
 	handle?.close()
 	handle = null
-	applyChatSnapshot({ state: 'closed' })
+	applyChatSnapshot({ state: 'closed', error: undefined })
 }
 
 // 昵称改了就在现有连接上发重命名帧；没连上时只改本地，下次建连会用新名字。

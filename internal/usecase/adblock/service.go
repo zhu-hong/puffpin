@@ -215,13 +215,14 @@ func (s *Service) filter(ctx context.Context, rawURL string) ([]byte, hls.Report
 		return nil, hls.Report{}, fmt.Errorf("%w: %v", ErrUpstream, err)
 	}
 
-	if hls.IsMaster(string(body)) {
+	text := string(body)
+	if hls.IsMaster(text) {
 		// A master that lists audio or subtitle renditions keeps their segments
 		// in another playlist; filtering one variant would play without them.
-		if hls.HasExternalRenditions(string(body)) {
+		if hls.HasExternalRenditions(text) {
 			return nil, hls.Report{}, fmt.Errorf("%w: the playlist uses separate audio or subtitle renditions", ErrUnsupported)
 		}
-		variants, err := hls.ParseMaster(string(body), final)
+		variants, err := hls.ParseMaster(text, final)
 		if err != nil {
 			return nil, hls.Report{}, fmt.Errorf("%w: %v", ErrInvalidPlaylist, err)
 		}

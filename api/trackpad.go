@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -126,7 +127,7 @@ func trackpadSocketHandler(deps Deps) gin.HandlerFunc {
 
 		defer func() {
 			if recovered := recover(); recovered != nil {
-				slog.Error("trackpad handler panic", "panic", recovered)
+				slog.Error("trackpad handler panic", "panic", recovered, "stack", string(debug.Stack()))
 				socket.Close(int(websocket.StatusInternalError), "internal error")
 				return
 			}
