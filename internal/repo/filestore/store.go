@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -36,6 +37,18 @@ type Store struct {
 	// to a directory scan, which also picks up files added by another instance.
 	blobMu    sync.RWMutex
 	blobIndex map[string]string
+
+	// stageMu protects stageHandles, one reusable write handle per upload id.
+	// The usecase serializes writes to one session; the handle's own mutex
+	// keeps concurrent cancel/promote from racing with a write.
+	stageMu      sync.Mutex
+	stageHandles map[string]*stagingHandle
+}
+
+type stagingHandle struct {
+	mu      sync.Mutex
+	file    *os.File
+	retired bool
 }
 
 // NewInstance prepares the persistent blob directory and a fresh staging
@@ -179,8 +192,66 @@ func (s *Store) rebuildBlobIndexLocked() error {
 	return nil
 }
 
+// getStagingHandle returns the reusable write handle for uploadID.
+func (s *Store) getStagingHandle(uploadID string) *stagingHandle {
+	s.stageMu.Lock()
+	defer s.stageMu.Unlock()
+	if handle, ok := s.stageHandles[uploadID]; ok {
+		return handle
+	}
+	if s.stageHandles == nil {
+		s.stageHandles = make(map[string]*stagingHandle)
+	}
+	handle := &stagingHandle{}
+	s.stageHandles[uploadID] = handle
+	return handle
+}
+
+// retireStagingHandle closes and forgets the cached handle before the staging
+// file is removed or renamed. A write that already took the handle sees
+// retired and does not reopen the file behind the remover's back.
+func (s *Store) retireStagingHandle(uploadID string) {
+	s.stageMu.Lock()
+	handle := s.stageHandles[uploadID]
+	delete(s.stageHandles, uploadID)
+	s.stageMu.Unlock()
+	if handle == nil {
+		return
+	}
+	handle.mu.Lock()
+	handle.retired = true
+	if handle.file != nil {
+		if err := handle.file.Close(); err != nil {
+			slog.Warn("filestore: close staging handle", "upload", uploadID, "err", err)
+		}
+		handle.file = nil
+	}
+	handle.mu.Unlock()
+}
+
+// retireAllStagingHandles closes every cached write handle. RemoveInstance
+// calls it so Windows can remove the staging directory.
+func (s *Store) retireAllStagingHandles() {
+	s.stageMu.Lock()
+	handles := s.stageHandles
+	s.stageHandles = nil
+	s.stageMu.Unlock()
+	for _, handle := range handles {
+		handle.mu.Lock()
+		handle.retired = true
+		if handle.file != nil {
+			if err := handle.file.Close(); err != nil {
+				slog.Warn("filestore: close staging handle", "err", err)
+			}
+			handle.file = nil
+		}
+		handle.mu.Unlock()
+	}
+}
+
 // CreateUpload makes an empty staging file for one upload session.
 func (s *Store) CreateUpload(uploadID string) error {
+	s.retireStagingHandle(uploadID)
 	f, err := os.OpenFile(s.uploadPath(uploadID), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
@@ -189,18 +260,34 @@ func (s *Store) CreateUpload(uploadID string) error {
 }
 
 // WriteUploadAt writes p into the staging file at offset, growing it as needed.
+// The write handle stays open for the upload session instead of reopening the
+// file for every 16 MiB chunk.
 func (s *Store) WriteUploadAt(uploadID string, offset int64, p []byte) error {
 	if offset < 0 {
 		return fmt.Errorf("negative write offset %d", offset)
 	}
-	f, err := os.OpenFile(s.uploadPath(uploadID), os.O_WRONLY, 0)
-	if err != nil {
+	handle := s.getStagingHandle(uploadID)
+	handle.mu.Lock()
+	defer handle.mu.Unlock()
+	if handle.retired {
+		return os.ErrNotExist
+	}
+	if handle.file == nil {
+		f, err := os.OpenFile(s.uploadPath(uploadID), os.O_WRONLY, 0)
+		if err != nil {
+			return err
+		}
+		handle.file = f
+	}
+	if _, err := handle.file.WriteAt(p, offset); err != nil {
+		// Drop the possibly broken descriptor; a later write opens it again.
+		if closeErr := handle.file.Close(); closeErr != nil {
+			return errors.Join(err, closeErr)
+		}
+		handle.file = nil
 		return err
 	}
-	if _, err := f.WriteAt(p, offset); err != nil {
-		return errors.Join(err, f.Close())
-	}
-	return f.Close()
+	return nil
 }
 
 // UploadSize returns the actual byte length of a staging upload.
@@ -219,6 +306,7 @@ func (s *Store) OpenUpload(uploadID string) (io.ReadSeekCloser, error) {
 
 // DeleteUpload removes one staging file. A missing file is not an error.
 func (s *Store) DeleteUpload(uploadID string) error {
+	s.retireStagingHandle(uploadID)
 	if err := os.Remove(s.uploadPath(uploadID)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -254,6 +342,9 @@ func (s *Store) PromoteUpload(uploadID, hash, displayName string) (bool, error) 
 		return false, err
 	}
 	dst := s.blobPath(hash, displayName)
+	// Windows cannot rename a file with an open handle; retire the cached
+	// writer first, even though the usecase only promotes after writes stop.
+	s.retireStagingHandle(uploadID)
 	if err := os.Rename(src, dst); err != nil {
 		return false, err
 	}
@@ -409,6 +500,7 @@ func (s *Store) RemoveOtherInstances() error {
 // RemoveInstance deletes this instance's staging directory. Completed blobs
 // stay in the persistent cache. Calling it twice is fine.
 func (s *Store) RemoveInstance() error {
+	s.retireAllStagingHandles()
 	if err := os.RemoveAll(s.dir); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}

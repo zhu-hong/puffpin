@@ -529,3 +529,49 @@ func TestClearBlobsPartialFailureCountsOnlyDeletedBytes(t *testing.T) {
 		t.Fatalf("ClearBlobs after restore = (%d, %v), want (7, nil)", freed, clearErr)
 	}
 }
+
+func TestWriteUploadAtReusesStagingHandle(t *testing.T) {
+	store, err := NewInstance(t.TempDir(), testListenPort)
+	if err != nil {
+		t.Fatalf("NewInstance: %v", err)
+	}
+	if err := store.CreateUpload(testUploadID); err != nil {
+		t.Fatalf("CreateUpload: %v", err)
+	}
+	if err := store.WriteUploadAt(testUploadID, 0, []byte("a")); err != nil {
+		t.Fatalf("WriteUploadAt first: %v", err)
+	}
+	handle := store.getStagingHandle(testUploadID)
+	handle.mu.Lock()
+	first := handle.file
+	handle.mu.Unlock()
+	if first == nil {
+		t.Fatal("first write did not keep a staging handle open")
+	}
+	if err := store.WriteUploadAt(testUploadID, 1, []byte("b")); err != nil {
+		t.Fatalf("WriteUploadAt second: %v", err)
+	}
+	handle.mu.Lock()
+	same := handle.file == first
+	handle.mu.Unlock()
+	if !same {
+		t.Fatal("second write reopened the staging file instead of reusing the handle")
+	}
+
+	if err := store.DeleteUpload(testUploadID); err != nil {
+		t.Fatalf("DeleteUpload: %v", err)
+	}
+	handle.mu.Lock()
+	closed := handle.file == nil
+	retired := handle.retired
+	handle.mu.Unlock()
+	if !closed || !retired {
+		t.Fatalf("DeleteUpload left the handle open (file nil=%v retired=%v)", closed, retired)
+	}
+	if err := store.WriteUploadAt(testUploadID, 0, []byte("x")); err == nil {
+		t.Fatal("WriteUploadAt succeeded after the upload was deleted")
+	}
+	if _, err := os.Stat(store.uploadPath(testUploadID)); !os.IsNotExist(err) {
+		t.Fatalf("staging file reappeared after delete: %v", err)
+	}
+}

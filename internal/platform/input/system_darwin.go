@@ -23,12 +23,26 @@ package input
 // 缩放视口边缘保留的余量，避免光标正好贴在边缘被裁掉。
 #define UNFURL_ZOOM_VIEWPORT_MARGIN 8.0
 
-static CGEventSourceRef unfurlInputSource(void) {
+// 光标移动事件频率很高，每个事件都创建/释放 CGEventSource 是纯开销。
+// 共享源只初始化一次，调用方仍拿到一份 CFRetain，保持原有的 CFRelease 配对。
+static CGEventSourceRef unfurlSharedInputSource = NULL;
+
+static void unfurlInitSharedInputSource(void) {
 	CGEventSourceRef source = CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
 	if (source != NULL) {
 		CGEventSourceSetLocalEventsSuppressionInterval(source, 0.0);
 	}
-	return source;
+	unfurlSharedInputSource = source;
+}
+
+static CGEventSourceRef unfurlInputSource(void) {
+	static pthread_once_t once = PTHREAD_ONCE_INIT;
+	pthread_once(&once, unfurlInitSharedInputSource);
+	if (unfurlSharedInputSource == NULL) {
+		return NULL;
+	}
+	CFRetain(unfurlSharedInputSource);
+	return unfurlSharedInputSource;
 }
 
 // macOS 的辅助功能缩放只会跟着真实指针设备移动视口，合成的鼠标事件
@@ -581,11 +595,30 @@ func doubleClickInterval() time.Duration {
 	return time.Duration(float64(C.unfurlInputDoubleClickIntervalSeconds()) * float64(time.Second))
 }
 
+// 显示器矩形在移动事件的高频路径上会被反复查询。CGGetActiveDisplayList
+// 是系统调用，而显示器配置不会每帧变化；缓存 1 秒的旧值足够。
+const displayRectCacheTTL = time.Second
+
+var displayRectCache struct {
+	mu    sync.Mutex
+	valid bool
+	at    time.Time
+	rects []displayRect
+}
+
 func activeDisplayRects() []displayRect {
+	displayRectCache.mu.Lock()
+	if displayRectCache.valid && time.Since(displayRectCache.at) < displayRectCacheTTL {
+		rects := displayRectCache.rects
+		displayRectCache.mu.Unlock()
+		return rects
+	}
+	displayRectCache.mu.Unlock()
+
 	var buffer [maxDisplays * 4]C.double
 	count := int(C.unfurlInputDisplayRects(&buffer[0], C.int(maxDisplays)))
-	if count <= 0 {
-		return nil
+	if count < 0 {
+		count = 0
 	}
 	if count > maxDisplays {
 		count = maxDisplays
@@ -600,6 +633,12 @@ func activeDisplayRects() []displayRect {
 			maxY: float64(buffer[offset+3]),
 		})
 	}
+
+	displayRectCache.mu.Lock()
+	displayRectCache.rects = rects
+	displayRectCache.at = time.Now()
+	displayRectCache.valid = true
+	displayRectCache.mu.Unlock()
 	return rects
 }
 
