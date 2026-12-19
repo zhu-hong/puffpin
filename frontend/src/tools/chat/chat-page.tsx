@@ -1,15 +1,22 @@
 import { cn } from 'cn'
 import { ArrowDown } from 'lucide-react'
 import {
+	type UIEvent,
 	useCallback,
 	useEffect,
-	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
 } from 'react'
-import { Button } from '@/components/ui/button'
 import { Empty, EmptyMedia } from '@/components/ui/empty'
+import {
+	MessageScroller,
+	MessageScrollerButton,
+	MessageScrollerProvider,
+	MessageScrollerViewport,
+	useMessageScroller,
+	useMessageScrollerScrollable,
+} from '@/components/ui/message-scroller'
 import { useChatStore } from '@/lib/chat-store'
 import { useUserStore } from '@/lib/user'
 import { Composer } from './composer'
@@ -20,7 +27,24 @@ import { SignalBand } from './signal-band'
 // 离底部小于这个距离就当作“在底部”，新消息继续跟随。
 const STICK_THRESHOLD = 48
 
+type ChatScrollSnapshot = {
+	top: number
+	atBottom: boolean
+}
+
+type ChatHiddenSnapshot = ChatScrollSnapshot & {
+	anchorId: string | null
+}
+
 export function ChatPage() {
+	return (
+		<MessageScrollerProvider autoScroll scrollEdgeThreshold={STICK_THRESHOLD}>
+			<ChatPageContent />
+		</MessageScrollerProvider>
+	)
+}
+
+function ChatPageContent() {
 	const state = useChatStore((store) => store.state)
 	const entries = useChatStore((store) => store.entries)
 	const error = useChatStore((store) => store.error)
@@ -28,91 +52,49 @@ export function ChatPage() {
 
 	const timeline = useMemo(() => buildTimeline(entries), [entries])
 	const viewportRef = useRef<HTMLDivElement>(null)
-	const stickRef = useRef(true)
-	const savedTopRef = useRef(0)
 	const anchorIdRef = useRef<string | null>(null)
-	const returningRef = useRef(false)
-	const lastReturnTopRef = useRef(0)
-	const [atBottom, setAtBottom] = useState(true)
+	const scrollSnapshotRef = useRef<ChatScrollSnapshot>({
+		top: 0,
+		atBottom: true,
+	})
+	const hiddenSnapshotRef = useRef<ChatHiddenSnapshot | null>(null)
 	const [newCount, setNewCount] = useState(0)
 	const [countEntering, setCountEntering] = useState(false)
 	const countEnteredRef = useRef(false)
 	const composerRef = useRef<HTMLTextAreaElement>(null)
+	const { scrollToEnd } = useMessageScroller()
+	const scrollable = useMessageScrollerScrollable()
+	const atBottom = !scrollable.end
+	const [reducedMotion, setReducedMotion] = useState(
+		() => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+	)
 	const lastEntryId = entries.length > 0 ? entries[entries.length - 1].id : null
 	const hasTimeline = timeline.length > 0
 
+	useEffect(() => {
+		const media = window.matchMedia('(prefers-reduced-motion: reduce)')
+		const onChange = () => setReducedMotion(media.matches)
+		media.addEventListener('change', onChange)
+		return () => media.removeEventListener('change', onChange)
+	}, [])
+
 	const scrollToBottom = useCallback(() => {
-		const viewport = viewportRef.current
-		if (!viewport) {
-			return
-		}
-		viewport.scrollTop = viewport.scrollHeight
-		stickRef.current = true
-		returningRef.current = false
 		anchorIdRef.current = lastEntryId
-		setAtBottom(true)
 		setNewCount(0)
-	}, [lastEntryId])
+		scrollToEnd()
+	}, [lastEntryId, scrollToEnd])
 
-	const jumpToBottom = () => {
-		const viewport = viewportRef.current
-		if (!viewport) {
-			return
-		}
-		stickRef.current = true
-		anchorIdRef.current = lastEntryId
-		setAtBottom(true)
-		setNewCount(0)
-		lastReturnTopRef.current = viewport.scrollTop
-
-		if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-			returningRef.current = false
-			viewport.scrollTop = viewport.scrollHeight
-			return
-		}
-
-		returningRef.current = true
-		viewport.scrollTo({ top: viewport.scrollHeight, behavior: 'smooth' })
-	}
-
-	const onScroll = () => {
-		const viewport = viewportRef.current
+	const onScroll = (event: UIEvent<HTMLDivElement>) => {
+		const viewport = event.currentTarget
 		// 藏起来时布局盒没了，这时读到的归零值不算数。
-		if (!viewport || viewport.offsetParent === null) {
+		if (viewport.offsetParent === null) {
 			return
 		}
-		const near =
-			viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <
-			STICK_THRESHOLD
-		savedTopRef.current = viewport.scrollTop
-
-		if (returningRef.current) {
-			const previousTop = lastReturnTopRef.current
-			lastReturnTopRef.current = viewport.scrollTop
-			if (near) {
-				returningRef.current = false
-				stickRef.current = true
-				anchorIdRef.current = lastEntryId
-				setAtBottom(true)
-				setNewCount(0)
-			} else if (viewport.scrollTop < previousTop) {
-				// 平滑返回途中用户往上滚：立刻按离底处理，下一条消息不能把人拽回底部。
-				returningRef.current = false
-				stickRef.current = false
-				anchorIdRef.current = lastEntryId
-				setAtBottom(false)
-			}
-			return
-		}
-
-		const wasAtBottom = stickRef.current
-		stickRef.current = near
-		setAtBottom(near)
-		if (near) {
-			anchorIdRef.current = lastEntryId
-			setNewCount(0)
-		} else if (wasAtBottom || anchorIdRef.current === null) {
-			anchorIdRef.current = lastEntryId
+		const top = viewport.scrollTop
+		scrollSnapshotRef.current = {
+			top,
+			atBottom:
+				viewport.scrollHeight - top - viewport.clientHeight < STICK_THRESHOLD,
 		}
 	}
 
@@ -141,111 +123,84 @@ export function ChatPage() {
 		return () => window.clearTimeout(timer)
 	}, [atBottom, hasTimeline])
 
+	// Activity 隐藏会清理 effect；借清理时的快照在复显后恢复上翻位置。
 	useEffect(() => {
-		const viewport = viewportRef.current
-		if (!viewport) {
-			return
+		const hidden = hiddenSnapshotRef.current
+		hiddenSnapshotRef.current = null
+		let frame = 0
+		if (hidden && !hidden.atBottom) {
+			// 等 MessageScroller 在复显时先跑完自动贴底，再把上翻的位置放回去。
+			frame = requestAnimationFrame(() => {
+				const viewport = viewportRef.current
+				if (viewport && viewport.offsetParent !== null) {
+					anchorIdRef.current = hidden.anchorId
+					viewport.scrollTop = hidden.top
+					// 复显时滚动器还在自动贴底的窗口里；告诉它用户已经往上翻，
+					// 否则下一次尺寸变化或新消息又会把人拉回底部。
+					viewport.dispatchEvent(
+						new WheelEvent('wheel', {
+							deltaY: -1,
+							bubbles: true,
+							cancelable: true,
+						}),
+					)
+				}
+			})
 		}
-		const onScrollEnd = () => {
-			if (!returningRef.current) {
-				return
+		return () => {
+			if (frame !== 0) {
+				cancelAnimationFrame(frame)
 			}
-			const near =
-				viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <
-				STICK_THRESHOLD
-			returningRef.current = false
-			stickRef.current = near
-			anchorIdRef.current = lastEntryId
-			setAtBottom(near)
-			setNewCount(near ? 0 : countAfterEntry(entries, lastEntryId))
-		}
-		viewport.addEventListener('scrollend', onScrollEnd)
-		return () => viewport.removeEventListener('scrollend', onScrollEnd)
-	}, [entries, lastEntryId])
-
-	// 挂载和 Activity 复显时回到原来的位置：贴底的回到底，上翻的回原处。
-	// 复显时 Chromium 会把 display:none 期间的 scrollTop 归零，不能指望浏览器自己保留。
-	useLayoutEffect(() => {
-		const viewport = viewportRef.current
-		if (!viewport) {
-			return
-		}
-		viewport.scrollTop = stickRef.current
-			? viewport.scrollHeight
-			: savedTopRef.current
-	}, [])
-
-	// 新消息后跟着底走；用户翻上去时 stickRef 已经置 false，不抢位置。
-	useLayoutEffect(() => {
-		if (!stickRef.current) {
-			return
-		}
-		const viewport = viewportRef.current
-		if (viewport) {
-			viewport.scrollTop = viewport.scrollHeight
-		}
-	}, [entries])
-
-	// 页面在 Activity 里被藏起来再回来时尺寸会从 0 恢复，靠它把位置放回去。
-	useEffect(() => {
-		const viewport = viewportRef.current
-		if (!viewport) {
-			return
-		}
-		const observer = new ResizeObserver(() => {
-			if (viewport.offsetParent === null) {
-				return
+			hiddenSnapshotRef.current = {
+				...scrollSnapshotRef.current,
+				anchorId: anchorIdRef.current,
 			}
-			viewport.scrollTop = stickRef.current
-				? viewport.scrollHeight
-				: savedTopRef.current
-		})
-		observer.observe(viewport)
-		return () => observer.disconnect()
+		}
 	}, [])
 
 	return (
 		<div className="flex h-full min-h-0 flex-col">
 			<div className="relative min-h-0 flex-1">
-				<div
-					ref={viewportRef}
-					onScroll={onScroll}
-					className="h-full overflow-y-auto"
-					role="log"
-					aria-label="消息"
-					aria-live="polite"
-				>
-					{timeline.length > 0 ? (
-						<MessageList items={timeline} selfId={selfId} />
-					) : state === 'open' ? (
-						<Empty className="h-full">
-							<EmptyMedia>
-								<SignalBand state={state} variant="field" />
-							</EmptyMedia>
-						</Empty>
-					) : null}
-				</div>
-
-				{!atBottom && timeline.length > 0 && (
-					<Button
-						variant="outline"
-						size="sm"
-						className={cn(
-							'absolute right-4 bottom-3 gap-1.5 rounded-full shadow-sm',
-							countEntering &&
-								'motion-safe:animate-[chat-count-in_180ms_ease-out_both]',
-						)}
-						aria-label={
-							newCount > 0 ? `回到底部，${newCount} 条新消息` : '回到底部'
-						}
-						onClick={jumpToBottom}
-					>
-						<span className="tabular-nums">
-							{newCount > 0 ? `${newCount} 条新消息` : '回到底部'}
-						</span>
-						<ArrowDown aria-hidden="true" />
-					</Button>
-				)}
+				{hasTimeline ? (
+					<MessageScroller>
+						<MessageScrollerViewport
+							ref={viewportRef}
+							onScroll={onScroll}
+							aria-label="消息"
+						>
+							<MessageList items={timeline} selfId={selfId} />
+						</MessageScrollerViewport>
+						<MessageScrollerButton
+							direction="end"
+							variant="outline"
+							size="sm"
+							behavior={reducedMotion ? 'auto' : 'smooth'}
+							className={cn(
+								'left-auto right-4 bottom-3 translate-x-0 gap-1.5 rounded-full shadow-sm',
+								countEntering &&
+									'motion-safe:animate-[chat-count-in_180ms_ease-out_both]',
+							)}
+							aria-label={
+								newCount > 0 ? `回到底部，${newCount} 条新消息` : '回到底部'
+							}
+							onClick={() => {
+								anchorIdRef.current = lastEntryId
+								setNewCount(0)
+							}}
+						>
+							<span className="tabular-nums">
+								{newCount > 0 ? `${newCount} 条新消息` : '回到底部'}
+							</span>
+							<ArrowDown aria-hidden="true" />
+						</MessageScrollerButton>
+					</MessageScroller>
+				) : state === 'open' ? (
+					<Empty className="h-full">
+						<EmptyMedia>
+							<SignalBand state={state} variant="field" />
+						</EmptyMedia>
+					</Empty>
+				) : null}
 			</div>
 
 			<Composer

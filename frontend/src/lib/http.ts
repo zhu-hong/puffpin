@@ -5,7 +5,10 @@ import {
 	type BlobUploadOptions,
 	DEFAULT_TIMEOUT_MS,
 	fetchJSON,
+	fetchText,
 	putBlob,
+	type TextReadOptions,
+	type TextReadResult,
 } from './http-core'
 
 export { ApiError }
@@ -51,6 +54,23 @@ export async function request<T>(
 // fetcher 是 SWR 的默认请求函数，页面把接口路径当 key 传给 useSWR 即可。
 export function fetcher<T>(path: string): Promise<T> {
 	return request<T>(path)
+}
+
+// requestText 读取文件的文本前缀。file.url 是完整地址，不拼 API_BASE；
+// 失败交给调用方就地展示，不在这里弹 toast。
+export function requestText(
+	url: string,
+	options: Omit<TextReadOptions, 'messages'> = {},
+): Promise<TextReadResult> {
+	return fetchText(
+		url,
+		{},
+		{
+			...options,
+			timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+			messages: APP_MESSAGES,
+		},
+	)
 }
 
 // putUploadBlob 上传一个分片到本服务的相对路径。失败由上传任务就地展示，

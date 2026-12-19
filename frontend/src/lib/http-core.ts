@@ -134,6 +134,157 @@ export async function fetchJSON<T>(
 	}
 }
 
+export type TextReadOptions = {
+	// 最多读取的字节数；不传时按 1 MiB 处理。
+	limitBytes?: number
+	timeoutMs?: number
+	signal?: AbortSignal
+	messages?: HttpErrorMessages
+}
+
+export type TextReadResult = {
+	text: string
+	truncated: boolean
+}
+
+const DEFAULT_TEXT_LIMIT_BYTES = 1024 * 1024
+
+// fetchText 按响应协议读取文本前缀。它不要求 JSON，达到字节上限就停止；
+// 截断点落在多字节字符中间时不 flush 解码器，避免尾随替换字符。
+export async function fetchText(
+	url: string,
+	init: RequestInit = {},
+	options: TextReadOptions = {},
+): Promise<TextReadResult> {
+	const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+	const messages = { ...DEFAULT_MESSAGES, ...options.messages }
+	const limitBytes = Math.max(
+		0,
+		Math.floor(options.limitBytes ?? DEFAULT_TEXT_LIMIT_BYTES),
+	)
+	const controller = new AbortController()
+	let timedOut = false
+	const timer = setTimeout(() => {
+		timedOut = true
+		controller.abort()
+	}, timeoutMs)
+	const external = options.signal
+	const onExternalAbort = () => controller.abort()
+	if (external) {
+		if (external.aborted) {
+			controller.abort()
+		} else {
+			external.addEventListener('abort', onExternalAbort, { once: true })
+		}
+	}
+
+	try {
+		const response = await fetch(url, {
+			...init,
+			signal: controller.signal,
+		})
+
+		if (!response.ok) {
+			let payload: ErrorPayload | undefined
+			try {
+				payload = (await response.json()) as ErrorPayload
+			} catch (cause) {
+				if (controller.signal.aborted) {
+					throw cause
+				}
+				console.error(`错误响应不是合法 JSON：${url}`, cause)
+				payload = undefined
+			}
+			if (payload?.error) {
+				throw new ApiError(
+					payload.error.code || 'unknown_error',
+					payload.error.message || messages.status(response.status),
+					response.status,
+				)
+			}
+			throw new ApiError(
+				'protocol_error',
+				messages.status(response.status),
+				response.status,
+			)
+		}
+
+		if (response.status === 204) {
+			return { text: '', truncated: false }
+		}
+
+		if (!response.body) {
+			const bytes = new Uint8Array(await response.arrayBuffer())
+			const truncated = bytes.byteLength > limitBytes
+			const allowed = bytes.subarray(0, limitBytes)
+			return {
+				text: new TextDecoder('utf-8').decode(allowed, {
+					stream: truncated,
+				}),
+				truncated,
+			}
+		}
+
+		const reader = response.body.getReader()
+		const decoder = new TextDecoder('utf-8')
+		const parts: string[] = []
+		let total = 0
+		let truncated = false
+		try {
+			while (true) {
+				const { done, value } = await reader.read()
+				if (done) {
+					break
+				}
+				if (!value || value.byteLength === 0) {
+					continue
+				}
+				const remaining = limitBytes - total
+				if (remaining <= 0) {
+					truncated = true
+					await reader.cancel()
+					break
+				}
+				if (value.byteLength > remaining) {
+					parts.push(
+						decoder.decode(value.subarray(0, remaining), {
+							stream: true,
+						}),
+					)
+					total = limitBytes
+					truncated = true
+					await reader.cancel()
+					break
+				}
+				parts.push(decoder.decode(value, { stream: true }))
+				total += value.byteLength
+			}
+		} finally {
+			reader.releaseLock()
+		}
+		if (!truncated) {
+			parts.push(decoder.decode())
+		}
+		return { text: parts.join(''), truncated }
+	} catch (cause) {
+		if (cause instanceof ApiError) {
+			throw cause
+		}
+		if (timedOut) {
+			console.warn(`读取超时（${timeoutMs}ms）：${url}`, cause)
+			throw new ApiError('timeout', messages.timeout)
+		}
+		if (external?.aborted) {
+			throw new ApiError('aborted', '请求已取消')
+		}
+		console.error(`读取文本失败：${url}`, cause)
+		throw new ApiError('network_error', messages.network)
+	} finally {
+		clearTimeout(timer)
+		external?.removeEventListener('abort', onExternalAbort)
+	}
+}
+
 export type BlobUploadOptions = {
 	// signal 取消上传，XHR 会立刻 abort 并抛 ApiError('aborted')。
 	signal?: AbortSignal

@@ -8,6 +8,7 @@ import { createRoot } from 'react-dom/client'
 import { startChatDownloadEvents } from './lib/chat-download'
 import { startChat } from './lib/chat-session'
 import { routeTree } from './routeTree.gen'
+import 'react-photo-view/dist/react-photo-view.css'
 import './index.css'
 
 // 浏览器访问时没有 Wails 桥接，加载运行时只会打一条“仅 UI 预览”的警告。

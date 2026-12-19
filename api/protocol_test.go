@@ -262,6 +262,28 @@ var apiEndpoints = []apiProbe{
 		contentType: "application/octet-stream",
 		failurePath: "/api/chat/files/not-a-valid-id/content",
 	},
+	{
+		method: http.MethodGet,
+		path:   func(string) string { return "/api/chat/files/probe/preview" },
+		route:  "/api/chat/files/:id/preview",
+		prepare: func(t *testing.T, engine *gin.Engine) string {
+			return "/api/chat/files/" + probeCreateReadyNamedFile(t, engine, "probe.pdf", "%PDF-1.4\n") + "/preview"
+		},
+		want:        "raw",
+		contentType: "application/pdf",
+		failurePath: "/api/chat/files/not-a-valid-id/preview",
+	},
+	{
+		method: http.MethodHead,
+		path:   func(string) string { return "/api/chat/files/probe/preview" },
+		route:  "/api/chat/files/:id/preview",
+		prepare: func(t *testing.T, engine *gin.Engine) string {
+			return "/api/chat/files/" + probeCreateReadyNamedFile(t, engine, "probe.pdf", "%PDF-1.4\n") + "/preview"
+		},
+		want:        "raw",
+		contentType: "application/pdf",
+		failurePath: "/api/chat/files/not-a-valid-id/preview",
+	},
 }
 
 // barePath strips the query so a probe can be turned into a malformed request.
@@ -442,6 +464,7 @@ var protocolCodes = []string{
 	CodeFileNotFound,
 	CodeFileGone,
 	CodeFileRangeNotSatisfiable,
+	CodeFilePreviewUnsupported,
 	CodeInternal,
 }
 
@@ -594,6 +617,7 @@ func TestEveryProtocolCodeIsProduced(t *testing.T) {
 		{CodeFileNotFound, notFoundFileEngine, httptest.NewRequest(http.MethodGet, "/api/chat/files/"+notFoundFile.ID+"/content", nil)},
 		{CodeFileGone, goneFileEngine, httptest.NewRequest(http.MethodGet, "/api/chat/files/"+goneFile.ID+"/content", nil)},
 		{CodeFileRangeNotSatisfiable, rangeFileEngine, rangeRequest},
+		{CodeFilePreviewUnsupported, rangeFileEngine, httptest.NewRequest(http.MethodGet, "/api/chat/files/"+rangeFile.ID+"/preview", nil)},
 	}
 
 	produced := map[string]bool{}

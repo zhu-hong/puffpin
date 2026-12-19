@@ -8,6 +8,8 @@
 
 2026-12-19 续改：文字消息新增复制按钮，复制折叠消息时仍写完整原文；超过 72 字的文字消息改为默认收起。复制成功在按钮图标上反馈，不弹成功 toast。
 
+2026-12-19 续改：滚动区改为 shadcn `MessageScroller`，自管滚动的段落由本次改动取代；保留 48px 贴底阈值、新消息计数和回到底部行为。
+
 本次在已选的「信号场」上并入 `docs/zhejiao-chat-handoff/` 的气泡、输入框、按钮和文件卡设计。吸收的是视觉语汇和交互细节；宿主的画布、主题、消息模型和文件流程不照搬。
 
 ## 意图
@@ -217,11 +219,11 @@
 - 「回到底部」浮钮约 180ms 上移淡入；计数更新不重播整段。
 - 连接中虚线约 1.2s linear 循环。停止时不动。
 - 按钮／边框／背景颜色过渡 200–260ms ease。
-- 新消息后贴底同步滚动继续用 `useLayoutEffect`；只有用户点击「回到底部」才平滑滚动。`prefers-reduced-motion` 时改用 `behavior: 'auto'`。
+- 贴底跟随由 `MessageScrollerProvider autoScroll` 处理；只有用户点击 `MessageScrollerButton`（回到底部）才平滑滚动，`prefers-reduced-motion` 时用 `behavior: 'auto'`。
 
 ## 回到底部与新消息计数
 
-现有 `atBottom` / `stickRef` 的 48px 阈值、贴底跟随、Activity 复显恢复位置全部保留。
+保留 48px 贴底阈值、贴底跟随和 Activity 复显恢复位置；新实现把它作为 `scrollEdgeThreshold` 传给 `MessageScrollerProvider`，`atBottom` 从 `useMessageScrollerScrollable().end` 取反。
 
 - 只有用户不贴底时新增的消息才计数。用最后一条消息 id 作 anchor；缓冲最多 200 条、anchor 被截掉时按当前条目数计。重连本身不计。
 - `newCount > 0` 时按钮可见文字改为「N 条新消息」，保留向下箭头；否则显示「回到底部」。`aria-label` 始终说清动作，例如「回到底部，3 条新消息」。
@@ -247,7 +249,7 @@
 - 具体 keyframes 名字、条形数组长度、间距由实现决定，只需满足状态表，固定高度、可缩放、对比度和减动效。
 - 如果 `InputGroup` 的默认 `h-8` 影响自动长高，只在业务组件传 className 覆盖，不改 `ui/input-group.tsx`。如果 `Bubble` 的默认 padding / `rounded-xl` 与设计冲突，用 BubbleContent 的 className 盖掉，优先不改 ui 原语。
 - 新消息 anchor 放 ChatPage 的 ref；不写 chat-store。
-- 不采用 `MessageScroller`：本仓库的 Activity 隐藏恢复和它未验证；上一版 spec 明确自己管理滚动。本次只改视觉与新增计数，不引入 `@shadcn/react`，不重写滚动。
+- 2026-12-19 续改：按用户要求采用 `MessageScroller`，不再由页面自己实现滚动容器；Activity 复显用 effect cleanup 保存快照、复显后 rAF 恢复并派发 wheel 重置跟随状态，见 [chat-ui 设计](2026-12-13-chat-ui-design.md) 的「滚动」一节。
 - `data-radius = none` 时圆角归零，折角仍由 clip-path 可见；`data-density = compact` 时所有尺寸随 `--spacing` 与 `--text-*` 缩放。
 - 折角、文件类型签的颜色只在 `:root` / `.dark` 定义并注册；不在业务组件写 hex / rgb。
 

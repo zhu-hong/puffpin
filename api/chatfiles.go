@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -26,6 +27,8 @@ func registerChatFileRoutes(engine *gin.Engine, deps Deps) {
 	api.DELETE("/files/:id", deleteChatFile(deps))
 	api.GET("/files/:id/content", serveChatFile(deps))
 	api.HEAD("/files/:id/content", serveChatFile(deps))
+	api.GET("/files/:id/preview", previewChatFile(deps))
+	api.HEAD("/files/:id/preview", previewChatFile(deps))
 }
 
 type createFileRequest struct {
@@ -151,6 +154,14 @@ func deleteChatFile(deps Deps) gin.HandlerFunc {
 }
 
 func serveChatFile(deps Deps) gin.HandlerFunc {
+	return serveChatFileWith(deps, false)
+}
+
+func previewChatFile(deps Deps) gin.HandlerFunc {
+	return serveChatFileWith(deps, true)
+}
+
+func serveChatFileWith(deps Deps, pdfPreview bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		opened, err := deps.ChatFiles.Open(c.Param("id"))
 		if err != nil {
@@ -163,8 +174,17 @@ func serveChatFile(deps Deps) gin.HandlerFunc {
 			}
 		}()
 
-		c.Header("Content-Type", opened.Mime)
-		c.Header("Content-Disposition", attachmentDisposition(opened.Name))
+		if pdfPreview {
+			if !strings.EqualFold(filepath.Ext(opened.Name), ".pdf") {
+				abortWithError(c, http.StatusUnsupportedMediaType, CodeFilePreviewUnsupported, "这个文件不支持在浏览器中预览")
+				return
+			}
+			c.Header("Content-Type", "application/pdf")
+			c.Header("Content-Disposition", fileDisposition("inline", opened.Name))
+		} else {
+			c.Header("Content-Type", opened.Mime)
+			c.Header("Content-Disposition", attachmentDisposition(opened.Name))
+		}
 		c.Header("X-Content-Type-Options", "nosniff")
 		c.Header("Accept-Ranges", "bytes")
 
@@ -231,9 +251,14 @@ func rangeSatisfiable(header string, size int64) bool {
 	return start < size
 }
 
-// attachmentDisposition builds a header that always downloads the file. The
-// ASCII fallback keeps old clients happy; filename* carries the real name.
+// attachmentDisposition builds a header that always downloads the file.
 func attachmentDisposition(name string) string {
+	return fileDisposition("attachment", name)
+}
+
+// fileDisposition builds the download/preview header. The ASCII fallback
+// keeps old clients happy; filename* carries the real name.
+func fileDisposition(kind, name string) string {
 	var fallback strings.Builder
 	for _, r := range name {
 		if r >= 0x20 && r < 0x7f && r != '"' && r != '\\' {
@@ -246,7 +271,7 @@ func attachmentDisposition(name string) string {
 	if ascii == "" {
 		ascii = "download"
 	}
-	return fmt.Sprintf(`attachment; filename="%s"; filename*=UTF-8''%s`, ascii, url.PathEscape(name))
+	return fmt.Sprintf(`%s; filename="%s"; filename*=UTF-8''%s`, kind, ascii, url.PathEscape(name))
 }
 
 func abortWithChatFileError(c *gin.Context, err error) {

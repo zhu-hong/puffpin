@@ -1,0 +1,159 @@
+import { cn } from 'cn'
+import { CircleCheck, Download, Loader2, RotateCw } from 'lucide-react'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { Progress } from '@/components/ui/progress'
+import { formatBytes } from '@/lib/bytes'
+import type { ChatFile } from '@/lib/chat'
+import { startChatDownload } from '@/lib/chat-download'
+import { useChatFileStore } from '@/lib/chat-file-store'
+import { isWails } from '@/lib/platform'
+
+export const fileActionClass =
+	'h-7 w-7 rounded-full border border-current/20 bg-transparent text-current hover:bg-current/10 hover:text-current'
+
+type FileDownloadActionProps = {
+	file: ChatFile
+	own?: boolean
+	className?: string
+}
+
+// FileDownloadAction 是文件消息的操作区：浏览器直接下载，Wails 走保存框和后台任务。
+export function FileDownloadAction({
+	file,
+	own = false,
+	className,
+}: FileDownloadActionProps) {
+	const download = useChatFileStore((state) => state.downloads[file.url])
+
+	if (!isWails) {
+		return (
+			<a
+				href={file.url}
+				download={file.name}
+				aria-label={`下载：${file.name}`}
+				className={cn(
+					buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
+					fileActionClass,
+					className,
+				)}
+			>
+				<Download aria-hidden="true" />
+			</a>
+		)
+	}
+
+	if (!download) {
+		return (
+			<Button
+				type="button"
+				variant="ghost"
+				size="icon-sm"
+				className={cn(fileActionClass, className)}
+				aria-label={`下载：${file.name}`}
+				onClick={() => void startChatDownload(file)}
+			>
+				<Download aria-hidden="true" />
+			</Button>
+		)
+	}
+
+	switch (download.state) {
+		case 'starting':
+			return (
+				<Button
+					type="button"
+					variant="outline"
+					size="xs"
+					disabled
+					className={className}
+				>
+					<Loader2 className="animate-spin motion-reduce:animate-none" />
+					准备中
+				</Button>
+			)
+		case 'downloading':
+			return null
+		case 'done':
+			return (
+				<span
+					className={cn(
+						'flex shrink-0 items-center gap-1 text-xs',
+						own ? 'opacity-90' : 'text-muted-foreground',
+						className,
+					)}
+				>
+					<CircleCheck className="size-3.5" />
+					已保存
+				</span>
+			)
+		case 'failed':
+			return (
+				<Button
+					type="button"
+					variant="outline"
+					size="xs"
+					aria-label={`重试下载：${file.name}`}
+					className={className}
+					onClick={() => void startChatDownload(file)}
+				>
+					<RotateCw />
+					重试
+				</Button>
+			)
+	}
+}
+
+type FileDownloadStatusProps = {
+	file: ChatFile
+	own?: boolean
+	className?: string
+}
+
+// FileDownloadStatus 显示 Wails 下载进度和失败原因；浏览器下载没有应用内状态。
+export function FileDownloadStatus({
+	file,
+	own = false,
+	className,
+}: FileDownloadStatusProps) {
+	const download = useChatFileStore((state) => state.downloads[file.url])
+	if (!isWails) {
+		return null
+	}
+
+	const percent =
+		download && download.total > 0
+			? Math.min(100, Math.round((download.received / download.total) * 100))
+			: null
+
+	if (download?.state === 'downloading') {
+		return (
+			<div className={cn('flex min-w-0 items-center gap-2 pt-1', className)}>
+				<Progress value={percent ?? 0} className="min-w-0 flex-1" />
+				<span
+					className={cn(
+						'shrink-0 text-xs tabular-nums',
+						own ? 'opacity-80' : 'text-muted-foreground',
+					)}
+				>
+					{percent !== null ? `${percent}%` : formatBytes(download.received)}
+				</span>
+			</div>
+		)
+	}
+
+	if (download?.state === 'failed' && download.message) {
+		return (
+			<div
+				className={cn(
+					'max-w-full break-words pt-1 text-xs',
+					own ? 'opacity-90' : 'text-destructive',
+					className,
+				)}
+			>
+				{download.message}
+			</div>
+		)
+	}
+
+	return null
+}

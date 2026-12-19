@@ -232,6 +232,20 @@ func createStatus(t *testing.T, engine *gin.Engine, name string, size int64, mim
 	return created
 }
 
+func createReadyChatFile(t *testing.T, engine *gin.Engine, name, mime, content string) chatFileStatusDTO {
+	t.Helper()
+	created := createStatus(t, engine, name, int64(len(content)), mime, fileSHA256(content))
+	if content != "" {
+		if rec := putFileChunk(t, engine, created.ID, 0, content); rec.Code != http.StatusNoContent {
+			t.Fatalf("chunk %s = %d %s", name, rec.Code, rec.Body.String())
+		}
+	}
+	if rec := serveChatFileRequest(engine, http.MethodPost, "/api/chat/files/"+created.ID+"/complete", "", nil); rec.Code != http.StatusOK {
+		t.Fatalf("complete %s = %d %s", name, rec.Code, rec.Body.String())
+	}
+	return created
+}
+
 func putFileChunk(t *testing.T, engine *gin.Engine, id string, index int64, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	return serveChatFileRequest(engine, http.MethodPut, "/api/chat/files/"+id+"/chunks/"+strconv.FormatInt(index, 10), body, nil)
@@ -366,6 +380,71 @@ func TestChatFileUploadAndDownloadFlow(t *testing.T) {
 	rec = serveChatFileRequest(engine, http.MethodGet, base, "", nil)
 	if rec.Code != http.StatusNotFound || decodeError(t, rec).Code != CodeFileUploadNotFound {
 		t.Fatalf("status after delete = %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestChatFilePDFPreview(t *testing.T) {
+	engine, _ := newChatFileTestEngine(t)
+	const content = "%PDF-1.4\npreview body"
+	pdf := createReadyChatFile(t, engine, "报告.PDF", "application/octet-stream", content)
+	base := "/api/chat/files/" + pdf.ID
+
+	rec := serveChatFileRequest(engine, http.MethodGet, base+"/preview", "", nil)
+	if rec.Code != http.StatusOK || rec.Body.String() != content {
+		t.Fatalf("preview = %d %q", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Content-Type"); got != "application/pdf" {
+		t.Fatalf("preview content-type = %q", got)
+	}
+	disposition := rec.Header().Get("Content-Disposition")
+	if !strings.HasPrefix(disposition, "inline; ") || !strings.Contains(disposition, url.PathEscape("报告.PDF")) {
+		t.Fatalf("preview content-disposition = %q", disposition)
+	}
+	if got := rec.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Fatalf("preview nosniff = %q", got)
+	}
+	if got := rec.Header().Get("Accept-Ranges"); got != "bytes" {
+		t.Fatalf("preview accept-ranges = %q", got)
+	}
+
+	rec = serveChatFileRequest(engine, http.MethodGet, base+"/preview", "", map[string]string{"Range": "bytes=1-3"})
+	if rec.Code != http.StatusPartialContent || rec.Body.String() != content[1:4] {
+		t.Fatalf("preview range = %d %q", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Content-Range"); got != "bytes 1-3/"+strconv.Itoa(len(content)) {
+		t.Fatalf("preview content-range = %q", got)
+	}
+
+	rec = serveChatFileRequest(engine, http.MethodHead, base+"/preview", "", nil)
+	if rec.Code != http.StatusOK || rec.Body.Len() != 0 {
+		t.Fatalf("preview HEAD = %d body %d", rec.Code, rec.Body.Len())
+	}
+	if got := rec.Header().Get("Content-Length"); got != strconv.Itoa(len(content)) {
+		t.Fatalf("preview HEAD content-length = %q", got)
+	}
+	if got := rec.Header().Get("Content-Type"); got != "application/pdf" {
+		t.Fatalf("preview HEAD content-type = %q", got)
+	}
+
+	rec = serveChatFileRequest(engine, http.MethodGet, base+"/content", "", nil)
+	if got := rec.Header().Get("Content-Disposition"); !strings.HasPrefix(got, "attachment; ") {
+		t.Fatalf("content disposition changed = %q", got)
+	}
+
+	lower := createReadyChatFile(t, engine, "notes.pdf", "application/pdf", "pdf2")
+	if rec := serveChatFileRequest(engine, http.MethodGet, "/api/chat/files/"+lower.ID+"/preview", "", nil); rec.Code != http.StatusOK {
+		t.Fatalf("lowercase pdf preview = %d %s", rec.Code, rec.Body.String())
+	}
+
+	text := createReadyChatFile(t, engine, "notes.txt", "text/plain", "hello")
+	rec = serveChatFileRequest(engine, http.MethodGet, "/api/chat/files/"+text.ID+"/preview", "", nil)
+	if rec.Code != http.StatusUnsupportedMediaType || decodeError(t, rec).Code != CodeFilePreviewUnsupported {
+		t.Fatalf("non-pdf preview = %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = serveChatFileRequest(engine, http.MethodGet, "/api/chat/files/not-a-valid-id/preview", "", nil)
+	if rec.Code != http.StatusNotFound || decodeError(t, rec).Code != CodeFileNotFound {
+		t.Fatalf("missing preview = %d %s", rec.Code, rec.Body.String())
 	}
 }
 
@@ -602,25 +681,11 @@ func probeCreateUpload(t *testing.T, engine *gin.Engine, size int64) string {
 // probeCreateReadyFile uploads, completes and returns a ready file id.
 func probeCreateReadyFile(t *testing.T, engine *gin.Engine, content string) string {
 	t.Helper()
-	hash := fileSHA256(content)
-	body := `{"name":"probe.bin","size":` + itoa(int64(len(content))) + `,"mime":"application/octet-stream","hash":"` + hash + `"}`
-	rec := serveChatFileRequest(engine, http.MethodPost, "/api/chat/files", body, map[string]string{"Content-Type": "application/json"})
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("probe create = %d %s", rec.Code, rec.Body.String())
-	}
-	var created chatFileStatusDTO
-	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
-		t.Fatalf("decode probe create: %v", err)
-	}
-	if content != "" {
-		rec = putFileChunk(t, engine, created.ID, 0, content)
-		if rec.Code != http.StatusNoContent {
-			t.Fatalf("probe chunk = %d %s", rec.Code, rec.Body.String())
-		}
-	}
-	rec = serveChatFileRequest(engine, http.MethodPost, "/api/chat/files/"+created.ID+"/complete", "", nil)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("probe complete = %d %s", rec.Code, rec.Body.String())
-	}
-	return created.ID
+	return probeCreateReadyNamedFile(t, engine, "probe.bin", content)
+}
+
+// probeCreateReadyNamedFile 用真实 HTTP 流程创建指定名字的 ready 文件。
+func probeCreateReadyNamedFile(t *testing.T, engine *gin.Engine, name, content string) string {
+	t.Helper()
+	return createReadyChatFile(t, engine, name, "application/octet-stream", content).ID
 }

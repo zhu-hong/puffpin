@@ -6,6 +6,8 @@
 
 2026-12-19 更新：聊天时间线里的「X 加入了聊天 / X 离开了聊天」系统提示已删除。`members` 帧只更新成员表；成员加入、离开仍通过成员表广播和右下角面板反映。
 
+2026-12-19 滚动更新：滚动区由页面自管改为 shadcn 的 `MessageScroller`（`@shadcn/react`）。
+
 ## 意图
 
 传输层已经能连 `/api/chat/ws` 收发文本，但没有可看的界面。这一版把消息接到 `同频` 工具页：同一网段的设备打开页面，收发文字；点右下角圆点看在线成员和连接状态。只做文字，不做文件。
@@ -43,7 +45,7 @@
 - 右下角状态点展开浮层：手机上高度不够，且会和状态点本身抢位置；侧栏入口和「同频」这个名字也用不上。
 - 独立全屏路由：要复制壳层、侧栏和命令面板，和现有工具的组织方式不一致。
 
-组件：`Message`、`Bubble`、`Marker`、`Empty` 用 shadcn registry 装入。`MessageScroller` 会额外引入 `@shadcn/react` 并覆盖项目里的 `button.tsx`，这一版不装，滚动容器由页面自己管（贴底、回到底部、Activity 复显都在 `chat-page.tsx`）。
+组件：`Message`、`Bubble`、`Marker`、`Empty` 用 shadcn registry 装入。2026-12-19 续改后滚动容器用 `MessageScroller`（安装 `@shadcn/react` 与 `message-scroller.tsx`，保留项目里改过的 `button.tsx`）；贴底、回到底部和新消息跟随由它接管，`chat-page.tsx` 只保留计数和 Activity 复显需要的快照。
 
 ## 交互
 
@@ -65,9 +67,9 @@
 
 ### 滚动
 
-- 距底部小于 48px 视为贴底；贴底时新消息追加后自动滚到底。
-- 用户往上翻后不再抢滚动，底部右下角出现「回到底部」按钮。
-- 页面被 `Activity` 隐藏再显示时，贴底的回到底部；用户自己翻上去的恢复到原来的 `scrollTop`。Chromium 会在 `display: none` 期间把滚动偏移归零，所以滚动位置单独记在 ref 里，复显时先按 ref 放回去，`ResizeObserver` 只负责尺寸变化后的兜底。
+- 距底部小于 48px 视为贴底，传给 `MessageScrollerProvider` 的 `scrollEdgeThreshold`；贴底时新消息和内容高度变化由 `MessageScrollerProvider autoScroll` 跟随到底。
+- 用户往上翻后不再抢滚动；底部右下角用 `MessageScrollerButton`（保留「N 条新消息」的文案，按最后一条消息 id 计数）。按钮自己滚动到末尾，`prefers-reduced-motion` 时用 `auto`。
+- 页面被 `Activity` 隐藏再显示时，贴底的回到底部；用户自己翻上去的恢复原来的 `scrollTop`。Activity 隐藏会清理 effect：cleanup 保存 `{ top, atBottom }`，复显后等 `MessageScroller` 自动贴底和尺寸回调跑完，在 `requestAnimationFrame` 里恢复 `scrollTop`，并派发一次 `wheel` 用户滚动意图，让它退出 following-bottom，避免下一条消息又拉回底部。
 
 ### 输入
 

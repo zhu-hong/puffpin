@@ -35,6 +35,7 @@ const (
 	CodeFileNotFound               = "file_not_found"
 	CodeFileGone                   = "file_gone"
 	CodeFileRangeNotSatisfiable    = "file_range_not_satisfiable"
+	CodeFilePreviewUnsupported     = "file_preview_unsupported"
 	CodeInternal                   = "internal_error"
 )
 

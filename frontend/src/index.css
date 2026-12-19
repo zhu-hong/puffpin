@@ -441,6 +441,12 @@ html[data-sidebar-resizing="true"] [data-slot="sidebar-container"] {
 	);
 }
 
+/* Wails macOS 的交通灯在窗口左上角，灯箱顶栏的留白和高度与 AppHeader 对齐。 */
+.chat-image-preview-mac .PhotoView-Slider__BannerWrap {
+	height: 56px;
+	padding-left: 80px;
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.chat-signal-flowline {
 		animation: none;
