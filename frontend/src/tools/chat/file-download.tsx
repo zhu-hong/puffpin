@@ -151,7 +151,10 @@ export function FileDownloadStatus({
 	if (download?.state === 'downloading') {
 		return (
 			<div className={cn('flex min-w-0 items-center gap-2 pt-1', className)}>
-				<Progress value={percent ?? 0} className="min-w-0 flex-1" />
+				<Progress
+					value={percent ?? 0}
+					className="chat-progress-shine min-w-0 flex-1"
+				/>
 				<span
 					className={cn(
 						'shrink-0 text-xs tabular-nums',

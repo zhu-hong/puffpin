@@ -34,6 +34,9 @@
 	--color-destructive-foreground: var(--destructive-foreground);
 	--color-status-online: var(--status-online);
 	--color-status-warning: var(--status-warning);
+	--color-shine-1: var(--shine-1);
+	--color-shine-2: var(--shine-2);
+	--color-shine-3: var(--shine-3);
 	--color-accent-foreground: var(--accent-foreground);
 	--color-accent: var(--accent);
 	--color-muted-foreground: var(--muted-foreground);
@@ -105,6 +108,10 @@
 	/* 聊天连接状态点：只有已连接用绿色，其余复用 muted / destructive */
 	--status-online: oklch(0.62 0.16 152);
 	--status-warning: oklch(0.72 0.15 75);
+	/* 聊天流光三色：输入框边框、信号带和文件进度条共用（玫粉 → 珊瑚 → 琥珀） */
+	--shine-1: oklch(0.6811 0.2145 355.52);
+	--shine-2: oklch(0.66 0.17 30);
+	--shine-3: oklch(0.72 0.15 75);
 	--border: oklch(0.897 0.0127 75.36);
 	--input: oklch(0.897 0.0127 75.36);
 	--ring: oklch(0.5803 0.2001 356.07);
@@ -161,6 +168,9 @@
 	--destructive-foreground: oklch(0.985 0.0041 91.45);
 	--status-online: oklch(0.72 0.15 152);
 	--status-warning: oklch(0.8 0.14 80);
+	--shine-1: oklch(0.7193 0.1602 355.77);
+	--shine-2: oklch(0.67 0.17 32);
+	--shine-3: oklch(0.8 0.14 80);
 	--border: oklch(1 0 0 / 12%);
 	--input: oklch(1 0 0 / 16%);
 	--ring: oklch(0.7193 0.1602 355.77);
@@ -353,6 +363,15 @@ html[data-sidebar-resizing="true"] [data-slot="sidebar-container"] {
 	}
 }
 
+@keyframes chat-progress-sheen {
+	from {
+		transform: translateX(-100%);
+	}
+	to {
+		transform: translateX(350%);
+	}
+}
+
 @keyframes chat-message-in {
 	from {
 		opacity: 0;
@@ -403,15 +422,124 @@ html[data-sidebar-resizing="true"] [data-slot="sidebar-container"] {
 	animation: chat-signal-flow 1.2s linear infinite;
 }
 
+.chat-signal-fade {
+	mask-image: linear-gradient(
+		90deg,
+		transparent,
+		black 6%,
+		black 94%,
+		transparent
+	);
+}
+
 .chat-signal-sweep {
 	background-image: linear-gradient(
 		90deg,
 		transparent,
-		var(--primary),
+		var(--shine-1) 30%,
+		var(--shine-2) 50%,
+		var(--shine-3) 70%,
 		transparent
 	);
 	filter: blur(1px);
 	animation: chat-signal-sweep 420ms cubic-bezier(0.22, 0.82, 0.26, 1) both;
+}
+
+/* 上传／下载进度条：已填充段用流光三色，高光循环扫过；进度停住时也能看出在跑。 */
+.chat-progress-shine [data-slot="progress-indicator"] {
+	position: relative;
+	overflow: hidden;
+	border-radius: 9999px;
+	min-width: calc(var(--spacing) * 2);
+	background-image: linear-gradient(
+		90deg,
+		var(--shine-1),
+		var(--shine-2),
+		var(--shine-3)
+	);
+}
+
+.chat-progress-shine [data-slot="progress-indicator"]::after {
+	content: "";
+	position: absolute;
+	inset-block: 0;
+	inset-inline-start: 0;
+	width: 40%;
+	background-image: linear-gradient(
+		90deg,
+		transparent,
+		color-mix(in oklab, var(--primary-foreground) 75%, transparent),
+		transparent
+	);
+	animation: chat-progress-sheen 1.6s linear infinite;
+	will-change: transform;
+}
+
+.chat-progress-failed [data-slot="progress-indicator"] {
+	background-image: none;
+	background-color: var(--destructive);
+}
+
+.chat-progress-failed [data-slot="progress-indicator"]::after {
+	display: none;
+}
+
+/* 聊天输入框的流光边框：环形遮罩裁出边框，光带层用 transform 平移；聚焦加粗到 2px。 */
+.chat-shine-border {
+	position: absolute;
+	inset: 0;
+	padding: 1px;
+	border-radius: inherit;
+	pointer-events: none;
+	-webkit-mask:
+		linear-gradient(#fff 0 0) content-box,
+		linear-gradient(#fff 0 0);
+	-webkit-mask-composite: xor;
+	mask:
+		linear-gradient(#fff 0 0) content-box,
+		linear-gradient(#fff 0 0);
+	mask-composite: exclude;
+}
+
+.chat-shine-border[data-focused="true"] {
+	padding: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	/* 时长和缓动与 chat-shine-border.tsx 的 FADE_MS / FADE_EASING 保持一致。 */
+	.chat-shine-border {
+		transition: padding 500ms cubic-bezier(0.4, 0, 0.2, 1);
+	}
+}
+
+.chat-shine-sweep {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 300%;
+	height: 300%;
+	background-image: radial-gradient(
+		transparent,
+		transparent,
+		var(--shine-1),
+		var(--shine-2),
+		var(--shine-3),
+		transparent,
+		transparent
+	);
+	will-change: transform;
+}
+
+.chat-shine-fill {
+	position: absolute;
+	inset: 0;
+	opacity: 0;
+	background-image: linear-gradient(
+		90deg,
+		var(--shine-1),
+		var(--shine-2),
+		var(--shine-3)
+	);
 }
 
 .chat-fold-paper,
@@ -453,6 +581,10 @@ html[data-sidebar-resizing="true"] [data-slot="sidebar-container"] {
 	}
 
 	.chat-signal-sweep {
+		display: none;
+	}
+
+	.chat-progress-shine [data-slot="progress-indicator"]::after {
 		display: none;
 	}
 }

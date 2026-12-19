@@ -35,8 +35,8 @@ export function TextMessage({
 				own ? 'justify-end' : 'justify-start',
 			)}
 		>
-			{own && <CopyMessageButton text={message.text} />}
 			{own && dragHandle}
+			{own && <CopyMessageButton text={message.text} />}
 			<Bubble
 				align={own ? 'end' : 'start'}
 				variant={own ? 'ink' : 'paper'}

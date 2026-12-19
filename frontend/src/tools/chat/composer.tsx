@@ -26,6 +26,7 @@ import {
 	retryChatUpload,
 	uploadChatFile,
 } from '@/lib/chat-upload'
+import { ChatShineBorder } from './chat-shine-border'
 import { FileTag } from './file-badge'
 import { fileExtensionTag, fileKind } from './file-kind'
 import { countChars } from './messages'
@@ -55,6 +56,7 @@ export function Composer({ state, error, onSent, textareaRef }: ComposerProps) {
 	)
 	const [picking, setPicking] = useState(false)
 	const [burst, setBurst] = useState(0)
+	const [inputFocused, setInputFocused] = useState(false)
 
 	useEffect(() => {
 		if (burst === 0) {
@@ -133,6 +135,14 @@ export function Composer({ state, error, onSent, textareaRef }: ComposerProps) {
 		send()
 	}
 
+	const onInputFocus = () => {
+		setInputFocused(true)
+	}
+
+	const onInputBlur = () => {
+		setInputFocused(false)
+	}
+
 	return (
 		<div className="flex flex-col gap-1">
 			<input
@@ -187,7 +197,8 @@ export function Composer({ state, error, onSent, textareaRef }: ComposerProps) {
 				)}
 			</div>
 			{uploadIds.length > 0 && <UploadList ids={uploadIds} />}
-			<InputGroup className="h-auto flex-col items-stretch gap-0 rounded-3xl bg-card px-2.5 py-2 text-card-foreground shadow-sm has-disabled:bg-card has-disabled:opacity-100 dark:has-disabled:bg-card">
+			<InputGroup className="h-auto flex-col items-stretch gap-0 rounded-3xl bg-card px-2.5 py-2 text-card-foreground shadow-sm has-[[data-slot=input-group-control]:focus-visible]:border-input has-[[data-slot=input-group-control]:focus-visible]:ring-0 has-disabled:bg-card has-disabled:opacity-100 dark:has-disabled:bg-card">
+				{state === 'open' && <ChatShineBorder focused={inputFocused} />}
 				<SignalBand
 					state={state}
 					draftCount={count}
@@ -220,6 +231,8 @@ export function Composer({ state, error, onSent, textareaRef }: ComposerProps) {
 						value={draft}
 						onChange={(event) => setDraft(event.target.value)}
 						onKeyDown={onKeyDown}
+						onFocus={onInputFocus}
+						onBlur={onInputBlur}
 						onCompositionStart={() => {
 							composing.current = true
 						}}
@@ -324,7 +337,15 @@ function UploadRow({ id }: { id: string }) {
 					取消
 				</Button>
 			</div>
-			{showProgress && <Progress value={percent} />}
+			{showProgress && (
+				<Progress
+					value={percent}
+					className={cn(
+						'chat-progress-shine',
+						failed && 'chat-progress-failed',
+					)}
+				/>
+			)}
 			{failed && (
 				<div className="flex items-start justify-between gap-2">
 					<span className="min-w-0 break-words text-destructive">
