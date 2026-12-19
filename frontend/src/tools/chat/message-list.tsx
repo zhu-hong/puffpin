@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useMemo, useRef, useState } from 'react'
 import { BubbleGroup } from '@/components/ui/bubble'
 import {
 	Message,
@@ -17,6 +17,7 @@ import {
 	TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { UserAvatar } from '@/components/user'
+import type { ChatMessage } from '@/lib/chat'
 import { FileBubble } from './file-bubble'
 import { buildImagePreviewItems } from './file-preview'
 import { ChatImagePreview } from './image-preview'
@@ -24,6 +25,56 @@ import { MessageDragHandle } from './message-drag-handle'
 import { TextMessage } from './message-text'
 import type { MessageGroupItem } from './messages'
 import { formatDivider, stableGroupKeys } from './messages'
+
+type MessageBubbleProps = {
+	message: ChatMessage
+	own: boolean
+	tail: boolean
+	onResendMessage: (messageId: string) => void
+	onPreviewImage: (messageId: string) => void
+}
+
+// 单条消息的 props 引用稳定时跳过重渲染：新消息到达只改变最后一条的 tail，
+// 其余气泡不用重算 label、重建闭包。
+const MessageBubble = memo(function MessageBubble({
+	message,
+	own,
+	tail,
+	onResendMessage,
+	onPreviewImage,
+}: MessageBubbleProps) {
+	const label = (message.kind === 'text' ? message.text : message.file.name)
+		.replace(/\s+/g, ' ')
+		.trim()
+	const labelChars = Array.from(label)
+	const dragHandle = own ? (
+		<MessageDragHandle
+			messageId={message.id}
+			label={
+				labelChars.length > 40 ? `${labelChars.slice(0, 40).join('')}…` : label
+			}
+			onResend={() => onResendMessage(message.id)}
+			className={message.kind === 'file' ? 'text-current' : undefined}
+		/>
+	) : undefined
+
+	return message.kind === 'file' ? (
+		<FileBubble
+			file={message.file}
+			own={own}
+			tail={tail}
+			onPreviewImage={() => onPreviewImage(message.id)}
+			dragHandle={dragHandle}
+		/>
+	) : (
+		<TextMessage
+			message={message}
+			own={own}
+			tail={tail}
+			dragHandle={dragHandle}
+		/>
+	)
+})
 
 type MessageListProps = {
 	items: MessageGroupItem[]
@@ -47,6 +98,9 @@ export function MessageList({
 		() => buildImagePreviewItems(items),
 		[items],
 	)
+	const onPreviewImage = useCallback((messageId: string) => {
+		setActiveImageId(messageId)
+	}, [])
 
 	return (
 		<>
@@ -90,52 +144,16 @@ export function MessageList({
 									)}
 									<MessageContent>
 										<BubbleGroup className="w-full">
-											{item.messages.map((message, index) => {
-												const tail = index === item.messages.length - 1
-												const label = (
-													message.kind === 'text'
-														? message.text
-														: message.file.name
-												)
-													.replace(/\s+/g, ' ')
-													.trim()
-												const labelChars = Array.from(label)
-												const dragHandle = own ? (
-													<MessageDragHandle
-														messageId={message.id}
-														label={
-															labelChars.length > 40
-																? `${labelChars.slice(0, 40).join('')}…`
-																: label
-														}
-														onResend={() => onResendMessage(message.id)}
-														className={
-															message.kind === 'file'
-																? 'text-current'
-																: undefined
-														}
-													/>
-												) : undefined
-
-												return message.kind === 'file' ? (
-													<FileBubble
-														key={message.id}
-														file={message.file}
-														own={own}
-														tail={tail}
-														onPreviewImage={() => setActiveImageId(message.id)}
-														dragHandle={dragHandle}
-													/>
-												) : (
-													<TextMessage
-														key={message.id}
-														message={message}
-														own={own}
-														tail={tail}
-														dragHandle={dragHandle}
-													/>
-												)
-											})}
+											{item.messages.map((message, index) => (
+												<MessageBubble
+													key={message.id}
+													message={message}
+													own={own}
+													tail={index === item.messages.length - 1}
+													onResendMessage={onResendMessage}
+													onPreviewImage={onPreviewImage}
+												/>
+											))}
 										</BubbleGroup>
 										<MessageFooter className="gap-1.5 px-1 text-xs font-normal tabular-nums">
 											{!own && (

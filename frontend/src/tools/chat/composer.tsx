@@ -8,6 +8,7 @@ import {
 	useRef,
 	useState,
 } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { Button } from '@/components/ui/button'
 import {
 	InputGroup,
@@ -17,7 +18,7 @@ import {
 import { Progress } from '@/components/ui/progress'
 import { formatBytes } from '@/lib/bytes'
 import { CHAT_TEXT_LIMIT, type ChatError, type ChatState } from '@/lib/chat'
-import { type UploadTask, useChatFileStore } from '@/lib/chat-file-store'
+import { useChatFileStore } from '@/lib/chat-file-store'
 import { restartChat, sendChatMessage } from '@/lib/chat-session'
 import {
 	cancelChatUpload,
@@ -48,7 +49,10 @@ export function Composer({ state, error, onSent, textareaRef }: ComposerProps) {
 	const composing = useRef(false)
 	const compositionEndedAt = useRef(0)
 	const fileInputRef = useRef<HTMLInputElement>(null)
-	const uploads = useChatFileStore((store) => store.uploads)
+	// 只订阅任务 id 列表：进度更新不会让整个输入区重渲染。
+	const uploadIds = useChatFileStore(
+		useShallow((store) => store.uploads.map((task) => task.id)),
+	)
 	const [picking, setPicking] = useState(false)
 	const [burst, setBurst] = useState(0)
 
@@ -182,7 +186,7 @@ export function Composer({ state, error, onSent, textareaRef }: ComposerProps) {
 					</span>
 				)}
 			</div>
-			{uploads.length > 0 && <UploadList tasks={uploads} />}
+			{uploadIds.length > 0 && <UploadList ids={uploadIds} />}
 			<InputGroup className="h-auto flex-col items-stretch gap-0 rounded-3xl bg-card px-2.5 py-2 text-card-foreground shadow-sm has-disabled:bg-card has-disabled:opacity-100 dark:has-disabled:bg-card">
 				<SignalBand
 					state={state}
@@ -247,17 +251,25 @@ export function Composer({ state, error, onSent, textareaRef }: ComposerProps) {
 	)
 }
 
-function UploadList({ tasks }: { tasks: UploadTask[] }) {
+function UploadList({ ids }: { ids: string[] }) {
 	return (
 		<div className="flex max-h-48 flex-col gap-1 overflow-y-auto">
-			{tasks.map((task) => (
-				<UploadRow key={task.id} task={task} />
+			{ids.map((id) => (
+				<UploadRow key={id} id={id} />
 			))}
 		</div>
 	)
 }
 
-function UploadRow({ task }: { task: UploadTask }) {
+// 每个上传行只订阅自己那条任务；patchUpload 对未变任务保持引用，其它行的
+// 进度更新不会让它重渲染。
+function UploadRow({ id }: { id: string }) {
+	const task = useChatFileStore((store) =>
+		store.uploads.find((item) => item.id === id),
+	)
+	if (!task) {
+		return null
+	}
 	const percent =
 		task.size > 0
 			? Math.min(100, Math.round((task.loaded / task.size) * 100))

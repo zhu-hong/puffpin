@@ -1,6 +1,6 @@
 import { Outlet } from '@tanstack/react-router'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CommandMenu } from '@/components/command/command-menu'
 import { AppHeader } from '@/components/layout/app-header'
 import { AppSidebar } from '@/components/layout/app-sidebar'
@@ -48,6 +48,11 @@ export function AppShell() {
 	const [sidebarWidth, setSidebarWidth] = useState(readSidebarWidth)
 	const [sidebarOpen, setSidebarOpen] = useState(readSidebarOpen)
 	const [resizing, setResizing] = useState(false)
+	const stopResizeRef = useRef<(() => void) | null>(null)
+
+	useEffect(() => {
+		return () => stopResizeRef.current?.()
+	}, [])
 
 	useEffect(() => {
 		try {
@@ -78,25 +83,48 @@ export function AppShell() {
 
 	const startResize = (event: ReactPointerEvent) => {
 		event.preventDefault()
+		stopResizeRef.current?.()
+		const handle = event.currentTarget
+		const wrapper = handle.closest<HTMLElement>('[data-slot="sidebar-wrapper"]')
 		const startX = event.clientX
 		const startWidth = sidebarWidth
+		let nextWidth = startWidth
+		let stopped = false
+		try {
+			handle.setPointerCapture(event.pointerId)
+		} catch (cause) {
+			console.warn('侧栏拖拽无法捕获指针', cause)
+		}
 		setResizing(true)
 
+		const stop = () => {
+			if (stopped) {
+				return
+			}
+			stopped = true
+			window.removeEventListener('pointermove', onMove)
+			window.removeEventListener('pointerup', stop)
+			window.removeEventListener('pointercancel', stop)
+			stopResizeRef.current = null
+		}
+		const commit = () => {
+			stop()
+			setResizing(false)
+			setSidebarWidth(nextWidth)
+		}
 		const onMove = (moveEvent: PointerEvent) => {
-			const next = Math.min(
+			nextWidth = Math.min(
 				MAX_SIDEBAR_WIDTH,
 				Math.max(MIN_SIDEBAR_WIDTH, startWidth + moveEvent.clientX - startX),
 			)
-			setSidebarWidth(next)
-		}
-		const onUp = () => {
-			setResizing(false)
-			window.removeEventListener('pointermove', onMove)
-			window.removeEventListener('pointerup', onUp)
+			// 拖拽中直接写 CSS 变量，只让侧栏重排，不触发整棵应用树重渲染。
+			wrapper?.style.setProperty('--sidebar-width', `${nextWidth}px`)
 		}
 
 		window.addEventListener('pointermove', onMove)
-		window.addEventListener('pointerup', onUp)
+		window.addEventListener('pointerup', commit)
+		window.addEventListener('pointercancel', commit)
+		stopResizeRef.current = stop
 	}
 
 	useEffect(() => {

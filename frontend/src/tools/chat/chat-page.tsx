@@ -88,30 +88,30 @@ function ChatPageContent() {
 		scrollToEnd()
 	}, [lastEntryId, scrollToEnd])
 
-	const resendMessage = useCallback(
-		(messageId: string) => {
-			const message = entries.find((entry) => entry.id === messageId)
-			if (!message || message.from.id !== selfId) {
-				return
-			}
-			if (message.kind === 'text') {
-				if (!sendChatMessage(message.text)) {
-					toast.add({ type: 'error', title: '消息未发送：连接已断开' })
-				}
-				return
-			}
-			const fileId = chatFileIdFromURL(message.file.url)
-			if (!fileId) {
-				console.error('chat: 无法从文件消息 URL 提取文件 ID', message.file.url)
-				toast.add({ type: 'error', title: '无法重复发送这条消息' })
-				return
-			}
-			if (!sendChatFile(fileId)) {
+	const resendMessage = useCallback((messageId: string) => {
+		// 从 store 读最新消息，回调才能保持稳定，不随每条新消息换引用。
+		const message = useChatStore
+			.getState()
+			.entries.find((entry) => entry.id === messageId)
+		if (!message || message.from.id !== useUserStore.getState().id) {
+			return
+		}
+		if (message.kind === 'text') {
+			if (!sendChatMessage(message.text)) {
 				toast.add({ type: 'error', title: '消息未发送：连接已断开' })
 			}
-		},
-		[entries, selfId],
-	)
+			return
+		}
+		const fileId = chatFileIdFromURL(message.file.url)
+		if (!fileId) {
+			console.error('chat: 无法从文件消息 URL 提取文件 ID', message.file.url)
+			toast.add({ type: 'error', title: '无法重复发送这条消息' })
+			return
+		}
+		if (!sendChatFile(fileId)) {
+			toast.add({ type: 'error', title: '消息未发送：连接已断开' })
+		}
+	}, [])
 
 	const onScroll = (event: UIEvent<HTMLDivElement>) => {
 		const viewport = event.currentTarget
