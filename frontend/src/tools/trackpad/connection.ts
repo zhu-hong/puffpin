@@ -77,7 +77,7 @@ const RETRY_MIN_MS = 1000
 const RETRY_MAX_MS = 5000
 const RETRY_FACTOR = 1.7
 const HEARTBEAT_INTERVAL_MS = 15000
-const HEARTBEAT_TIMEOUT_MS = 30000
+const HEARTBEAT_MISSED_LIMIT = 2
 
 const CLOSE_REPLACED = 4003
 const CLOSE_PERMISSION = 4004
@@ -151,7 +151,7 @@ export function createTrackpadConnection(
 	let retryDelay = RETRY_MIN_MS
 	let retryTimer: ReturnType<typeof setTimeout> | null = null
 	let heartbeatTimer: ReturnType<typeof setInterval> | null = null
-	let lastFrameAt = 0
+	let missedPongs = 0
 	let userClosed = false
 	let blocked = false
 	let lastError: TrackpadConnectionError | undefined
@@ -292,7 +292,7 @@ export function createTrackpadConnection(
 		if (target !== socket) {
 			return
 		}
-		lastFrameAt = Date.now()
+		missedPongs = 0
 		if (typeof data !== 'string') {
 			console.warn('触摸板收到非文本帧', data)
 			return
@@ -346,12 +346,15 @@ export function createTrackpadConnection(
 
 	const startHeartbeat = (): void => {
 		stopHeartbeat()
+		// 后台标签页的定时器会被浏览器节流，回调可能晚几十秒才来，不能拿墙钟
+		// 间隔判断连接死了；只统计连续漏回 pong 的 ping 次数，收到任何帧都清零。
+		missedPongs = 0
 		heartbeatTimer = setInterval(() => {
 			const target = socket
 			if (target === null || target.readyState !== OPEN) {
 				return
 			}
-			if (Date.now() - lastFrameAt > HEARTBEAT_TIMEOUT_MS) {
+			if (missedPongs >= HEARTBEAT_MISSED_LIMIT) {
 				try {
 					target.close()
 				} catch (cause) {
@@ -359,6 +362,7 @@ export function createTrackpadConnection(
 				}
 				return
 			}
+			missedPongs += 1
 			sendRaw(PING_FRAME)
 		}, HEARTBEAT_INTERVAL_MS)
 	}
@@ -389,7 +393,6 @@ export function createTrackpadConnection(
 			}
 			retryDelay = RETRY_MIN_MS
 			lastError = undefined
-			lastFrameAt = Date.now()
 			emit({ state: 'open' })
 			startHeartbeat()
 		}

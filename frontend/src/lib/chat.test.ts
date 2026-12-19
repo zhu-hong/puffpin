@@ -74,6 +74,18 @@ function welcome(): Record<string, unknown> {
 	}
 }
 
+// 接管心跳的 setInterval，让测试能模拟后台标签页里「时钟走了很久，回调才被调用一次」的节流。
+function captureHeartbeatIntervals(): (() => void)[] {
+	const intervals: (() => void)[] = []
+	vi.spyOn(globalThis, 'setInterval').mockImplementation(((
+		callback: () => void,
+	) => {
+		intervals.push(callback)
+		return 1_000_000 + intervals.length
+	}) as unknown as typeof globalThis.setInterval)
+	return intervals
+}
+
 function create(options: { name?: string } = {}) {
 	const states: RecordedState[] = []
 	const messages: unknown[] = []
@@ -95,6 +107,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+	vi.restoreAllMocks()
 	vi.useRealTimers()
 	vi.unstubAllGlobals()
 })
@@ -191,7 +204,7 @@ describe('chat 状态机', () => {
 		})
 	})
 
-	it('心跳 15s 发 ping，收到帧会续期；超过 30s 没帧主动 close', () => {
+	it('心跳 15s 发 ping，收到 pong 清零；连续两次漏回 pong 后才 close', () => {
 		const { socket } = create()
 		socket.open()
 		socket.receive(welcome())
@@ -207,9 +220,31 @@ describe('chat 状态机', () => {
 
 		vi.advanceTimersByTime(15_000)
 		expect(socket.sent).toHaveLength(3)
-		// 最后一次收到帧在 30s 前，超过心跳超时后关闭交给 onclose 重连。
-		vi.advanceTimersByTime(30_000)
+		// 第一次漏回 pong 只计数，第二次心跳仍然发 ping；再下一次 tick 才关闭。
+		vi.advanceTimersByTime(15_000)
+		expect(socket.closed).toBe(0)
+		expect(socket.sent).toHaveLength(4)
+		vi.advanceTimersByTime(15_000)
 		expect(socket.closed).toBe(1)
+	})
+
+	it('心跳回调被后台定时器节流延迟 43s 后，收到 pong 不误断', () => {
+		const intervals = captureHeartbeatIntervals()
+		const { socket } = create()
+		socket.open()
+		socket.receive(welcome())
+		socket.sent = []
+
+		vi.advanceTimersByTime(15_000)
+		intervals[0]()
+		expect(socket.sent).toEqual(['{"type":"ping"}'])
+		socket.receive({ type: 'pong' })
+
+		// 后台标签页的定时器被节流：时钟走了 43s，心跳回调只被调用这一次。
+		vi.advanceTimersByTime(43_000)
+		intervals[0]()
+		expect(socket.closed).toBe(0)
+		expect(socket.sent).toHaveLength(2)
 	})
 
 	it('close 清理定时器，不再重连或发心跳', () => {

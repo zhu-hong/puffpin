@@ -5,7 +5,7 @@ export const CHAT_TEXT_LIMIT = 2000
 const RECONNECT_MIN_MS = 1000
 const RECONNECT_MAX_MS = 10000
 const HEARTBEAT_INTERVAL_MS = 15000
-const HEARTBEAT_TIMEOUT_MS = 30000
+const HEARTBEAT_MISSED_LIMIT = 2
 // 服务端顶替旧连接时用的关闭码，见 usecase/chat 的 CloseReplaced。
 const REPLACED_CLOSE_CODE = 4002
 
@@ -119,19 +119,22 @@ export function createChat(options: ChatOptions): ChatHandle {
 
 	// 服务端每 30s 发 WS ping，浏览器自动回 pong，JS 看不到；这里用应用层
 	// ping/pong 让前端也能发现服务端或链路已经死了。
+	// 后台标签页的定时器会被浏览器节流，回调可能晚几十秒才来，不能拿墙钟
+	// 间隔判断连接死了；只统计连续漏回 pong 的 ping 次数，收到任何帧都清零。
 	const startHeartbeat = (ws: WebSocket) => {
 		stopHeartbeat()
-		let lastFrameAt = Date.now()
+		let missedPongs = 0
 
 		heartbeatTimer = setInterval(() => {
 			if (socket !== ws || ws.readyState !== WebSocket.OPEN) {
 				return
 			}
-			if (Date.now() - lastFrameAt > HEARTBEAT_TIMEOUT_MS) {
+			if (missedPongs >= HEARTBEAT_MISSED_LIMIT) {
 				// 关闭会走 onclose，由它按退避重连。
 				ws.close()
 				return
 			}
+			missedPongs += 1
 			try {
 				ws.send(JSON.stringify({ type: 'ping' }))
 			} catch (error) {
@@ -141,7 +144,7 @@ export function createChat(options: ChatOptions): ChatHandle {
 		}, HEARTBEAT_INTERVAL_MS)
 
 		return () => {
-			lastFrameAt = Date.now()
+			missedPongs = 0
 		}
 	}
 

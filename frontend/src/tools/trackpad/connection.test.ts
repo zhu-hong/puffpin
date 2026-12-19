@@ -64,12 +64,25 @@ function setup(extra: Partial<TrackpadSocketOptions> = {}) {
 	return { connection, sockets, urls }
 }
 
+// 接管心跳的 setInterval，让测试能模拟后台标签页里「时钟走了很久，回调才被调用一次」的节流。
+function captureHeartbeatIntervals(): (() => void)[] {
+	const intervals: (() => void)[] = []
+	vi.spyOn(globalThis, 'setInterval').mockImplementation(((
+		callback: () => void,
+	) => {
+		intervals.push(callback)
+		return 1_000_000 + intervals.length
+	}) as unknown as typeof globalThis.setInterval)
+	return intervals
+}
+
 beforeEach(() => {
 	vi.useFakeTimers()
 	vi.setSystemTime(new Date(0))
 })
 
 afterEach(() => {
+	vi.restoreAllMocks()
 	vi.useRealTimers()
 })
 
@@ -269,7 +282,7 @@ describe('createTrackpadConnection', () => {
 		expect(urls[1]).toBe('ws://test/api/trackpad/ws?takeover=1')
 	})
 
-	it('心跳发送 ping，长时间无消息后关闭连接', () => {
+	it('心跳发送 ping，连续漏回 pong 后关闭连接', () => {
 		const { sockets } = setup()
 		const socket = sockets[0]
 		socket.open()
@@ -283,6 +296,24 @@ describe('createTrackpadConnection', () => {
 
 		vi.advanceTimersByTime(15000)
 		expect(socket.closedWith).not.toBeNull()
+	})
+
+	it('心跳回调被后台定时器节流延迟 43s 后，收到 pong 不误断', () => {
+		const { sockets } = setup()
+		const intervals = captureHeartbeatIntervals()
+		const socket = sockets[0]
+		socket.open()
+
+		vi.advanceTimersByTime(15000)
+		intervals[0]()
+		expect(socket.sent).toEqual(['{"type":"ping"}'])
+		socket.message({ type: 'pong' })
+
+		// 后台标签页的定时器被节流：时钟走了 43s，心跳回调只被调用这一次。
+		vi.advanceTimersByTime(43000)
+		intervals[0]()
+		expect(socket.closedWith).toBeNull()
+		expect(socket.sent).toEqual(['{"type":"ping"}', '{"type":"ping"}'])
 	})
 
 	it('连接断开时拒绝等待确认的请求', async () => {
