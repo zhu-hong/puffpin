@@ -156,6 +156,17 @@ func (s *Sink) PartSize(savePath, rawURL string) (int64, error) {
 	return info.Size(), nil
 }
 
+// DiscardPart deletes an unfinished download and its source metadata.
+func (s *Sink) DiscardPart(savePath string) error {
+	var errs []error
+	for _, path := range []string{partPath(savePath), metaPath(savePath)} {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
 // OpenPart opens the .part file for appending, or truncates it when appendMode
 // is false. Appending is only allowed when the part was written for rawURL.
 func (s *Sink) OpenPart(savePath, rawURL string, appendMode bool) (chatfile.PartFile, error) {

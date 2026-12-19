@@ -21,6 +21,7 @@ const (
 	DownloadStateDownloading DownloadState = "downloading"
 	DownloadStateDone        DownloadState = "done"
 	DownloadStateFailed      DownloadState = "failed"
+	DownloadStateCancelled   DownloadState = "cancelled"
 )
 
 // downloadProgressInterval throttles progress notifications. State changes
@@ -71,13 +72,53 @@ type DownloadSink interface {
 	// rawURL; a part from another source must not be resumed.
 	PartSize(savePath, rawURL string) (int64, error)
 	OpenPart(savePath, rawURL string, appendMode bool) (PartFile, error)
+	// DiscardPart removes the .part file and its source metadata.
+	DiscardPart(savePath string) error
 }
 
 // downloadTask is one active download; active is keyed by save path so two
 // tasks can never write the same .part file.
 type downloadTask struct {
-	id     string
-	cancel context.CancelFunc
+	id         string
+	cancel     context.CancelFunc
+	mu         sync.Mutex
+	cancelled  bool
+	committing bool
+	finished   bool
+}
+
+// requestCancel accepts cancellation only while the task can still stop
+// before its final rename. Once committing starts, the completed file wins.
+func (t *downloadTask) requestCancel() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.finished || t.committing {
+		return false
+	}
+	if !t.cancelled {
+		t.cancelled = true
+		t.cancel()
+	}
+	return true
+}
+
+func (t *downloadTask) beginCommit() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.cancelled || t.finished {
+		return false
+	}
+	t.committing = true
+	return true
+}
+
+// markFinished closes the cancellation window and reports whether the user
+// cancelled before this terminal transition.
+func (t *downloadTask) markFinished() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.finished = true
+	return t.cancelled
 }
 
 // Downloader runs receive tasks in the background and reports their progress.
@@ -149,7 +190,8 @@ func (d *Downloader) Start(rawURL, savePath string) (string, error) {
 		return "", ErrPathBusy
 	}
 	taskCtx, taskCancel := context.WithCancel(d.ctx)
-	d.active[savePath] = &downloadTask{id: id, cancel: taskCancel}
+	task := &downloadTask{id: id, cancel: taskCancel}
+	d.active[savePath] = task
 	d.mu.Unlock()
 	d.wg.Add(1)
 	go func() {
@@ -158,7 +200,7 @@ func (d *Downloader) Start(rawURL, savePath string) (string, error) {
 			d.releaseActive(savePath, id)
 			d.wg.Done()
 		}()
-		d.run(taskCtx, id, rawURL, savePath)
+		d.run(taskCtx, task, rawURL, savePath)
 	}()
 	return id, nil
 }
@@ -173,21 +215,28 @@ func (d *Downloader) releaseActive(savePath, taskID string) {
 	d.mu.Unlock()
 }
 
-// Cancel asks the active task with taskID to stop. It reports whether a task
-// was found; a task that already finished is a no-op.
+// Cancel asks the active task with taskID to stop and discard its partial
+// file. It reports whether cancellation was accepted; tasks that already
+// finished or started committing their final file are left untouched.
 func (d *Downloader) Cancel(taskID string) bool {
 	if taskID == "" {
 		return false
 	}
 	d.mu.Lock()
-	defer d.mu.Unlock()
-	for _, task := range d.active {
-		if task.id == taskID {
-			task.cancel()
-			return true
+	var task *downloadTask
+	for _, candidate := range d.active {
+		if candidate.id == taskID {
+			task = candidate
+			break
 		}
 	}
-	return false
+	if task == nil {
+		d.mu.Unlock()
+		return false
+	}
+	accepted := task.requestCancel()
+	d.mu.Unlock()
+	return accepted
 }
 
 // Close cancels every running task and waits for their goroutines to stop.
@@ -197,10 +246,11 @@ func (d *Downloader) Close() {
 	d.wg.Wait()
 }
 
-func (d *Downloader) run(parent context.Context, taskID, rawURL, savePath string) {
+func (d *Downloader) run(parent context.Context, task *downloadTask, rawURL, savePath string) {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 
+	taskID := task.id
 	download := Download{
 		URL:    rawURL,
 		TaskID: taskID,
@@ -216,7 +266,27 @@ func (d *Downloader) run(parent context.Context, taskID, rawURL, savePath string
 		lastEmit = now
 		d.emit(download)
 	}
+	finishCancelled := func() {
+		download.State = DownloadStateCancelled
+		download.Message = ""
+		download.Path = ""
+		if err := d.sink.DiscardPart(savePath); err != nil {
+			slog.Warn("chatfile download: discard part", "path", savePath, "err", err)
+		}
+		d.releaseActive(savePath, taskID)
+		lastEmit = time.Time{}
+		emit(true)
+	}
+	cancelPart := func(part PartFile) {
+		task.markFinished()
+		closePart(part)
+		finishCancelled()
+	}
 	fail := func(message string) {
+		if task.markFinished() {
+			finishCancelled()
+			return
+		}
 		download.State = DownloadStateFailed
 		download.Message = message
 		download.Path = ""
@@ -289,12 +359,17 @@ resolve:
 					fail("无法保存文件：" + err.Error())
 					return
 				}
+				if !task.beginCommit() {
+					cancelPart(part)
+					return
+				}
 				if err := part.Commit(); err != nil {
 					fail("保存文件失败：" + err.Error())
 					return
 				}
 				download.State = DownloadStateDone
 				download.Path = savePath
+				task.markFinished()
 				d.releaseActive(savePath, taskID)
 				lastEmit = time.Time{}
 				emit(true)
@@ -368,6 +443,10 @@ resolve:
 		fail("下载不完整")
 		return
 	}
+	if !task.beginCommit() {
+		cancelPart(part)
+		return
+	}
 	if err := part.Commit(); err != nil {
 		fail("保存文件失败：" + err.Error())
 		return
@@ -375,6 +454,7 @@ resolve:
 	download.State = DownloadStateDone
 	download.Path = savePath
 	download.Message = ""
+	task.markFinished()
 	d.releaseActive(savePath, taskID)
 	lastEmit = time.Time{}
 	emit(true)

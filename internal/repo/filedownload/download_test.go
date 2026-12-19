@@ -196,6 +196,44 @@ func TestSinkPartLifecycleAndCommit(t *testing.T) {
 	}
 }
 
+func TestSinkDiscardPart(t *testing.T) {
+	dir := t.TempDir()
+	savePath := filepath.Join(dir, "out.bin")
+	if err := os.WriteFile(savePath, []byte("ready"), 0o644); err != nil {
+		t.Fatalf("WriteFile final: %v", err)
+	}
+	sink := NewSink()
+	part, err := sink.OpenPart(savePath, "http://example.test/file", false)
+	if err != nil {
+		t.Fatalf("OpenPart: %v", err)
+	}
+	if _, err := part.Write([]byte("partial")); err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	if err := part.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	if err := sink.DiscardPart(savePath); err != nil {
+		t.Fatalf("DiscardPart: %v", err)
+	}
+	for _, path := range []string{partPath(savePath), metaPath(savePath)} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("temporary file %s still exists: %v", path, err)
+		}
+	}
+	content, err := os.ReadFile(savePath)
+	if err != nil {
+		t.Fatalf("ReadFile final: %v", err)
+	}
+	if string(content) != "ready" {
+		t.Fatalf("final content = %q, want ready", content)
+	}
+	if err := sink.DiscardPart(savePath); err != nil {
+		t.Fatalf("DiscardPart missing files: %v", err)
+	}
+}
+
 func TestSinkRejectsPartFromAnotherSource(t *testing.T) {
 	dir := t.TempDir()
 	savePath := filepath.Join(dir, "out.bin")

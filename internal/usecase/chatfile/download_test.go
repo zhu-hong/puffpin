@@ -72,11 +72,13 @@ func (f *fakeDownloadSource) Get(ctx context.Context, rawURL string, offset int6
 }
 
 type fakeSink struct {
-	mu      sync.Mutex
-	parts   map[string][]byte
-	finals  map[string][]byte
-	opened  []bool
-	sources map[string]string
+	mu            sync.Mutex
+	parts         map[string][]byte
+	finals        map[string][]byte
+	opened        []bool
+	sources       map[string]string
+	commitStarted chan struct{}
+	commitRelease chan struct{}
 }
 
 func newFakeSink() *fakeSink {
@@ -118,6 +120,14 @@ func (s *fakeSink) OpenPart(savePath, rawURL string, appendMode bool) (PartFile,
 	return &fakePart{sink: s, path: savePath}, nil
 }
 
+func (s *fakeSink) DiscardPart(savePath string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.parts, savePath)
+	delete(s.sources, savePath)
+	return nil
+}
+
 type fakePart struct {
 	sink *fakeSink
 	path string
@@ -133,6 +143,12 @@ func (p *fakePart) Write(data []byte) (int, error) {
 func (p *fakePart) Close() error { return nil }
 
 func (p *fakePart) Commit() error {
+	if p.sink.commitStarted != nil {
+		p.sink.commitStarted <- struct{}{}
+		if p.sink.commitRelease != nil {
+			<-p.sink.commitRelease
+		}
+	}
 	p.sink.mu.Lock()
 	defer p.sink.mu.Unlock()
 	p.sink.finals[p.path] = append([]byte(nil), p.sink.parts[p.path]...)
@@ -343,6 +359,144 @@ func TestDownloaderFailureKeepsPart(t *testing.T) {
 	}
 	if len(sink.finals) != 0 {
 		t.Fatalf("failed download wrote final files: %v", sink.finals)
+	}
+}
+
+type blockingAfterDataBody struct {
+	data      []byte
+	ctx       context.Context
+	blocked   chan struct{}
+	closed    chan struct{}
+	sent      bool
+	once      sync.Once
+	closeOnce sync.Once
+}
+
+func (b *blockingAfterDataBody) Read(p []byte) (int, error) {
+	if !b.sent {
+		b.sent = true
+		return copy(p, b.data), nil
+	}
+	b.once.Do(func() { close(b.blocked) })
+	<-b.ctx.Done()
+	return 0, b.ctx.Err()
+}
+
+func (b *blockingAfterDataBody) Close() error {
+	b.closeOnce.Do(func() { close(b.closed) })
+	return nil
+}
+
+type blockingAfterDataSource struct {
+	data    string
+	blocked chan struct{}
+	closed  chan struct{}
+}
+
+func (s *blockingAfterDataSource) Get(ctx context.Context, _ string, _ int64) (RemoteFile, error) {
+	return RemoteFile{
+		Status: 200,
+		Start:  0,
+		Total:  int64(len(s.data)),
+		Body: &blockingAfterDataBody{
+			data:    []byte(s.data),
+			ctx:     ctx,
+			blocked: s.blocked,
+			closed:  s.closed,
+		},
+	}, nil
+}
+
+func TestDownloaderCancelMidStreamDiscardsPart(t *testing.T) {
+	source := &blockingAfterDataSource{
+		data:    "hello",
+		blocked: make(chan struct{}),
+		closed:  make(chan struct{}),
+	}
+	sink := newFakeSink()
+	downloader := NewDownloader(source, sink)
+	events := newDownloadEvents()
+	downloader.SetListener(events.listen)
+	defer downloader.Close()
+
+	id, err := downloader.Start("http://example.test/file", "/tmp/cancel.bin")
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	select {
+	case <-source.blocked:
+	case <-time.After(3 * time.Second):
+		t.Fatal("download never wrote the first chunk")
+	}
+	if !downloader.Cancel(id) {
+		t.Fatal("Cancel returned false for an active task")
+	}
+	final := waitFinal(t, events)
+	if final.State != DownloadStateCancelled || final.Message != "" || final.Path != "" {
+		t.Fatalf("final = %+v, want cancelled without message or path", final)
+	}
+	select {
+	case <-source.closed:
+	case <-time.After(3 * time.Second):
+		t.Fatal("response body was not closed")
+	}
+	sink.mu.Lock()
+	_, hasPart := sink.parts["/tmp/cancel.bin"]
+	_, hasFinal := sink.finals["/tmp/cancel.bin"]
+	sink.mu.Unlock()
+	if hasPart || hasFinal {
+		t.Fatalf("cancelled download left part=%v final=%v", hasPart, hasFinal)
+	}
+	for _, event := range events.all() {
+		if event.State == DownloadStateFailed {
+			t.Fatalf("cancelled download emitted failed event: %+v", event)
+		}
+	}
+}
+
+func TestDownloaderCancelDuringCommitKeepsFinal(t *testing.T) {
+	source := &fakeDownloadSource{calls: []fakeRemoteCall{{status: 200, start: 0, total: 5, body: "hello"}}}
+	sink := newFakeSink()
+	sink.commitStarted = make(chan struct{})
+	sink.commitRelease = make(chan struct{})
+	downloader := NewDownloader(source, sink)
+	events := newDownloadEvents()
+	downloader.SetListener(events.listen)
+	defer downloader.Close()
+	released := false
+	defer func() {
+		if !released {
+			close(sink.commitRelease)
+		}
+	}()
+
+	id, err := downloader.Start("http://example.test/file", "/tmp/out.bin")
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	select {
+	case <-sink.commitStarted:
+	case <-time.After(3 * time.Second):
+		t.Fatal("download never reached Commit")
+	}
+	if downloader.Cancel(id) {
+		close(sink.commitRelease)
+		released = true
+		t.Fatal("Cancel accepted a task that already started committing")
+	}
+	close(sink.commitRelease)
+	released = true
+	final := waitFinal(t, events)
+	if final.State != DownloadStateDone || final.Path != "/tmp/out.bin" {
+		t.Fatalf("final = %+v, want done", final)
+	}
+	if string(sink.finals["/tmp/out.bin"]) != "hello" {
+		t.Fatalf("final content = %q", sink.finals["/tmp/out.bin"])
+	}
+	for _, event := range events.all() {
+		if event.State == DownloadStateCancelled {
+			t.Fatalf("completed download emitted cancelled event: %+v", event)
+		}
 	}
 }
 

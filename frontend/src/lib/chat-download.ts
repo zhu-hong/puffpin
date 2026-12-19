@@ -22,9 +22,21 @@ export function applyChatDownloadEvent(raw: unknown): void {
 	const state = payload.state
 	if (
 		url === '' ||
-		(state !== 'downloading' && state !== 'done' && state !== 'failed')
+		(state !== 'downloading' &&
+			state !== 'done' &&
+			state !== 'failed' &&
+			state !== 'cancelled')
 	) {
 		console.warn('chat: 下载事件缺少字段', raw)
+		return
+	}
+	if (state === 'cancelled') {
+		const taskId = typeof payload.taskId === 'string' ? payload.taskId : ''
+		const current = useChatFileStore.getState().downloads[url]
+		// 终态事件与进度事件走同一队列；迟到的旧任务取消事件不能清掉新任务。
+		if (current && (!taskId || !current.taskId || current.taskId === taskId)) {
+			clearDownloadTask(url)
+		}
 		return
 	}
 	const patch: Partial<DownloadTask> = {
@@ -108,7 +120,7 @@ export async function startChatDownload(file: ChatFile): Promise<void> {
 	}
 }
 
-// cancelChatDownload 让 Wails 后台任务中止并保留 .part 供之后续传。
+// cancelChatDownload 让 Wails 后台任务中止并删除未完成文件；界面由终态事件恢复。
 export async function cancelChatDownload(file: ChatFile): Promise<void> {
 	if (typeof hasWails === 'undefined' || !hasWails) {
 		return

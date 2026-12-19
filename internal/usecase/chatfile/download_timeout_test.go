@@ -63,12 +63,18 @@ func TestDownloaderCancelStopsTaskAndReleasesPath(t *testing.T) {
 	t.Cleanup(func() { downloadIdleTimeout = oldTimeout })
 
 	source := &stalledReadSource{started: make(chan struct{})}
-	downloader := NewDownloader(source, newFakeSink())
+	sink := newFakeSink()
+	const (
+		rawURL   = "http://example.test/file"
+		savePath = "/tmp/cancel.bin"
+	)
+	sink.seed(savePath, rawURL, "partial")
+	downloader := NewDownloader(source, sink)
 	events := newDownloadEvents()
 	downloader.SetListener(events.listen)
 	defer downloader.Close()
 
-	id, err := downloader.Start("http://example.test/file", "/tmp/cancel.bin")
+	id, err := downloader.Start(rawURL, savePath)
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -81,14 +87,26 @@ func TestDownloaderCancelStopsTaskAndReleasesPath(t *testing.T) {
 		t.Fatal("Cancel returned false for an active task")
 	}
 	final := waitFinal(t, events)
-	if final.State != DownloadStateFailed || final.Message != "下载已取消" {
-		t.Fatalf("final = %+v, want a cancelled failure", final)
+	if final.State != DownloadStateCancelled || final.Message != "" || final.Path != "" {
+		t.Fatalf("final = %+v, want cancelled without message or path", final)
+	}
+	sink.mu.Lock()
+	_, hasPart := sink.parts[savePath]
+	_, hasFinal := sink.finals[savePath]
+	sink.mu.Unlock()
+	if hasPart || hasFinal {
+		t.Fatalf("cancelled download left part=%v final=%v", hasPart, hasFinal)
+	}
+	for _, event := range events.all() {
+		if event.State == DownloadStateFailed {
+			t.Fatalf("cancelled download emitted failed event: %+v", event)
+		}
 	}
 	if downloader.Cancel(id) {
 		t.Fatal("Cancel returned true after the task finished")
 	}
 	downloader.mu.Lock()
-	_, busy := downloader.active["/tmp/cancel.bin"]
+	_, busy := downloader.active[savePath]
 	downloader.mu.Unlock()
 	if busy {
 		t.Fatal("save path is still busy after Cancel")

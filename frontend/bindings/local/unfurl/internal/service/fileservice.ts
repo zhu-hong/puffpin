@@ -16,8 +16,9 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as $models from "./models.js";
 
 /**
- * CancelDownload asks a running background download to stop. It reports
- * whether the task was still active; unknown or finished task ids are a no-op.
+ * CancelDownload asks a running background download to stop and discard its
+ * partial file. It reports whether cancellation was accepted; unknown,
+ * finished, or already committing task ids are a no-op.
  */
 export function CancelDownload(taskID: string): $CancellablePromise<boolean> {
     return $Call.ByID(257868900, taskID);

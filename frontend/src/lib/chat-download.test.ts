@@ -82,6 +82,57 @@ describe('applyChatDownloadEvent', () => {
 		expect(warn).toHaveBeenCalledTimes(3)
 		warn.mockRestore()
 	})
+
+	it('cancelled 事件清除匹配任务的下载状态', () => {
+		const url = 'http://192.168.1.10:12138/api/chat/files/a/content'
+		useChatFileStore.setState({
+			downloads: {
+				[url]: {
+					state: 'downloading',
+					received: 1,
+					total: 2,
+					taskId: 'task-1',
+				},
+			},
+		})
+
+		applyChatDownloadEvent({
+			url,
+			taskId: 'task-1',
+			state: 'cancelled',
+			received: 1,
+			total: 2,
+		})
+
+		expect(useChatFileStore.getState().downloads[url]).toBeUndefined()
+	})
+
+	it('旧任务的 cancelled 事件不清除新下载任务', () => {
+		const url = 'http://192.168.1.10:12138/api/chat/files/a/content'
+		useChatFileStore.setState({
+			downloads: {
+				[url]: {
+					state: 'downloading',
+					received: 1,
+					total: 2,
+					taskId: 'task-2',
+				},
+			},
+		})
+
+		applyChatDownloadEvent({
+			url,
+			taskId: 'task-1',
+			state: 'cancelled',
+			received: 1,
+			total: 2,
+		})
+
+		expect(useChatFileStore.getState().downloads[url]).toMatchObject({
+			state: 'downloading',
+			taskId: 'task-2',
+		})
+	})
 })
 
 describe('cancelChatDownload', () => {
