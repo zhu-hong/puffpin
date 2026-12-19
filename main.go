@@ -126,9 +126,9 @@ func main() {
 	// read remote text.
 	remoteHTTP := remotehttp.New(remotehttp.NewClient(playlistTimeout))
 
-	// The ad filter: fetch a playlist, drop its ad segments, serve the result
-	// from memory on every request. Nothing is stored between requests.
-	adblockService := adblock.New(remoteHTTP, player.New())
+	// The ad filter: fetch a playlist, drop its ad segments, and serve the
+	// filtered body from a short-lived in-memory cache. Nothing is written to disk.
+	adblockService := adblock.New(remoteHTTP, player.New(), adblock.WithPlaylistCacheTTL(3*time.Second))
 	app.RegisterService(application.NewService(service.NewPlayer(adblockService, app)))
 
 	// 订阅把详情页解析结果存在本机 JSON 文件里；下载由 HTTP 端点直接吐文件。
