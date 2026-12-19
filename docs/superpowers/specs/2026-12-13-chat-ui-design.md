@@ -8,6 +8,8 @@
 
 2026-12-19 滚动更新：滚动区由页面自管改为 shadcn 的 `MessageScroller`（`@shadcn/react`）。
 
+2026-12-20 滚动宽度更新：聊天页启用 `fullBleed`，`MessageScroller` 铺满右侧内容区，滚动条贴内容区最右；消息列和输入区仍共用 `max-w-2xl` 居中列。
+
 ## 意图
 
 传输层已经能连 `/api/chat/ws` 收发文本，但没有可看的界面。这一版把消息接到 `同频` 工具页：同一网段的设备打开页面，收发文字；点右下角圆点看在线成员和连接状态。只做文字，不做文件。
@@ -38,7 +40,7 @@
 
 ## 方案
 
-做成 `/tools/chat` 工具页，工具页新增 `layout: 'fill'` 和 `hideHeader`：聊天页去掉顶部图标和标题，内容区占满剩余高度，聊天自己管滚动。
+做成 `/tools/chat` 工具页，工具页新增 `layout: 'fill'`、`fullBleed` 和 `hideHeader`：聊天页去掉顶部图标和标题，滚动区占满剩余高度和内容区宽度，聊天自己管滚动；消息列和输入区仍居中。
 
 不选另外两条路：
 
@@ -67,6 +69,7 @@
 
 ### 滚动
 
+- `MessageScrollerViewport` 铺满右侧内容区，滚动条在内容区最右边。`MessageScrollerContent` 和输入区共用 `CHAT_COLUMN_CLASS`（`mx-auto w-full max-w-2xl px-2`），维持原居中列宽和左右内边距；消息内容顶部和输入区底部各自保留内边距。`fullBleed` 只给聊天页开启，其它 `fill` 工具仍由 `$toolId` 外层限制列宽。
 - 距底部小于 48px 视为贴底，传给 `MessageScrollerProvider` 的 `scrollEdgeThreshold`；贴底时新消息和内容高度变化由 `MessageScrollerProvider autoScroll` 跟随到底。
 - 用户往上翻后不再抢滚动；底部右下角用 `MessageScrollerButton`（保留「N 条新消息」的文案，按最后一条消息 id 计数）。按钮自己滚动到末尾，`prefers-reduced-motion` 时用 `auto`。
 - 页面被 `Activity` 隐藏再显示时，贴底的回到底部；用户自己翻上去的恢复原来的 `scrollTop`。Activity 隐藏会清理 effect：cleanup 保存 `{ top, atBottom }`，复显后等 `MessageScroller` 自动贴底和尺寸回调跑完，在 `requestAnimationFrame` 里恢复 `scrollTop`，并派发一次 `wheel` 用户滚动意图，让它退出 following-bottom，避免下一条消息又拉回底部。
@@ -110,14 +113,15 @@
 
 ## 文件
 
-- `frontend/src/tools/registry.ts`：登记 `chat` / `同频` / `近场` / `MessagesSquare` / `fill` / `hideHeader`。
+- `frontend/src/tools/registry.ts`：登记 `chat` / `同频` / `近场` / `MessagesSquare` / `fill` / `fullBleed` / `hideHeader`。
 - `frontend/src/tools/chat/index.ts`：默认导出页面。
-- `frontend/src/tools/chat/chat-page.tsx`：页面结构、时间线、store 读取、滚动和空态。
-- `frontend/src/tools/chat/message-list.tsx`：分组、气泡、时间分隔。
+- `frontend/src/tools/chat/chat-page.tsx`：页面结构、时间线、store 读取、滚动、输入区居中列和空态。
+- `frontend/src/tools/chat/message-list.tsx`：分组、气泡、时间分隔和消息居中列。
+- `frontend/src/tools/chat/chat-column.ts`：消息列和输入区共用的居中列宽 class。
 - `frontend/src/tools/chat/composer.tsx`：输入、发送、状态行、字数。
 - `frontend/src/tools/chat/messages.ts`：时间线、分组、时间、字数的纯函数；`messages.test.ts` 是单测。
 - `frontend/src/lib/chat-buffer.ts`：消息截断；`chat-buffer.test.ts` 是单测。
-- `frontend/src/routes/tools/$toolId.tsx`：`fill` 布局和隐藏页头的分支。
+- `frontend/src/routes/tools/$toolId.tsx`：`fill` 布局、`fullBleed` 分支和隐藏页头的分支。
 - `frontend/src/lib/chat-store.ts`：`entries` 和 `appendMessage`。
 - `frontend/src/lib/chat-session.ts`：把消息写入 store。
 - `frontend/src/lib/chat.ts`：导出 `CHAT_TEXT_LIMIT`。
@@ -133,6 +137,7 @@
 - 成员加入/离开只更新成员表，不在消息时间线追加提示。
 - 2000 字边界：1999 字可发，2001 字禁用；中文输入法选词按 Enter 不误发。
 - 375px 宽度下输入区可用，无横向溢出；圆点在右下角，和其他页面一致。
+- 聊天页滚动区域铺满右侧内容区，滚动条贴内容区最右边；消息列和输入区保持居中且左右对齐；触摸板等其它全屏工具仍保持原来的居中列宽。
 - `pnpm typecheck`、`pnpm test`、`pnpm format`、`pnpm build` 全部通过，无 warning。
 
 ## 验证结果
@@ -140,6 +145,8 @@
 `pnpm typecheck`、`pnpm test`（43 个用例）、`pnpm format`、`pnpm build` 通过。Wails 窗口 + Node WS 客户端手动过双向收发、断线/顶号重连、切页后消息保留与滚动位置、IME、2000 字限制、375px 布局、圆点面板、头像 tooltip、明暗主题。
 
 未验证：Windows 实机；真实网络闪断（用同一身份顶替覆盖了 `closed` 状态和重连路径）。
+
+2026-12-20 滚动区全宽更新后复验：`pnpm format`、`pnpm typecheck`、全量前端单测、`pnpm build` 通过；Chrome 普通浏览器和 macOS／Windows Wails 环境模拟下，滚动区铺满内容区、自动贴底、上翻和「回到底部」均通过。
 
 ## 与既有设计的关系
 

@@ -1,3 +1,4 @@
+import { cn } from 'cn'
 import { memo, useCallback, useMemo, useRef, useState } from 'react'
 import { BubbleGroup } from '@/components/ui/bubble'
 import {
@@ -18,6 +19,7 @@ import {
 } from '@/components/ui/tooltip'
 import { UserAvatar } from '@/components/user'
 import type { ChatMessage } from '@/lib/chat'
+import { CHAT_COLUMN_CLASS } from './chat-column'
 import { FileBubble } from './file-bubble'
 import { buildImagePreviewItems } from './file-preview'
 import { ChatImagePreview } from './image-preview'
@@ -105,7 +107,7 @@ export function MessageList({
 	return (
 		<>
 			<MessageScrollerContent
-				className="mx-auto w-full max-w-2xl gap-5 px-2 pt-2"
+				className={cn(CHAT_COLUMN_CLASS, 'gap-5 pt-2')}
 				aria-label="消息"
 				aria-live="polite"
 			>

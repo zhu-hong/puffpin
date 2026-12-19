@@ -21,6 +21,7 @@ import { toast } from '@/components/ui/toast'
 import { sendChatFile, sendChatMessage } from '@/lib/chat-session'
 import { useChatStore } from '@/lib/chat-store'
 import { useUserStore } from '@/lib/user'
+import { CHAT_COLUMN_CLASS } from './chat-column'
 import { ChatDropTarget } from './chat-drop-target'
 import { Composer } from './composer'
 import { chatFileIdFromURL } from './message-drag'
@@ -237,7 +238,7 @@ function ChatPageContent() {
 					) : null}
 				</div>
 
-				<div className="mx-auto w-full max-w-2xl px-2 pb-2">
+				<div className={cn(CHAT_COLUMN_CLASS, 'pb-2')}>
 					<Composer
 						state={state}
 						error={error}
