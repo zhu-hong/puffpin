@@ -189,6 +189,12 @@ func (s *Store) load() {
 		s.err = fmt.Errorf("create subscription directory: %w", err)
 		return
 	}
+	unlock, err := s.lockFile()
+	if err != nil {
+		s.err = err
+		return
+	}
+	defer unlock()
 	data, err := os.ReadFile(s.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return
