@@ -105,7 +105,7 @@ export function MessageList({
 	return (
 		<>
 			<MessageScrollerContent
-				className="gap-5"
+				className="mx-auto w-full max-w-2xl gap-5 px-2 pt-2"
 				aria-label="消息"
 				aria-live="polite"
 			>

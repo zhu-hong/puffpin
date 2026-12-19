@@ -237,12 +237,14 @@ function ChatPageContent() {
 					) : null}
 				</div>
 
-				<Composer
-					state={state}
-					error={error}
-					onSent={scrollToBottom}
-					textareaRef={composerRef}
-				/>
+				<div className="mx-auto w-full max-w-2xl px-2 pb-2">
+					<Composer
+						state={state}
+						error={error}
+						onSent={scrollToBottom}
+						textareaRef={composerRef}
+					/>
+				</div>
 			</div>
 		</ChatDropTarget>
 	)

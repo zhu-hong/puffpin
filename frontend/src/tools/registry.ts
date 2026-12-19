@@ -31,6 +31,8 @@ export type Tool =
 			type: 'internal'
 			// fill 让工具页内容占满剩余高度，自己管滚动；默认仍是整页滚动。
 			layout?: 'fill'
+			// 取消全屏工具页的居中列宽限制，由页面自己安排内容宽度。
+			fullBleed?: boolean
 			// 去掉工具页顶部的图标和标题，页面自己安排顶部。
 			hideHeader?: boolean
 			// 默认切走后保活；需要每次进入重新检查的页面设为 false。
@@ -51,6 +53,7 @@ export const tools: Tool[] = [
 		group: '近场',
 		icon: MessagesSquare,
 		layout: 'fill',
+		fullBleed: true,
 		hideHeader: true,
 		component: lazy(() => import('./chat')),
 	},

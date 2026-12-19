@@ -68,6 +68,7 @@ function ToolView({ tool, active }: ToolViewProps) {
 	const Icon = tool.icon
 	const Content = tool.component
 	const fill = tool.layout === 'fill'
+	const contained = fill && !tool.fullBleed
 
 	const scrollerRef = useRef<HTMLDivElement>(null)
 	const savedScrollTop = useRef(0)
@@ -100,8 +101,13 @@ function ToolView({ tool, active }: ToolViewProps) {
 			onScroll={fill ? undefined : onScroll}
 		>
 			{fill ? (
-				// 全屏工具页统一由外层留四边内边距，内容页自行管理内部滚动和间距。
-				<div className="mx-auto flex h-full max-w-2xl flex-col p-2">
+				// 全屏工具页默认由外层留四边内边距并限制列宽；内容页自行管理内部滚动和间距。
+				<div
+					className={cn(
+						'flex h-full min-h-0 flex-col',
+						contained && 'mx-auto max-w-2xl p-2',
+					)}
+				>
 					{!tool.hideHeader && (
 						<div className="flex items-center gap-3 pb-4">
 							<div className="flex size-9 items-center justify-center rounded-lg bg-muted">
