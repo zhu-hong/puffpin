@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { type ChatState, createChat } from './chat'
+import { type ChatState, createChat, resolveChatFileURL } from './chat'
 
 // config/app 在模块加载时读 hasWails 与 window.location，测试入口要先垫上。
 vi.hoisted(() => {
@@ -223,5 +223,46 @@ describe('chat 状态机', () => {
 		vi.advanceTimersByTime(60_000)
 		expect(socket.sent).toHaveLength(0)
 		expect(FakeSocket.instances).toHaveLength(1)
+	})
+})
+
+describe('chat 文件地址', () => {
+	it('收到文件消息时把相对地址按当前 API_BASE 拼成完整地址', () => {
+		const { socket, messages } = create()
+		socket.open()
+		socket.receive(welcome())
+		socket.receive({
+			type: 'message',
+			kind: 'file',
+			id: 'message-1',
+			from: { id: 'peer', name: '乙' },
+			file: {
+				name: 'a.txt',
+				size: 3,
+				mime: 'text/plain',
+				url: '/api/chat/files/abc/content',
+			},
+			ts: 1,
+		})
+
+		expect(messages[0]).toMatchObject({
+			kind: 'file',
+			file: { url: 'http://localhost:9245/api/chat/files/abc/content' },
+		})
+	})
+
+	it('按传入的 API_BASE 解析文件地址', () => {
+		expect(
+			resolveChatFileURL(
+				'/api/chat/files/abc/content',
+				'https://192.168.1.10:12138',
+			),
+		).toBe('https://192.168.1.10:12138/api/chat/files/abc/content')
+		expect(
+			resolveChatFileURL(
+				'/api/chat/files/abc/content',
+				'http://127.0.0.1:12138',
+			),
+		).toBe('http://127.0.0.1:12138/api/chat/files/abc/content')
 	})
 })

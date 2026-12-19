@@ -8,7 +8,9 @@
 
 2026-12-19 更新：`members` 帧去掉 `notice` 字段，加入、离开和改名只广播成员快照；聊天时间线不再追加「加入了聊天 / 离开了聊天」系统提示。
 
-2026-12-19 更新：文件帧与上传协议已实施（见 `2026-12-19-chat-file-transfer-design.md`）。上行接受 `kind: "file"` + `fileId`，文件 URL 是 `<baseURL>/api/chat/files/<id>/content`，`createChat` 的句柄多了 `sendFile(fileId)`。
+2026-12-19 更新：文件帧与上传协议已实施（见 `2026-12-19-chat-file-transfer-design.md`）。上行接受 `kind: "file"` + `fileId`，文件 URL 是 `/api/chat/files/<id>/content`，`createChat` 的句柄多了 `sendFile(fileId)`。
+
+2026-12-20 更新：下行文件帧的 `file.url` 只发相对路径，前端收到时按当前 `API_BASE` 拼成完整地址；不再按发送端的握手协议生成绝对地址，避免 HTTPS 页面拿到 http 链接被拦截。
 
 ## 意图
 
@@ -62,7 +64,7 @@
 {"type":"welcome","self":{"id":"a1b2","name":"张三"},"members":[{"id":"a1b2","name":"张三"}]}
 {"type":"members","members":[...]}
 {"type":"message","kind":"text","id":"...","from":{"id":"a1b2","name":"张三"},"text":"你好","ts":1765300000000}
-{"type":"message","kind":"file","id":"...","from":{"id":"a1b2","name":"张三"},"file":{"name":"截图.png","size":184320,"mime":"image/png","url":"http://192.168.1.10:12138/api/chat/files/abc/content"},"ts":1765300000000}
+{"type":"message","kind":"file","id":"...","from":{"id":"a1b2","name":"张三"},"file":{"name":"截图.png","size":184320,"mime":"image/png","url":"/api/chat/files/abc/content"},"ts":1765300000000}
 {"type":"pong"}
 {"type":"error","code":"chat_full","message":"房间已满"}
 ```

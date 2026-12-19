@@ -2,6 +2,8 @@
 
 状态：已实施（2026-12-19）
 
+2026-12-20 更新：下行文件帧的 `file.url` 改为相对路径 `/api/chat/files/<记录 id>/content`；前端收到后按当前页面的 `API_BASE` 拼完整地址，避免 HTTPS 页面收到发送端生成的 http 地址被安全策略拦截。
+
 ## 意图
 
 同频（`/tools/chat`）在房间内互发文件。浏览器上传的文件不整份读进内存，按内容哈希去重，相同内容直接秒传；已完成的内容跨进程重启保留。大文件上传和下载都不卡界面，中断后可以接着传。多选文件时按队列发送，每个文件的分片并发上传。
@@ -203,19 +205,13 @@ files/
     "name": "截图.png",
     "size": 184320,
     "mime": "image/png",
-    "url": "http://192.168.1.10:12138/api/chat/files/<记录 id>/content"
+    "url": "/api/chat/files/<记录 id>/content"
   },
   "ts": 1765300000000
 }
 ```
 
-**URL 的主机**：不能用握手的 Host，Wails 窗口走回环，`127.0.0.1` 对别的设备不可达。依次尝试：
-
-1. 通过 UDP dial（不发包）取默认路由出口的 IPv4；
-2. 枚举非回环、非 169.254 的私有 IPv4；
-3. 退回握手 Host 的主机名（只有本机可用）。
-
-端口取握手 `Host` 里的端口，没有端口用 80。地址解析封装在 `internal/platform/localnet`，`api.Deps` 注入一个函数，测试可替换。多网卡时可能选中接收方不可达的地址，接收方下载失败后由气泡提示；第一版不做探测或重试。
+**URL**：下行 `file.url` 只给相对路径 `/api/chat/files/<记录 id>/content`，不带主机和协议。接收端收到后按自己的 `API_BASE` 拼完整地址（浏览器用 `location.origin`，Wails 窗口用 `http://127.0.0.1:12138`）。HTTPS 页面拿到的是 https 地址，不会被浏览器的 Mixed Content 规则拦截；Wails 窗口始终走本机回环，不依赖发送端使用的协议或主机。
 
 ## 浏览器发送：哈希、队列与续传
 
@@ -293,7 +289,7 @@ ClearFileCache(): number                     // 返回释放的字节数；失�
 
 ### 浏览器
 
-下载按钮是 `<a href={file.url} download={file.name}>`，交给浏览器原生下载，没有应用内进度。服务端 `Content-Disposition: attachment` 保证跨源也会触发下载。
+下载按钮是 `<a href={file.url} target="_blank" rel="noopener noreferrer">`，在新标签页打开文件地址，由浏览器按服务端响应处理，没有应用内进度；`file.url` 已在前端收帧时按当前 `API_BASE` 拼成完整地址。服务端 `Content-Disposition: attachment` 触发下载。
 
 ## 界面
 

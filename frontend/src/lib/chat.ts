@@ -79,6 +79,17 @@ function parseFrame(raw: string): ServerFrame | null {
 	}
 }
 
+// 文件消息只带相对路径；用接收端自己的 API_BASE 拼完整地址，避免把发送端的
+// http/https 和主机带给别人（HTTPS 页面收到 http 链接会被浏览器拦截）。
+export function resolveChatFileURL(url: string, base = API_BASE): string {
+	try {
+		return new URL(url, base).toString()
+	} catch (error) {
+		console.warn('chat: 无法解析文件地址', error, url)
+		return url
+	}
+}
+
 // createChat 维护一条到 /api/chat/ws 的连接：建连、心跳、退避重连、收发回调。
 // 它不渲染任何东西，也不弹提示，所有结果都通过回调交给调用方。
 export function createChat(options: ChatOptions): ChatHandle {
@@ -187,7 +198,10 @@ export function createChat(options: ChatOptions): ChatHandle {
 									from: frame.from,
 									ts: frame.ts,
 									kind: 'file',
-									file: frame.file,
+									file: {
+										...frame.file,
+										url: resolveChatFileURL(frame.file.url),
+									},
 								}
 							: {
 									id: frame.id,

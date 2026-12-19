@@ -7,10 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"net"
 	"net/http"
 	"runtime/debug"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -73,7 +71,7 @@ type fileDTO struct {
 	Name string `json:"name"`
 	Size int64  `json:"size"`
 	Mime string `json:"mime"`
-	URL  string `json:"url"`
+	URL  string `json:"url"` // 相对内容路径，前端按当前 API_BASE 拼成完整地址
 }
 
 type errorFrame struct {
@@ -169,14 +167,13 @@ func chatSocket(deps Deps) gin.HandlerFunc {
 		stopPing := startChatPing(conn)
 		defer stopPing()
 
-		baseURL := localFileBaseURL(c, deps.LANHost, deps.HTTPSPort)
-		readChatMessages(deps.Chat, deps.ChatFiles, conn, ws, id, &name, baseURL)
+		readChatMessages(deps.Chat, deps.ChatFiles, conn, ws, id, &name)
 	}
 }
 
 // readChatMessages reads frames until the connection ends. A bad frame gets an
 // error frame back and keeps the connection; a write failure ends the loop.
-func readChatMessages(hub *chat.Hub, files *chatfile.Service, conn *websocket.Conn, ws *wsConn, id string, name *string, baseURL string) {
+func readChatMessages(hub *chat.Hub, files *chatfile.Service, conn *websocket.Conn, ws *wsConn, id string, name *string) {
 	for {
 		typ, data, err := conn.Read(context.Background())
 		if err != nil {
@@ -217,7 +214,7 @@ func readChatMessages(hub *chat.Hub, files *chatfile.Service, conn *websocket.Co
 			}
 			continue
 		}
-		frame, frameErr := newMessageFrame(id, *name, incoming, files, baseURL)
+		frame, frameErr := newMessageFrame(id, *name, incoming, files)
 		if frameErr != nil {
 			if !sendChatError(ws, frameErr.code, frameErr.message) {
 				return
@@ -245,8 +242,8 @@ func readChatMessages(hub *chat.Hub, files *chatfile.Service, conn *websocket.Co
 
 // newMessageFrame validates one incoming message and fills the server-owned
 // fields. File messages name a ready file by id; the server looks up its
-// metadata and builds the LAN URL itself.
-func newMessageFrame(id, name string, in incomingFrame, files *chatfile.Service, baseURL string) (messageFrame, *chatFrameError) {
+// metadata and sends a relative content path for the receiver to resolve.
+func newMessageFrame(id, name string, in incomingFrame, files *chatfile.Service) (messageFrame, *chatFrameError) {
 	frame := messageFrame{
 		Type: "message",
 		Kind: in.Kind,
@@ -274,7 +271,7 @@ func newMessageFrame(id, name string, in incomingFrame, files *chatfile.Service,
 			Name: file.Name,
 			Size: file.Size,
 			Mime: file.Mime,
-			URL:  baseURL + "/api/chat/files/" + file.ID + "/content",
+			URL:  "/api/chat/files/" + file.ID + "/content",
 		}
 	default:
 		return messageFrame{}, &chatFrameError{code: "chat_bad_message", message: "消息格式不对"}
@@ -287,39 +284,6 @@ func newMessageFrame(id, name string, in incomingFrame, files *chatfile.Service,
 type chatFrameError struct {
 	code    string
 	message string
-}
-
-// localFileBaseURL builds the origin other LAN devices use to download from
-// this process. The handshake Host may be the 127.0.0.1 loopback used by the
-// Wails window, so the host comes from LANHost when available; the port still
-// comes from the request.
-func localFileBaseURL(c *gin.Context, lanHost func() (string, bool), fallbackPort int) string {
-	scheme := requestScheme(c)
-	host, port, err := net.SplitHostPort(c.Request.Host)
-	if err != nil {
-		host = c.Request.Host
-		port = ""
-	}
-	if port == "" {
-		// 服务只监听 listenPort（由 Deps.HTTPSPort 传入）；只有代理改写或
-		// 畸形 Host 才会丢掉端口，不能因此退回没有服务的 80/443。
-		if fallbackPort > 0 {
-			port = strconv.Itoa(fallbackPort)
-		} else if scheme == "https" {
-			port = "443"
-		} else {
-			port = "80"
-		}
-	}
-	if lanHost != nil {
-		if ip, ok := lanHost(); ok && ip != "" {
-			host = ip
-		}
-	}
-	if host == "" {
-		host = "127.0.0.1"
-	}
-	return scheme + "://" + net.JoinHostPort(host, port)
 }
 
 // startChatPing pings the peer every chatPingInterval and closes the

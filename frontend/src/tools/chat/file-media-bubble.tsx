@@ -24,43 +24,58 @@ type MediaState = 'loading' | 'ready' | 'failed'
 type MediaLayoutProps = {
 	own: boolean
 	enterClass: string | undefined
+	dragHandle?: ReactNode
+	frame: ReactNode
 	children: ReactNode
 }
 
-// 媒体气泡没有纸/墨底色，只保留左右对齐和 tail 的折角。
-function MediaLayout({ own, enterClass, children }: MediaLayoutProps) {
+// 媒体气泡没有纸/墨底色；宽度跟着内容收窄，拖柄紧贴画面左侧，说明留在画面下方。
+function MediaLayout({
+	own,
+	enterClass,
+	dragHandle,
+	frame,
+	children,
+}: MediaLayoutProps) {
 	return (
 		<div
 			className={cn(
 				enterClass,
-				'group/media flex w-full min-w-0 max-w-[82%] flex-col gap-1.5',
+				'group/media group/resend flex w-fit min-w-0 max-w-[82%] flex-col gap-1.5',
 				own ? 'items-end self-end' : 'items-start self-start',
 			)}
 		>
+			<div
+				className={cn(
+					'flex w-full min-w-0 items-end gap-1.5',
+					own ? 'justify-end' : 'justify-start',
+				)}
+			>
+				{own && dragHandle}
+				{frame}
+			</div>
 			{children}
 		</div>
 	)
 }
 
-function MediaCaption({
-	file,
-	dragHandle,
-}: {
-	file: ChatFile
-	dragHandle?: ReactNode
-}) {
+function MediaCaption({ file, own }: { file: ChatFile; own: boolean }) {
 	const tag = fileExtensionTag(file.name)
 
 	return (
-		<div className="flex w-full min-w-0 items-center gap-2 text-xs text-muted-foreground">
-			<span className="min-w-0 flex-1 truncate" title={file.name}>
+		<div
+			className={cn(
+				'flex w-full min-w-0 items-center gap-2 text-xs text-muted-foreground',
+				own ? 'justify-end' : 'justify-start',
+			)}
+		>
+			<span className="min-w-0 truncate" title={file.name}>
 				{file.name}
 			</span>
 			<span className="shrink-0 font-mono tabular-nums">
 				{tag} · {formatBytes(file.size)}
 			</span>
 			<FileDownloadAction file={file} className="shrink-0" />
-			{dragHandle}
 		</div>
 	)
 }
@@ -144,27 +159,36 @@ export function ImageFileBubble({
 
 	const loadingSize = state === 'loading' && 'min-h-40 min-w-56'
 
-	return (
-		<MediaLayout own={own} enterClass={enterClass}>
-			{onPreviewImage ? (
-				<button
-					type="button"
-					aria-label={`预览图片：${file.name}`}
-					aria-busy={state === 'loading'}
-					onClick={onPreviewImage}
-					className={cn(
-						frameClass,
-						loadingSize,
-						'cursor-zoom-in text-left focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
-					)}
-				>
-					{media}
-				</button>
-			) : (
-				<div className={cn(frameClass, loadingSize)}>{media}</div>
+	const frame = onPreviewImage ? (
+		<button
+			type="button"
+			aria-label={`预览图片：${file.name}`}
+			aria-busy={state === 'loading'}
+			onClick={onPreviewImage}
+			className={cn(
+				frameClass,
+				loadingSize,
+				'cursor-zoom-in text-left focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
 			)}
-			<MediaCaption file={file} dragHandle={dragHandle} />
-			<FileDownloadStatus file={file} />
+		>
+			{media}
+		</button>
+	) : (
+		<div className={cn(frameClass, loadingSize)}>{media}</div>
+	)
+
+	return (
+		<MediaLayout
+			own={own}
+			enterClass={enterClass}
+			dragHandle={dragHandle}
+			frame={frame}
+		>
+			<MediaCaption file={file} own={own} />
+			<FileDownloadStatus
+				file={file}
+				className={cn('w-full', own && 'text-right')}
+			/>
 		</MediaLayout>
 	)
 }
@@ -216,32 +240,43 @@ export function VideoFileBubble({
 		)
 	}
 
-	return (
-		<MediaLayout own={own} enterClass={enterClass}>
-			<div
+	const frame = (
+		<div
+			className={cn(
+				'relative overflow-hidden rounded-3xl border border-border bg-muted',
+				tail && (own ? 'rounded-br-sm' : 'rounded-bl-sm'),
+			)}
+		>
+			{state === 'loading' && (
+				<Skeleton className="absolute inset-0 rounded-none" />
+			)}
+			<video
+				ref={videoRef}
+				controls
+				playsInline
+				preload="metadata"
+				src={file.url}
+				aria-label={`播放视频：${file.name}`}
 				className={cn(
-					'relative overflow-hidden rounded-3xl border border-border bg-muted',
-					tail && (own ? 'rounded-br-sm' : 'rounded-bl-sm'),
+					'block max-h-72 max-w-full object-contain',
+					state === 'loading' && 'opacity-0',
 				)}
-			>
-				{state === 'loading' && (
-					<Skeleton className="absolute inset-0 rounded-none" />
-				)}
-				<video
-					ref={videoRef}
-					controls
-					playsInline
-					preload="metadata"
-					src={file.url}
-					aria-label={`播放视频：${file.name}`}
-					className={cn(
-						'block max-h-72 max-w-full object-contain',
-						state === 'loading' && 'opacity-0',
-					)}
-				/>
-			</div>
-			<MediaCaption file={file} dragHandle={dragHandle} />
-			<FileDownloadStatus file={file} />
+			/>
+		</div>
+	)
+
+	return (
+		<MediaLayout
+			own={own}
+			enterClass={enterClass}
+			dragHandle={dragHandle}
+			frame={frame}
+		>
+			<MediaCaption file={file} own={own} />
+			<FileDownloadStatus
+				file={file}
+				className={cn('w-full', own && 'text-right')}
+			/>
 		</MediaLayout>
 	)
 }

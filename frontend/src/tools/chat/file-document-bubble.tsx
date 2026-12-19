@@ -58,99 +58,109 @@ export function FileDocumentBubble({
 
 	return (
 		<>
-			<Bubble
-				align={own ? 'end' : 'start'}
-				variant={own ? 'ink' : 'paper'}
-				className={cn(enterClass, 'max-w-[82%]')}
+			<div
+				className={cn(
+					'group/resend flex w-full min-w-0 items-end gap-1.5',
+					own ? 'justify-end' : 'justify-start',
+				)}
 			>
-				<BubbleContent
-					className={cn(
-						'rounded-3xl px-4 py-2.5',
-						tail && (own ? 'rounded-br-sm' : 'rounded-bl-sm'),
-					)}
+				{dragHandle}
+				<Bubble
+					align={own ? 'end' : 'start'}
+					variant={own ? 'ink' : 'paper'}
+					className={cn(enterClass, 'max-w-[82%]')}
 				>
-					<div className="flex min-w-0 items-center gap-3">
-						<FileTag kind={kind} label={tag} />
-						<div className="min-w-0 flex-1">
-							<div className="truncate text-sm font-semibold" title={file.name}>
-								{file.name}
-							</div>
-							<div
-								className={cn(
-									'font-mono text-xs tabular-nums',
-									own ? 'opacity-75' : 'text-muted-foreground',
-								)}
-							>
-								{tag} · {formatBytes(file.size)}
-							</div>
-						</div>
-						{previewKind === 'text' && (
-							<Button
-								type="button"
-								variant="ghost"
-								size="icon-sm"
-								className={fileActionClass}
-								aria-label={`预览：${file.name}`}
-								title="预览"
-								onClick={() => setTextPreviewOpen(true)}
-							>
-								<Eye aria-hidden="true" />
-							</Button>
+					<BubbleContent
+						className={cn(
+							'rounded-3xl px-4 py-2.5',
+							tail && (own ? 'rounded-br-sm' : 'rounded-bl-sm'),
 						)}
-						{previewURL &&
-							(isWails ? (
+					>
+						<div className="flex min-w-0 items-center gap-3">
+							<FileTag kind={kind} label={tag} />
+							<div className="min-w-0 flex-1">
+								<div
+									className="truncate text-sm font-semibold"
+									title={file.name}
+								>
+									{file.name}
+								</div>
+								<div
+									className={cn(
+										'font-mono text-xs tabular-nums',
+										own ? 'opacity-75' : 'text-muted-foreground',
+									)}
+								>
+									{tag} · {formatBytes(file.size)}
+								</div>
+							</div>
+							{previewKind === 'text' && (
 								<Button
 									type="button"
 									variant="ghost"
 									size="icon-sm"
 									className={fileActionClass}
-									disabled={openingPDF}
-									aria-label={`在浏览器中打开：${file.name}`}
-									title="在浏览器中打开"
-									onClick={() => void openPDF()}
+									aria-label={`预览：${file.name}`}
+									title="预览"
+									onClick={() => setTextPreviewOpen(true)}
 								>
-									{openingPDF ? (
-										<Loader2
-											aria-hidden="true"
-											className="animate-spin motion-reduce:animate-none"
-										/>
-									) : (
-										<ExternalLink aria-hidden="true" />
-									)}
+									<Eye aria-hidden="true" />
 								</Button>
-							) : (
-								<a
-									href={previewURL}
-									target="_blank"
-									rel="noopener noreferrer"
-									aria-label={`在浏览器中打开：${file.name}`}
-									title="在浏览器中打开"
-									className={cn(
-										buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
-										fileActionClass,
-									)}
-								>
-									<ExternalLink aria-hidden="true" />
-								</a>
-							))}
-						<FileDownloadAction file={file} own={own} />
-						{dragHandle}
-					</div>
-					{children}
-					{note && (
-						<div
-							role="status"
-							className={cn(
-								'pt-1 text-xs',
-								own ? 'opacity-90' : 'text-destructive',
 							)}
-						>
-							{note}
+							{previewURL &&
+								(isWails ? (
+									<Button
+										type="button"
+										variant="ghost"
+										size="icon-sm"
+										className={fileActionClass}
+										disabled={openingPDF}
+										aria-label={`在浏览器中打开：${file.name}`}
+										title="在浏览器中打开"
+										onClick={() => void openPDF()}
+									>
+										{openingPDF ? (
+											<Loader2
+												aria-hidden="true"
+												className="animate-spin motion-reduce:animate-none"
+											/>
+										) : (
+											<ExternalLink aria-hidden="true" />
+										)}
+									</Button>
+								) : (
+									<a
+										href={previewURL}
+										target="_blank"
+										rel="noopener noreferrer"
+										aria-label={`在浏览器中打开：${file.name}`}
+										title="在浏览器中打开"
+										className={cn(
+											buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
+											fileActionClass,
+										)}
+									>
+										<ExternalLink aria-hidden="true" />
+									</a>
+								))}
+							<FileDownloadAction file={file} own={own} />
 						</div>
-					)}
-					<FileDownloadStatus file={file} own={own} />
-				</BubbleContent>
-			</Bubble>
+						{children}
+						{note && (
+							<div
+								role="status"
+								className={cn(
+									'pt-1 text-xs',
+									own ? 'opacity-90' : 'text-destructive',
+								)}
+							>
+								{note}
+							</div>
+						)}
+						<FileDownloadStatus file={file} own={own} />
+					</BubbleContent>
+				</Bubble>
+			</div>
 			{previewKind === 'text' && (
 				<TextPreviewDialog
 					file={file}

@@ -31,12 +31,12 @@ export function TextMessage({
 	return (
 		<div
 			className={cn(
-				'group/text flex w-full min-w-0 items-end gap-1.5',
+				'group/text group/resend flex w-full min-w-0 items-end gap-1.5',
 				own ? 'justify-end' : 'justify-start',
 			)}
 		>
-			{own && dragHandle}
 			{own && <CopyMessageButton text={message.text} />}
+			{own && dragHandle}
 			<Bubble
 				align={own ? 'end' : 'start'}
 				variant={own ? 'ink' : 'paper'}

@@ -31,7 +31,8 @@ export function FileDownloadAction({
 		return (
 			<a
 				href={file.url}
-				download={file.name}
+				target="_blank"
+				rel="noopener noreferrer"
 				aria-label={`下载：${file.name}`}
 				className={cn(
 					buttonVariants({ variant: 'ghost', size: 'icon-sm' }),

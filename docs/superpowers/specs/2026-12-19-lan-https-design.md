@@ -36,7 +36,7 @@ Wails 窗口固定用 `http://127.0.0.1:12138` 调本机接口；局域网浏览
 
 - `internal/server` 新增 `NewTLS(addr string, handler http.Handler, tlsConfig *tls.Config) *Server`。`Start()` 对有 TLS 配置的实例用 `autoTLSListener` 包住 TCP listener：每个连接的分类在独立 goroutine 里读取首字节（10 秒超时，避免空闲连接挡住 `Accept`），`0x16` 走 `tls.Server`，其余按明文 HTTP 交给 `http.Server`，已经读到的首字节通过 `prefixConn` 原样还给后一层。`http.Server` 会把 `*tls.Conn` 的握手和 `Request.TLS` 填好。分类后的连接和 `Shutdown` 都通过关闭 `done` 与底层 listener 释放。
 - `main.go` 只保留一个监听端口常量 `listenPort = 12138`。只创建一个 `server.NewTLS(":"+strconv.Itoa(listenPort), handler, tlsConfig)`，HTTPS 和 HTTP 共用这个 Server，绑定失败终止启动，退出时调用一次 `Shutdown`。`Deps` 增加 `HTTPSPort int`（传 `listenPort`）和 `CACertPEM []byte`。
-- `api/request.go` 提取 `requestScheme(c)`（`Request.TLS != nil` 时为 https），`requestBaseURL` 和 `api/ws.go` 的 `localFileBaseURL` 都用它。HTTPS 页面里聊天文件地址改为 `https://<主机>:<HTTPS 端口>`。
+- `api/request.go` 提取 `requestScheme(c)`（`Request.TLS != nil` 时为 https），`requestBaseURL` 用它。聊天文件消息只发相对路径，前端按当前 `API_BASE` 拼完整地址；HTTPS 页面里得到的是 `https://<主机>:<HTTPS 端口>`，不会被 Mixed Content 拦截。
 - 新增 `GET /api/https`，返回 `{"url":"https://192.168.1.10:12138","caUrl":"/api/https/ca.crt"}`。`url` 用 `LANHost` 加 HTTPS 端口拼，取不到局域网地址时为空字符串；`caUrl` 是相对当前服务的路径。
 - 新增 `GET /api/https/ca.crt`，返回 CA 证书 PEM，`Content-Type: application/x-x509-ca-cert`，`Content-Disposition: attachment; filename="unfurl-ca.crt"`。HTTP 和 HTTPS 入口都能访问。这两个路由都要登记进 `api/protocol_test.go` 的 `apiEndpoints`。
 
@@ -67,7 +67,7 @@ Wails 窗口固定用 `http://127.0.0.1:12138` 调本机接口；局域网浏览
 
 - 证书管理器单测覆盖首次生成、重复加载复用 CA、服务器证书复用、SAN 变化重签、临期重签、服务器证书损坏后重建、CA 文件缺失一半或证书与私钥不匹配时报错且不静默换 CA。
 - TLS Server 测试用本地 CA 做根证书真实发起 HTTPS 请求成功，同时在同一地址上发明文 HTTP 也能进入 handler；有连接连上后不发送任何数据时，其他连接仍能正常完成请求。
-- API 测试覆盖 `/api/https` 的地址拼装、无局域网地址时为空、CA 证书内容与响应头；`api/protocol_test.go` 的路由覆盖通过；TLS 请求下的 `localFileBaseURL` 为 https。
+- API 测试覆盖 `/api/https` 的地址拼装、无局域网地址时为空、CA 证书内容与响应头；`api/protocol_test.go` 的路由覆盖通过；TLS 请求下 `requestBaseURL` 为 https。
 - `go test -count=1 ./...` 全部通过；`go vet ./...` 无输出；`go build ./...` 通过。macOS 链接器关于 deployment target 的 warning 是仓库原有基线。
 - `wails3 package` 生成 `bin/unfurl.app`；`wails3 build GOOS=windows GOARCH=amd64` 生成 `bin/unfurl.exe`，都成功。
 - `pnpm format`、`pnpm typecheck`、`pnpm test`、`pnpm build` 通过。

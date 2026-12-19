@@ -2,6 +2,10 @@
 
 状态：已实施（2026-12-19）
 
+2026-12-20 更新：文本预览弹层去掉文件名、类型/大小、下载操作和下载状态，只显示正文；加载、失败重试、1 MiB 截断提示和关闭按钮保留。
+
+2026-12-20 媒体说明区更新：图片、视频气泡按内容收窄（最宽 82%），说明行按「文件名 → 类型 · 大小 → 下载按钮」紧凑单行排列；自己的消息靠右、对方的消息靠左，文件名过长才截断；下载进度和失败文案占同一宽度。
+
 ## 意图
 
 同频（`/tools/chat`）的文件消息现在只有下载。图片、PDF、纯文本、音频和视频需要能直接在消息里看或播，不改变发送、上传和下载流程。消息仍只在本次运行的内存里保留最近 200 条。
@@ -64,10 +68,10 @@ heic、mov 等能否真正显示或播放取决于三端的解码能力；加载
 
 - 自己发的仍在右侧、别人仍在左侧，沿用 `Bubble` 的 own/other 对齐和分组尾角。
 - 媒体块内部的交叉轴对齐也跟着 own 走：自己的缩略图/播放器贴右，别人的贴左，避免外层靠右但内部内容仍贴左。
-- 图片、视频用 `Bubble` 的无底色变体，媒体表面只保留一圈 `border-border` 的边框和圆角，下面一行是文件名、`类型签 · 大小`、下载按钮。文件名截断并带 `title`，整行用 `text-xs text-muted-foreground`。
+- 图片、视频用 `Bubble` 的无底色变体，媒体表面只保留一圈 `border-border` 的边框和圆角；媒体列按内容收窄（最宽 82%），下面一行紧凑排列文件名、`类型签 · 大小`、下载按钮，自己的消息靠右、对方的消息靠左；文件名过长才截断并带 `title`，整行用 `text-xs text-muted-foreground`。
 - 媒体气泡的文件名、大小和下载行不放进带底色的 BubbleContent；own/other 的颜色反转不能带到这行，避免暗色主题下对比度出问题。
 - 音频和文档沿用现有纸/墨卡片：类型签、文件名、大小、操作区。音频卡片下方再放原生 `<audio controls>`，放在中性背景区域上，避免浏览器原生控件和纸/墨底色打架。
-- 下载状态继续用 `chat-file-store` 按 `file.url` 索引，Wails 的下载按钮、进度、已保存、重试、失败文案和浏览器 `<a download>` 规则不重写。媒体气泡只把这块状态放到自己的下载行下面。
+- 下载状态继续用 `chat-file-store` 按 `file.url` 索引，Wails 的下载按钮、进度、已保存、重试、失败文案不重写；浏览器下载入口是在新标签页打开地址的 `<a target="_blank">`。媒体气泡只把这块状态放到自己的下载行下面，进度和失败文案占满说明区同宽。
 - 可点击的媒体触发器是真正的 `<button type="button">`，有焦点 ring 和可访问名称；不要把下载按钮嵌在触发器里面。
 - 所有媒体都限制最大宽高，长文件名不能撑破布局；具体尺寸用 spacing 类并跟随密度。图片不在消息列表里铺满整屏。
 
@@ -87,9 +91,9 @@ Wails macOS 下，灯箱顶栏左侧让出 80px、高度设为 56px，避开窗�
 
 ### 文本弹层
 
-用已有的 `components/ui/dialog`，标题是文件名，右上角关闭；头部放文件大小和下载按钮，正文是可选中的等宽文本，保留空白并允许滚动。打开时才读取，关闭、切换文件或组件卸载时用 `AbortController` 取消在途读取。
+用已有的 `components/ui/dialog`，只显示可选中的等宽文本正文，保留空白并允许滚动；文件名只作为无障碍标题，右上角关闭。打开时才读取，关闭、切换文件或组件卸载时用 `AbortController` 取消在途读取。
 
-- 读取上限 1 MiB。达到上限就停止读流并显示一条「仅显示前 1 MiB」，下载按钮仍可拿完整文件；不因为文件大就拒绝预览。
+- 读取上限 1 MiB。达到上限就停止读流并显示一条「仅显示前 1 MiB」；完整文件仍可从消息里的文件卡片下载；不因为文件大就拒绝预览。
 - 用流式 `TextDecoder('utf-8')` 解码，按字节截断时不能把一个多字节字符解成乱码。非 UTF-8 编码的文本不在这一版处理。
 - 文本一律作为 React 文本节点渲染在 `<pre>` 里，不渲染 Markdown、HTML 或任何富文本。
 - 等待时显示骨架或转圈；读取失败显示错误文案和「重试」，不弹 toast；空文件显示空内容区，不写介绍性文案。
@@ -102,7 +106,7 @@ Wails macOS 下，灯箱顶栏左侧让出 80px、高度设为 56px，避开窗�
 - 复用现有 `Service.Open(id)` 和 Range 校验。只有文件名扩展名（忽略大小写）为 `.pdf` 的记录可以走这条路由，其他类型返回 415 `file_preview_unsupported`；记录不存在、未就绪、源文件变化沿用 `file_not_found`、`file_gone`。
 - 成功响应强制 `Content-Type: application/pdf`，`Content-Disposition: inline; filename=...; filename*=UTF-8''...`，`X-Content-Type-Options: nosniff`，`Accept-Ranges: bytes`，再由 `http.ServeContent` 提供 GET/HEAD、Range 和条件请求。现有 `/content` 的 attachment 行为和测试不变。
 - 新错误码 `file_preview_unsupported` 要登记到 `api/protocol.go`、`api/protocol_test.go` 的错误码表和触发用例；新路由登记到 `apiEndpoints`。前端只在文件是 `.pdf` 且 `url` 路径以 `/content` 结尾时显示外部打开按钮。
-- 不修改文件消息 DTO。前端从 `file.url` 的路径末尾把 `/content` 换成 `/preview` 得到预览地址，保留原主机和端口。
+- 不修改文件消息 DTO。前端从 `file.url` 的路径末尾把 `/content` 换成 `/preview` 得到预览地址，沿用前面按 `API_BASE` 拼好的主机和端口。
 - 普通浏览器用真实的 `<a href={previewURL} target="_blank" rel="noopener noreferrer">` 打开新标签页，由浏览器决定是否拦截弹窗，不根据 `window.open` 的返回值猜失败；被拦截时不弹错误 toast。Wails 里用 `hasWails` 分支动态 import `Browser` 调 `Browser.OpenURL`，交给系统默认浏览器；绑定调用失败用 error toast，成功不弹提示，调用期间按钮禁用避免连点。
 
 ### 组件与状态

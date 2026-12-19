@@ -1,18 +1,10 @@
 import { Loader2, RotateCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import {
-	Dialog,
-	DialogContent,
-	DialogHeader,
-	DialogTitle,
-} from '@/components/ui/dialog'
-import { formatBytes } from '@/lib/bytes'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import type { ChatFile } from '@/lib/chat'
 import { errorMessage } from '@/lib/error-message'
 import { requestText } from '@/lib/http'
-import { FileDownloadAction, FileDownloadStatus } from './file-download'
-import { fileExtensionTag } from './file-kind'
 import { TEXT_PREVIEW_LIMIT_BYTES } from './file-preview'
 
 type TextPreviewDialogProps = {
@@ -74,21 +66,9 @@ export function TextPreviewDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={handleOpenChange}>
-			<DialogContent className="flex h-[min(80dvh,44rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
-				<DialogHeader className="flex shrink-0 flex-row items-center gap-3 border-b border-border p-4 pr-12">
-					<div className="min-w-0 flex-1">
-						<DialogTitle className="truncate" title={file.name}>
-							{file.name}
-						</DialogTitle>
-						<div className="pt-1 font-mono text-xs text-muted-foreground tabular-nums">
-							{fileExtensionTag(file.name)} · {formatBytes(file.size)}
-						</div>
-					</div>
-					<FileDownloadAction file={file} className="shrink-0" />
-				</DialogHeader>
-				<FileDownloadStatus file={file} className="shrink-0 px-4" />
-
-				<div className="min-h-0 flex-1 overflow-hidden p-4">
+			<DialogContent className="flex h-[min(80dvh,44rem)] flex-col gap-0 overflow-hidden p-4 pt-12 sm:max-w-3xl">
+				<DialogTitle className="sr-only">{file.name}</DialogTitle>
+				<div className="min-h-0 flex-1 overflow-hidden">
 					{state.status === 'loading' && (
 						<div
 							className="flex h-full items-center justify-center gap-2 text-xs text-muted-foreground"

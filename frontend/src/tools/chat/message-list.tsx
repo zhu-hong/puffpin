@@ -56,7 +56,6 @@ const MessageBubble = memo(function MessageBubble({
 				labelChars.length > 40 ? `${labelChars.slice(0, 40).join('')}…` : label
 			}
 			onResend={() => onResendMessage(message.id)}
-			className={message.kind === 'file' ? 'text-current' : undefined}
 		/>
 	) : undefined
 
