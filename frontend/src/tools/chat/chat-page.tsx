@@ -9,13 +9,7 @@ import {
 	useState,
 } from 'react'
 import { Button } from '@/components/ui/button'
-import {
-	Empty,
-	EmptyContent,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from '@/components/ui/empty'
+import { Empty, EmptyMedia } from '@/components/ui/empty'
 import { useChatStore } from '@/lib/chat-store'
 import { useUserStore } from '@/lib/user'
 import { Composer } from './composer'
@@ -228,19 +222,6 @@ export function ChatPage() {
 							<EmptyMedia>
 								<SignalBand state={state} variant="field" />
 							</EmptyMedia>
-							<EmptyHeader>
-								<EmptyTitle>还没有消息</EmptyTitle>
-							</EmptyHeader>
-							<EmptyContent>
-								<Button
-									type="button"
-									variant="outline"
-									size="sm"
-									onClick={() => composerRef.current?.focus()}
-								>
-									说第一句
-								</Button>
-							</EmptyContent>
 						</Empty>
 					) : null}
 				</div>
