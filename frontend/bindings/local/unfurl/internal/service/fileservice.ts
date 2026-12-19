@@ -48,11 +48,11 @@ export function OpenFileCacheDir(): $CancellablePromise<void> {
 }
 
 /**
- * PickFile opens the single-selection dialog and registers the chosen path
- * without copying it. Cancelling returns a zero value and no error.
+ * PickFiles 打开多选对话框并登记所选路径，不复制文件内容。
+ * 用户取消时返回空列表和 nil 错误。
  */
-export function PickFile(): $CancellablePromise<$models.PickedFile> {
-    return $Call.ByID(584718649);
+export function PickFiles(): $CancellablePromise<$models.PickedFile[] | null> {
+    return $Call.ByID(659935102);
 }
 
 /**

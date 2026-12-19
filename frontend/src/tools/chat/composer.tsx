@@ -22,7 +22,7 @@ import { useChatFileStore } from '@/lib/chat-file-store'
 import { restartChat, sendChatMessage } from '@/lib/chat-session'
 import {
 	cancelChatUpload,
-	pickAndSendFile,
+	pickAndSendFiles,
 	retryChatUpload,
 	uploadChatFile,
 } from '@/lib/chat-upload'
@@ -96,7 +96,7 @@ export function Composer({ state, error, onSent, textareaRef }: ComposerProps) {
 		}
 		if (inWails) {
 			setPicking(true)
-			void pickAndSendFile().finally(() => setPicking(false))
+			void pickAndSendFiles().finally(() => setPicking(false))
 			return
 		}
 		fileInputRef.current?.click()

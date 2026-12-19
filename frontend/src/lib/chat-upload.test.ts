@@ -1,13 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from './http-core'
 
-const { requestMock, putUploadBlobMock, sendChatFileMock, hashFileMock } =
-	vi.hoisted(() => ({
-		requestMock: vi.fn(),
-		putUploadBlobMock: vi.fn(),
-		sendChatFileMock: vi.fn(),
-		hashFileMock: vi.fn(),
-	}))
+const {
+	requestMock,
+	putUploadBlobMock,
+	sendChatFileMock,
+	hashFileMock,
+	pickFilesMock,
+	toastAddMock,
+} = vi.hoisted(() => ({
+	requestMock: vi.fn(),
+	putUploadBlobMock: vi.fn(),
+	sendChatFileMock: vi.fn(),
+	hashFileMock: vi.fn(),
+	pickFilesMock: vi.fn(),
+	toastAddMock: vi.fn(),
+}))
 
 vi.mock('./http', async () => {
 	const { ApiError } = await import('./http-core')
@@ -32,12 +40,16 @@ vi.mock('./chat-hash-plan', async (importOriginal) => {
 	}
 })
 vi.mock('@/components/ui/toast', () => ({
-	toast: { add: vi.fn() },
+	toast: { add: (...args: unknown[]) => toastAddMock(...args) },
+}))
+vi.mock('../../bindings/local/unfurl/internal/service/fileservice', () => ({
+	PickFiles: (...args: unknown[]) => pickFilesMock(...args),
 }))
 
 import { useChatFileStore } from './chat-file-store'
 import {
 	cancelChatUpload,
+	pickAndSendFiles,
 	retryChatUpload,
 	uploadChatFile,
 } from './chat-upload'
@@ -130,6 +142,10 @@ function makeFile(
 	})
 }
 
+function pickedFile(id: string, name: string, size: number) {
+	return { ID: id, Name: name, Size: size, Mime: 'text/plain' }
+}
+
 async function waitFor(check: () => boolean, timeout = 4000): Promise<void> {
 	const started = Date.now()
 	while (Date.now() - started < timeout) {
@@ -198,6 +214,8 @@ describe('chat-upload', () => {
 		putUploadBlobMock.mockReset()
 		sendChatFileMock.mockReset()
 		hashFileMock.mockReset()
+		pickFilesMock.mockReset()
+		toastAddMock.mockReset()
 		sendChatFileMock.mockReturnValue(true)
 		hashFileMock.mockResolvedValue(HASH)
 		mockPut(async () => {})
@@ -877,4 +895,50 @@ describe('chat-upload', () => {
 			expect(hashed.chunks).toContain(blob)
 		}
 	})
+
+	it('Wails 选择多个文件时按顺序逐个发送', async () => {
+		vi.stubGlobal('hasWails', true)
+		pickFilesMock.mockResolvedValue([
+			pickedFile('file-1', 'a.txt', 1),
+			pickedFile('file-2', 'b.txt', 2),
+		])
+
+		await pickAndSendFiles()
+
+		expect(pickFilesMock).toHaveBeenCalledTimes(1)
+		expect(sendChatFileMock.mock.calls).toEqual([['file-1'], ['file-2']])
+		expect(toastAddMock).not.toHaveBeenCalled()
+	})
+
+	it('Wails 多选后中途发送失败只提示一次并停止发送后续文件', async () => {
+		vi.stubGlobal('hasWails', true)
+		pickFilesMock.mockResolvedValue([
+			pickedFile('file-1', 'a.txt', 1),
+			pickedFile('file-2', 'b.txt', 2),
+			pickedFile('file-3', 'c.txt', 3),
+		])
+		sendChatFileMock.mockImplementation((id: string) => id !== 'file-2')
+
+		await pickAndSendFiles()
+
+		expect(sendChatFileMock.mock.calls).toEqual([['file-1'], ['file-2']])
+		expect(toastAddMock).toHaveBeenCalledTimes(1)
+		expect(toastAddMock).toHaveBeenCalledWith({
+			type: 'error',
+			title: '文件未发送：连接已断开',
+		})
+	})
+
+	it.each([null, []])(
+		'Wails 取消多选返回 %j 时不发送文件也不提示错误',
+		async (result) => {
+			vi.stubGlobal('hasWails', true)
+			pickFilesMock.mockResolvedValue(result)
+
+			await pickAndSendFiles()
+
+			expect(sendChatFileMock).not.toHaveBeenCalled()
+			expect(toastAddMock).not.toHaveBeenCalled()
+		},
+	)
 })

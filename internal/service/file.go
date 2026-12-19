@@ -35,21 +35,45 @@ type PickedFile struct {
 	Mime string
 }
 
-// PickFile opens the single-selection dialog and registers the chosen path
-// without copying it. Cancelling returns a zero value and no error.
-func (s *FileService) PickFile() (PickedFile, error) {
-	path, err := s.app.Dialog.OpenFile().SetTitle("选择文件").PromptForSingleSelection()
+// PickFiles 打开多选对话框并登记所选路径，不复制文件内容。
+// 用户取消时返回空列表和 nil 错误。
+func (s *FileService) PickFiles() ([]PickedFile, error) {
+	return s.pickFiles(func() ([]string, error) {
+		return s.app.Dialog.OpenFile().SetTitle("选择文件").PromptForMultipleSelection()
+	})
+}
+
+// pickFiles 执行对话框并把选择结果登记为 linked 文件。
+// dialog 由调用方提供，测试无需打开原生对话框。
+func (s *FileService) pickFiles(dialog func() ([]string, error)) ([]PickedFile, error) {
+	paths, err := dialog()
 	if err != nil {
-		return PickedFile{}, fmt.Errorf("打开文件对话框失败：%w", err)
+		if wailsDialogCancelled(err) {
+			return []PickedFile{}, nil
+		}
+		return nil, fmt.Errorf("打开文件对话框失败：%w", err)
 	}
-	if path == "" {
-		return PickedFile{}, nil
+	picked := make([]PickedFile, 0, len(paths))
+	for _, path := range paths {
+		file, err := s.files.RegisterLinked(path)
+		if err != nil {
+			return nil, fileErrorMessage(err)
+		}
+		picked = append(picked, PickedFile{
+			ID:   file.ID,
+			Name: file.Name,
+			Size: file.Size,
+			Mime: file.Mime,
+		})
 	}
-	file, err := s.files.RegisterLinked(path)
-	if err != nil {
-		return PickedFile{}, fileErrorMessage(err)
-	}
-	return PickedFile{ID: file.ID, Name: file.Name, Size: file.Size, Mime: file.Mime}, nil
+	return picked, nil
+}
+
+// wailsDialogCancelled 判断 Wails 文件对话框返回的错误是否表示用户取消。
+// Wails v3.1.0 的 Windows 实现返回内部 cfd.ErrorCancelled（"cancelled by user"），
+// macOS 则返回空选择；cfd 是 Wails 内部包，无法 errors.Is，只能按错误文本判断。
+func wailsDialogCancelled(err error) bool {
+	return err != nil && err.Error() == "cancelled by user"
 }
 
 // DownloadStart is returned after the save dialog confirmed a path and the
@@ -70,8 +94,18 @@ func (s *FileService) StartDownload(rawURL, name string) (DownloadStart, error) 
 	if suggested == "" || suggested == "." || suggested == string(filepath.Separator) {
 		suggested = "download"
 	}
-	path, err := s.app.Dialog.SaveFile().SetFilename(suggested).PromptForSingleSelection()
+	return s.startDownload(rawURL, func() (string, error) {
+		return s.app.Dialog.SaveFile().SetFilename(suggested).PromptForSingleSelection()
+	})
+}
+
+// startDownload 确认保存路径后启动后台下载；dialog 由调用方提供，测试无需打开原生对话框。
+func (s *FileService) startDownload(rawURL string, dialog func() (string, error)) (DownloadStart, error) {
+	path, err := dialog()
 	if err != nil {
+		if wailsDialogCancelled(err) {
+			return DownloadStart{}, nil
+		}
 		return DownloadStart{}, fmt.Errorf("打开保存对话框失败：%w", err)
 	}
 	if path == "" {

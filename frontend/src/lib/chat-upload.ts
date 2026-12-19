@@ -627,21 +627,21 @@ export function cancelChatUpload(id: string): void {
 	pump()
 }
 
-// pickAndSendFile 只在 Wails 窗口里可用：原生对话框登记原路径，再发 fileId。
-export async function pickAndSendFile(): Promise<void> {
+// pickAndSendFiles 只在 Wails 窗口里可用：原生对话框登记多个原路径，再逐个发 fileId。
+export async function pickAndSendFiles(): Promise<void> {
 	if (typeof hasWails === 'undefined' || !hasWails) {
 		return
 	}
 	try {
-		const { PickFile } = await import(
+		const { PickFiles } = await import(
 			'../../bindings/local/unfurl/internal/service/fileservice'
 		)
-		const picked = await PickFile()
-		if (!picked.ID) {
-			return
-		}
-		if (!sendChatFile(picked.ID)) {
-			toast.add({ type: 'error', title: '文件未发送：连接已断开' })
+		const picked = await PickFiles()
+		for (const file of picked ?? []) {
+			if (!sendChatFile(file.ID)) {
+				toast.add({ type: 'error', title: '文件未发送：连接已断开' })
+				return
+			}
 		}
 	} catch (cause) {
 		console.error('chat: 选择文件失败', cause)
