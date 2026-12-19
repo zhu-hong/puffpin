@@ -66,11 +66,6 @@ export function HttpsSection() {
 									下载 CA 证书
 								</Button>
 							)}
-							<p className="text-xs text-muted-foreground">
-								在访问设备上安装并信任 CA 证书后，打开 HTTPS 地址。macOS
-								需在钥匙串访问里把该 CA 设为「始终信任」；iOS
-								还需要在「证书信任设置」里开启完全信任。
-							</p>
 						</div>
 					</SettingsGroup>
 					<SettingsGroup>
