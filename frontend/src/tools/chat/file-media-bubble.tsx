@@ -75,6 +75,34 @@ export function ImageFileBubble({
 }: ImageFileBubbleProps) {
 	const [state, setState] = useState<MediaState>('loading')
 	const enterClass = useMessageEnterClass()
+	const imgRef = useRef<HTMLImageElement>(null)
+
+	// WKWebView 里图片事件可能在 React 订阅前就发生；和视频一样直接挂原生监听，
+	// 并在挂载后补查 complete/naturalWidth，避免加载态一直盖着。
+	useEffect(() => {
+		if (state === 'failed') {
+			return
+		}
+		const img = imgRef.current
+		if (!img) {
+			return
+		}
+		const onReady = () => setState('ready')
+		const onError = () => setState('failed')
+		img.addEventListener('load', onReady)
+		img.addEventListener('error', onError)
+		if (img.complete) {
+			if (img.naturalWidth > 0) {
+				onReady()
+			} else {
+				onError()
+			}
+		}
+		return () => {
+			img.removeEventListener('load', onReady)
+			img.removeEventListener('error', onError)
+		}
+	}, [state])
 
 	if (state === 'failed') {
 		return (
@@ -82,6 +110,7 @@ export function ImageFileBubble({
 				file={file}
 				own={own}
 				tail={tail}
+				note="无法加载"
 				dragHandle={dragHandle}
 			/>
 		)
@@ -100,12 +129,11 @@ export function ImageFileBubble({
 				</span>
 			)}
 			<img
+				ref={imgRef}
 				src={file.url}
 				alt={file.name}
 				loading="lazy"
 				decoding="async"
-				onLoad={() => setState('ready')}
-				onError={() => setState('failed')}
 				className={cn(
 					'block max-h-72 max-w-full object-contain',
 					state === 'loading' && 'opacity-0',
