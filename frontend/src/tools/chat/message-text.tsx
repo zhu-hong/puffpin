@@ -74,12 +74,13 @@ export function TextMessage({
 					{foldable && (
 						<Button
 							type="button"
-							variant="ghost"
+							// link 变体没有悬停底色，避免 ghost 的 dark:hover:bg-muted/50 漏成灰底胶囊。
+							variant="link"
 							size="xs"
 							data-slot="message-fold-toggle"
 							aria-expanded={!folded}
 							aria-controls={textId}
-							className="mt-1.5 h-auto justify-start gap-1 px-0 py-0 text-xs text-inherit underline-offset-4 hover:bg-transparent hover:text-inherit hover:underline aria-expanded:bg-transparent aria-expanded:text-inherit"
+							className="mt-1.5 h-auto justify-start gap-1 px-0 py-0 text-xs text-inherit"
 							onClick={() => setFolded((value) => !value)}
 						>
 							{folded ? (
