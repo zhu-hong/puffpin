@@ -14,7 +14,6 @@ Wails v3 + Go，React 19 + TS + Vite + Tailwind v4 + shadcn/ui（Base UI）。�
 ## 开发
 
 - 前端用 pnpm，没有 npm。
-- 网络超时加代理：`http_proxy=http://127.0.0.1:7890 https_proxy=http://127.0.0.1:7890`。
 
 ```sh
 wails3 dev                            # bin/unfurl.dev.app，端口 9245
