@@ -12,7 +12,7 @@ A framework for building ui, components and design systems. Components are added
 
 ## Current Project Context
 
-DSH 不会自动注入命令输出。需要项目状态时，先在 `frontend/` 里运行：
+命令输出不会自动注入上下文。需要项目状态时，先在 `frontend/` 里运行：
 
 ```sh
 pnpm dlx shadcn@latest info --json

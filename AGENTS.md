@@ -44,7 +44,7 @@ wails3 build GOOS=windows GOARCH=amd64  # bin/unfurl.exe，x86-64 便携版，CG
 - 项目用的是 shadcn 的 Base UI 版本（`components.json` 里 style 为 `base-nova`），不是 Radix：组合用 `render` 不用 `asChild`，toast 用 `toast.add()`，写法照已装组件和 Base UI 文档来。新组件保持和现有组件同一套颜色、圆角、间距、尺寸，不另造风格。
 - 密度由 `html[data-density]` 控制，compact 会把 Tailwind 的 `--spacing` 调到 0.2rem，同时缩小 `--text-*` 字号。新组件用 spacing 和 text-* 工具类，别写死像素或字号，否则不跟随密度。
 - bindings 由 wails3 生成，不手改；后端加服务后重新生成，并同步前端 import。
-- 项目级 skill 在 `.dsh/skills/`（`go-clean-arch`、`shadcn`、`wails-mcp`），只对本仓库生效；`shadcn` 需要项目状态时手动跑 `shadcn info --json`。
+- 项目级 skill 在 `.agents/skills/`（`go-clean-arch`、`shadcn`、`wails-mcp`），只对本仓库生效；`shadcn` 需要项目状态时手动跑 `shadcn info --json`。
 - 完成即收口：已完成的 plan 直接删除；已完成的 spec 删掉过时的过程内容、收敛成结论，并在开头标一行「状态：已实施（YYYY-MM-DD）」。
 
 ## 交互

@@ -30,31 +30,27 @@ macOS 上产出的是 `bin/unfurl` 裸二进制，不是 `bin/unfurl.app`（app 
 
 - Claude Code：`claude mcp add --transport http unfurl http://127.0.0.1:9099/mcp`
 - 任意 MCP 客户端：transport 选 streamable HTTP，URL 同上。loopback 且没设 token 时无需认证。
-- DSH：需要启用一个指向该 URL 的 `@deepseek-ai/dsh-mcp-client` 配置（config-only bundle，走 DSH 的插件安装流程，或加到 profile 的 patch 层）。插件 config 形如：
+- 需要写配置文件时，把 `unfurl` 配成 streamable HTTP server；设了 token 时加 `Authorization: Bearer <token>` 请求头：
 
-```yaml
-- insert:
-    - id: unfurl-mcp
-      name: '@deepseek-ai/dsh-mcp-client'
-      config:
-        serverName: unfurl
-        transport: streamable-http
-        url: http://127.0.0.1:9099/mcp
-        failOnStartupError: true
+```json
+{
+  "mcpServers": {
+    "unfurl": {
+      "type": "http",
+      "url": "http://127.0.0.1:9099/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
+    }
+  }
+}
 ```
 
-先启动应用，再让 DSH 连接；`failOnStartupError` 默认 `false`，连接失败时插件照样启动、只是没有工具，设成 `true` 会直接报插件激活失败。这一步会改用户 profile，先跟用户确认，新会话生效。
+先启动应用，再让客户端连接。不同客户端的配置字段名略有差异，按各自文档调整。
 
-工具名带命名空间前缀：DSH 会显示成 `mcp__<serverName>__<tool>`，示例配置下是 `mcp__unfurl__app_info`、`mcp__unfurl__dom_query`；Claude Code 这类客户端也用同样的前缀风格。裸名 `app_info` 只是 MCP 协议层的名字，具体以客户端工具列表为准。设了 token 时 DSH 配置加：
-
-```yaml
-        headers:
-          Authorization: 'Bearer <token>'
-```
+工具名带命名空间前缀：多数客户端会显示成 `mcp__<serverName>__<tool>`，示例配置下是 `mcp__unfurl__app_info`、`mcp__unfurl__dom_query`。裸名 `app_info` 只是 MCP 协议层的名字，具体以客户端工具列表为准。
 
 ## 工具
 
-下表是 MCP 协议里的裸名；DSH 里按上面的规则加前缀。
+下表是 MCP 协议里的裸名；客户端里按上面的规则加前缀。
 
 | 工具 | 用途 | 关键参数 |
 | --- | --- | --- |
@@ -154,7 +150,7 @@ return { text: el?.textContent, visible: !!el && el.offsetParent !== null };
 - 日志没有 `MCP server started`：确认 `WAILS_MCP=1` 传给了 `wails3` 进程，并看应用日志而不是 Vite 日志。production 构建本来就不打日志，改用 `curl http://127.0.0.1:9099/`。
 - 应用启动失败，报 `mcp: failed to listen`：9099 被占用。换 `WAILS_MCP_PORT=9200`，或设 `WAILS_MCP_PORT=0` 用随机端口。
 - 连不上：先 `curl http://127.0.0.1:9099/` 看状态 JSON，再检查客户端 transport 是不是 streamable HTTP。
-- DSH 里没有 `mcp__unfurl__*` 工具：确认应用先启动、插件配置在新会话里生效，`failOnStartupError: true` 时看 DSH 的插件启动错误。
+- 客户端里没有 `mcp__unfurl__*` 工具：确认应用先启动、MCP 配置已生效，连接失败时看应用日志里的 MCP 错误。
 - 页面空白或元素找不到：dev 前端可能还没编译完，等 Vite 就绪再操作，确认 URL 是 `/`。
 - 点击无反应：元素可能被遮挡或不在视口。用 `selector` 让工具滚入视口，或用 `screenshot_dom` 看实际布局。
 - 工具名不存在：确认连的是应用内 9099，不是 `wails3 mcp` CLI，那是项目生命周期的另一套工具。
