@@ -114,10 +114,11 @@ func main() {
 		URL:              "/",
 	})
 
-	// 尽早打开 WebKit 的 inspector 开关。生产构建和非 macOS 平台是空实现。
+	// 尽早打开 WebKit 的 inspector 开关。非 macOS，以及未带 devtools 标签的
+	// 生产构建是空实现。
 	devtools.Enable()
 
-	// 注册 macOS 系统菜单栏。Windows 没有全局菜单，这里是空实现。
+	// 注册 macOS 系统菜单栏。非 macOS 或 server 构建是空实现；Windows 没有全局菜单。
 	appmenu.Setup(app)
 
 	// Register the tray icon, its menu, and the hide-on-close hook.
@@ -232,7 +233,7 @@ func main() {
 	// Run the application. This blocks until the application has been exited.
 	err = app.Run()
 
-	// log.Fatal 会跳过 defer，所以错误路径先显式清理再退出。
+	// os.Exit 会跳过 defer，所以错误路径先显式清理再退出。
 	if err != nil {
 		shutdownHTTP()
 		log.Printf("application exited with error: %v", err)

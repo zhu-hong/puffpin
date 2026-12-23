@@ -63,14 +63,6 @@ Wails 窗口固定用 `http://127.0.0.1:12138` 调本机接口；局域网浏览
 - 新增 `frontend/src/components/settings/sections/https-section.tsx`、`frontend/src/lib/https.ts`、`frontend/src/lib/https.test.ts`；修改 `frontend/src/components/settings/registry.tsx`、`frontend/src/components/settings/settings-group.tsx`（`title` 改为可选）、`frontend/src/index.css` 和前端依赖（`qrcode.react@4.2.0`）
 - 本设计文档
 
-## 验证结果
+## 验证边界
 
-- 证书管理器单测覆盖首次生成、重复加载复用 CA、服务器证书复用、SAN 变化重签、临期重签、服务器证书损坏后重建、CA 文件缺失一半或证书与私钥不匹配时报错且不静默换 CA。
-- TLS Server 测试用本地 CA 做根证书真实发起 HTTPS 请求成功，同时在同一地址上发明文 HTTP 也能进入 handler；有连接连上后不发送任何数据时，其他连接仍能正常完成请求。
-- API 测试覆盖 `/api/https` 的地址拼装、无局域网地址时为空、CA 证书内容与响应头；`api/protocol_test.go` 的路由覆盖通过；TLS 请求下 `requestBaseURL` 为 https。
-- `go test -count=1 ./...` 全部通过；`go vet ./...` 无输出；`go build ./...` 通过。macOS 链接器关于 deployment target 的 warning 是仓库原有基线。
-- `wails3 package` 生成 `bin/unfurl.app`；`wails3 build GOOS=windows GOARCH=amd64` 生成 `bin/unfurl.exe`，都成功。
-- `pnpm format`、`pnpm typecheck`、`pnpm test`、`pnpm build` 通过。
-- 集成测试用真实 `localcert`、`api.NewRouter`、`server.NewTLS` 在临时端口起一个 Server：HTTPS 请求 `/api/https`、`/`、`/api/https/ca.crt` 成功，同一地址的明文 HTTP 请求 `/api/https` 也成功（`main_https_test.go`）。
-- 在无头 Chrome 里打开开发服务器检查设置弹窗：桌面 1000×618 和 390×844 下 HTTPS 分区内容都不滚动，顺序是下载按钮、说明、地址、二维码，内容区没有“局域网地址”或“证书配置”标题；复制按钮紧贴 URL 右侧（间距 2px、垂直中心对齐），二维码左边缘与地址文本、内容区左边缘对齐（偏差 0）；对话框文本里没有“在浏览器打开”，按钮仍有 `aria-label`。柔光的脉冲动画名是 `pulse`（2s），模拟 `prefers-reduced-motion: reduce` 后动画名变为 `none`；用真实鼠标事件点复制按钮后，`aria-label` 变成“已复制 HTTPS 地址”，1.5 秒后恢复。二维码 SVG 正确渲染，尺寸为 128px（紧凑密度），`viewBox` 为 29 个模块。
-- 重启后的 Unfurl 只在 12138 上监听，`/api/https` 返回 `https://192.168.2.100:12138`。真机安装 CA、iOS「证书信任设置」和手机浏览器交互未验证。
+真机安装 CA、iOS「证书信任设置」和手机浏览器交互未验证；这些步骤不能由本地证书单测或无头浏览器替代。

@@ -2,17 +2,11 @@
 
 状态：已实施（2026-12-13）
 
-2026-12-19 视觉更新：视觉与动效（气泡、输入区、信号带、长消息折叠、空态）自本日起由 [同频「折角信号」聊天 UI 重构设计](2026-12-19-chat-signal-field-design.md) 取代；本文的消息、滚动和文件传输约束继续有效。
-
-2026-12-19 更新：聊天时间线里的「X 加入了聊天 / X 离开了聊天」系统提示已删除。`members` 帧只更新成员表；成员加入、离开仍通过成员表广播和右下角面板反映。
-
-2026-12-19 滚动更新：滚动区由页面自管改为 shadcn 的 `MessageScroller`（`@shadcn/react`）。
-
-2026-12-20 滚动宽度更新：聊天页启用 `fullBleed`，`MessageScroller` 铺满右侧内容区，滚动条贴内容区最右；消息列和输入区仍共用 `max-w-2xl` 居中列。
+视觉与动效由 [同频「折角信号」聊天 UI 重构设计](2026-12-19-chat-signal-field-design.md) 规定；本文保留消息生命周期、分组、滚动和平台行为。
 
 ## 意图
 
-传输层已经能连 `/api/chat/ws` 收发文本，但没有可看的界面。这一版把消息接到 `同频` 工具页：同一网段的设备打开页面，收发文字；点右下角圆点看在线成员和连接状态。只做文字，不做文件。
+`同频` 工具页把 `/api/chat/ws` 的文字和文件消息接入同一时间线；右下角圆点显示在线成员和连接状态。文件预览、拖放和重发分别由独立设计规定。
 
 ## 目标
 
@@ -24,30 +18,23 @@
 
 ## 非目标
 
-- 文件消息、图片、语音。
+- 语音消息；文件消息及其预览由独立设计规定。
 - 消息落盘、历史回放、离线消息。
 - 私聊、多房间、成员管理、改名 UI。
 - 未读角标、系统通知、链接预览、消息搜索。
-- 新的视觉系统：颜色、字号、间距全部复用现有 token。
+- 视觉系统以「折角信号」文档为准；颜色、字号、间距复用现有 token。
 
 ## 约束
 
 - 后端不改。协议、帧格式、`createChat` 的签名保持 2026-12-09 的设计。
-- 聊天行、气泡、时间分隔、空态用 shadcn 的 `Message`、`Bubble`、`Marker`、`Empty`；输入用 `Textarea` 和 `Button`；头像用 `UserAvatar`。不手写气泡、分隔线和空态。
+- 聊天行和气泡用 shadcn 的 `Message`、`Bubble`，滚动用 `MessageScroller`；输入用 `Textarea` 和 `Button`；头像用 `UserAvatar`。视觉细节见「折角信号」文档。
 - 颜色只用 `index.css` 的语义变量；尺寸和字号用 spacing、text-*，跟随 `html[data-density]`。
 - 界面不写介绍性文字；只有状态、错误、空态和输入提示。
 - 只用文字和现有图标，不引入新依赖。
 
-## 方案
+## 页面结构
 
-做成 `/tools/chat` 工具页，工具页新增 `layout: 'fill'`、`fullBleed` 和 `hideHeader`：聊天页去掉顶部图标和标题，滚动区占满剩余高度和内容区宽度，聊天自己管滚动；消息列和输入区仍居中。
-
-不选另外两条路：
-
-- 右下角状态点展开浮层：手机上高度不够，且会和状态点本身抢位置；侧栏入口和「同频」这个名字也用不上。
-- 独立全屏路由：要复制壳层、侧栏和命令面板，和现有工具的组织方式不一致。
-
-组件：`Message`、`Bubble`、`Marker`、`Empty` 用 shadcn registry 装入。2026-12-19 续改后滚动容器用 `MessageScroller`（安装 `@shadcn/react` 与 `message-scroller.tsx`，保留项目里改过的 `button.tsx`）；贴底、回到底部和新消息跟随由它接管，`chat-page.tsx` 只保留计数和 Activity 复显需要的快照。
+聊天页使用 `layout: 'fill'`、`fullBleed` 和 `hideHeader`。滚动区由 shadcn `MessageScroller` 接管，铺满右侧内容区；消息列和输入区仍共用 `max-w-2xl` 居中列。贴底、回到底部和新消息跟随由 `MessageScroller` 负责，页面只保留计数和 Activity 复显需要的快照。
 
 ## 交互
 
@@ -62,10 +49,9 @@
 ### 分组与时间
 
 - 同一发送者、相邻消息间隔小于 5 分钟合为一组。
-- 每条分组前的第一条消息显示时间分隔；首条总是显示。
-- 时间分隔在当天显示 `HH:mm`，跨天显示 `M月D日 HH:mm`。
-- 别人只显示 24px 头像，发送人名称放在头像 hover 的 tooltip 里，不再显示名字行；头像跟在每组最后一条气泡旁，以最后一条气泡底边为基准上移 6px（`-translate-y-1.5`，跟随密度）。
-- 自己的组不显示头像和名字，靠右对齐和主色区分。
+- 时间在组末元信息中显示：收到消息为「发送者 · 时间」，自己的消息只有时间；当天显示 `HH:mm`，跨天显示 `M月D日 HH:mm`。
+- 别人只显示 24px 头像，发送人名称同时保留在头像 hover 的 tooltip 里；头像跟在每组最后一条气泡旁。
+- 自己的组不显示头像，靠右对齐和纸墨关系区分。
 
 ### 滚动
 
@@ -105,18 +91,14 @@
 
 ## 视觉
 
-- 自己的消息用 `Bubble variant="default"`（主色），别人的用 `variant="muted"`；圆角和换行由 Bubble 自带，内边距收紧到 `px-2 py-1`。
-- 时间分隔用 `Marker variant="separator"`；空态用 `Empty`，带图标、标题和动作，不手写空白块。
-- 时间、计数：`text-xs text-muted-foreground`；错误：`text-destructive`。
-- 整页只有自己的气泡和发送按钮用强调色，其余靠边框和静音色；不铺卡片、不加阴影。
-- 输入框是唯一带边框的容器，聚焦时才有 ring；发送按钮是独立的 `h-10` 实心方块，单行时和输入框同高，多行时贴住输入框底部。
+视觉细节由 [同频「折角信号」聊天 UI 重构设计](2026-12-19-chat-signal-field-design.md) 规定：纸墨反转的文字气泡、组末元信息、折角、信号带、长消息默认收起和纯待机波空态。颜色只用语义 token；时间、计数用 `text-xs text-muted-foreground`，错误用 `text-destructive`；不铺卡片、不加阴影。
 
 ## 文件
 
 - `frontend/src/tools/registry.ts`：登记 `chat` / `同频` / `近场` / `MessagesSquare` / `fill` / `fullBleed` / `hideHeader`。
 - `frontend/src/tools/chat/index.ts`：默认导出页面。
 - `frontend/src/tools/chat/chat-page.tsx`：页面结构、时间线、store 读取、滚动、输入区居中列和空态。
-- `frontend/src/tools/chat/message-list.tsx`：分组、气泡、时间分隔和消息居中列。
+- `frontend/src/tools/chat/message-list.tsx`：分组、气泡、组末元信息和消息居中列。
 - `frontend/src/tools/chat/chat-column.ts`：消息列和输入区共用的居中列宽 class。
 - `frontend/src/tools/chat/composer.tsx`：输入、发送、状态行、字数。
 - `frontend/src/tools/chat/messages.ts`：时间线、分组、时间、字数的纯函数；`messages.test.ts` 是单测。
@@ -125,7 +107,7 @@
 - `frontend/src/lib/chat-store.ts`：`entries` 和 `appendMessage`。
 - `frontend/src/lib/chat-session.ts`：把消息写入 store。
 - `frontend/src/lib/chat.ts`：导出 `CHAT_TEXT_LIMIT`。
-- `frontend/src/components/ui/message.tsx`、`bubble.tsx`、`marker.tsx`、`empty.tsx`：shadcn 组件，由 registry 装入。
+- `frontend/src/components/ui/message.tsx`、`bubble.tsx`、`empty.tsx`、`message-scroller.tsx`：shadcn 组件。
 
 ## 验收
 
@@ -138,15 +120,10 @@
 - 2000 字边界：1999 字可发，2001 字禁用；中文输入法选词按 Enter 不误发。
 - 375px 宽度下输入区可用，无横向溢出；圆点在右下角，和其他页面一致。
 - 聊天页滚动区域铺满右侧内容区，滚动条贴内容区最右边；消息列和输入区保持居中且左右对齐；触摸板等其它全屏工具仍保持原来的居中列宽。
-- `pnpm typecheck`、`pnpm test`、`pnpm format`、`pnpm build` 全部通过，无 warning。
 
-## 验证结果
+## 验证边界
 
-`pnpm typecheck`、`pnpm test`（43 个用例）、`pnpm format`、`pnpm build` 通过。Wails 窗口 + Node WS 客户端手动过双向收发、断线/顶号重连、切页后消息保留与滚动位置、IME、2000 字限制、375px 布局、圆点面板、头像 tooltip、明暗主题。
-
-未验证：Windows 实机；真实网络闪断（用同一身份顶替覆盖了 `closed` 状态和重连路径）。
-
-2026-12-20 滚动区全宽更新后复验：`pnpm format`、`pnpm typecheck`、全量前端单测、`pnpm build` 通过；Chrome 普通浏览器和 macOS／Windows Wails 环境模拟下，滚动区铺满内容区、自动贴底、上翻和「回到底部」均通过。
+Windows 实机和真实网络闪断未验证；断线状态与重连路径由同一身份顶替及自动化测试覆盖。
 
 ## 与既有设计的关系
 

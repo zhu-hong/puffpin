@@ -2,33 +2,22 @@
 
 状态：已实施（2026-12-09）
 
-2026-12-13 更新：聊天页已接上（见 `2026-12-13-chat-ui-design.md`）。客户端消息改为写入 store、本次运行保留最近 200 条，连接模块不再保留订阅器。
-
-2026-12-18 更新：WebSocket 路径统一为 `/api/chat/ws`，与触摸板端点保持同一风格。
-
-2026-12-19 更新：`members` 帧去掉 `notice` 字段，加入、离开和改名只广播成员快照；聊天时间线不再追加「加入了聊天 / 离开了聊天」系统提示。
-
-2026-12-19 更新：文件帧与上传协议已实施（见 `2026-12-19-chat-file-transfer-design.md`）。上行接受 `kind: "file"` + `fileId`，文件 URL 是 `/api/chat/files/<id>/content`，`createChat` 的句柄多了 `sendFile(fileId)`。
-
-2026-12-20 更新：下行文件帧的 `file.url` 只发相对路径，前端收到时按当前 `API_BASE` 拼成完整地址；不再按发送端的握手协议生成绝对地址，避免 HTTPS 页面拿到 http 链接被拦截。
-
 ## 意图
 
-给 Unfurl 加一个局域网文本消息的传输层：同一网段的设备连 `ws://<本机IP>:12138/api/chat/ws`，进同一个房间互发文本。这一版做后端、前端连接模块和右下角连接状态点，聊天页面以后再接。
+Unfurl 的局域网聊天使用同一个单房间 WebSocket：同一网段的设备连接 `ws://<本机IP>:12138/api/chat/ws`，互发文字和文件消息。本文规定传输、成员和连接生命周期；页面行为见聊天 UI 文档，文件上传见文件传输文档。
 
 ## 目标
 
 - 后端提供完整可用的单房间 WS 端点，多人连上能实时收发文本，能看到成员上下线。
-- 前端提供一个不渲染任何东西的连接模块：建连、断线重连、收发回调、状态回调。
+- 前端连接模块负责建连、断线重连、收发回调和状态回调；聊天页与右下角连接状态点共用这份状态。
 - 后端把 `coder/websocket` 提为直接依赖；前端只新增 `nanoid`，因为局域网 `http://` 不是安全上下文，`crypto.randomUUID` 不存在。
-- 消息收到就广播，不留任何副本：不落盘、不缓存、不回放。重启、重连、断线期间的消息都看不到。
+- 服务端收到消息就广播，不留任何副本：不落盘、不缓存、不回放。重启、重连、断线期间的消息都看不到；客户端仅在本次运行保留最近 200 条。
 
 ## 非目标
 
-- 不做聊天页面、输入框、消息气泡，也不注册工具入口。成员只出现在右下角状态点的面板里，不做完整成员页。`frontend/src/tools/` 和 `registry.ts` 不动。
-- 不改 `$toolId.tsx` 的容器，不给 `Tool` 加布局字段。壳层和侧边栏对所有访客照旧。
+- 不做完整成员页；成员只出现在右下角状态点的面板里。
 - 连接在应用入口建立，所以每个打开的页面都是一个成员、占一个名额；没有退出入口（要断只能关页面）。
-- 不支持多房间、私聊、历史消息、图片/文件、已读回执、设备发现（mDNS）。
+- 不支持多房间、私聊、历史消息、已读回执、设备发现（mDNS）；文件传输由独立设计规定。
 - 不做账号体系。身份是前端生成的 ID，昵称只是显示名，同网段任何人都能进。
 
 ## 约束
@@ -38,11 +27,11 @@
 - 新增 `/api` 路由必须登记进 `api/protocol_test.go` 的 `apiEndpoints`。
 - 连接来自 `http.Server` hijack，`Shutdown` 不会关闭它们，退出时必须显式关闭 Hub。
 - gin 的 `recoveryMiddleware` 在连接升级后写不出 500，WS handler 内部要自己 recover。
-- 前端没有测试框架，连接模块只能靠 `pnpm typecheck` 和手写调试脚本验证。
+- 前端连接和消息处理使用 Vitest 覆盖，不依赖临时调试脚本作为长期验证手段。
 
-## 选型
+## 依赖
 
-`coder/websocket` v1.8.15（Wails 间接引入，已升为直接依赖）加自写 Hub。它 context 驱动、`Accept` 直接收 `c.Writer`、自带 ping/pong 和 `SetReadLimit`，Hub 约 150 行。gorilla/websocket 已过维护期、无 context、并发写要自己管；melody、centrifugo 这类现成框架对单房间文本消息只会增加依赖。消息用 JSON text frame，二进制编码在这个场景没有收益。
+WebSocket 使用 `coder/websocket`，具体版本以 `go.mod` 为准；前端身份 ID 使用 `nanoid`。消息使用 JSON text frame。
 
 ## 实现决定
 
@@ -111,7 +100,7 @@
 两个文件，都不依赖 React、不渲染任何东西：
 
 - `frontend/src/lib/chat.ts`：`createChat` 工厂，一条连接的全部状态机。
-- `frontend/src/lib/chat-session.ts`：应用级单例，`startChat()` 在 `main.tsx` 启动时调用一次，和当前路由无关；对外提供 `subscribeChatMessages`、`sendChatMessage`、`startChat`、`restartChat`、`stopChat`。
+- `frontend/src/lib/chat-session.ts`：应用级单例，`startChat()` 在 `main.tsx` 启动时调用一次，和当前路由无关；对外提供 `sendChatMessage`、`sendChatFile`、`startChat`、`restartChat`。
 - `frontend/src/lib/chat-store.ts`：zustand store，保存 `state`、`error`、`members` 和 `entries`，状态点和聊天页共读这一份。
 - `frontend/src/components/layout/chat-status.tsx`：右下角状态点，挂在 `AppShell` 里。
 
@@ -152,32 +141,16 @@ export function createChat(options: {
 
 点击圆点打开 Popover：状态文案、「其余成员」和人数、错误原因，以及 `closed` 时的「重新连接」按钮。自己不出现在列表里，状态行也不显示自己的昵称。不弹 toast，状态变化只体现在颜色上。
 
-### 不在这一版做
+### 页面边界
 
-- 聊天页面、消息气泡和输入框。
-- 完整成员页；成员只出现在状态点面板里。
-- 局域网 IP 清单展示、消息持久化。
-- 非回环访问时隐藏侧边栏或其他工具——那是另一份需求，和聊天无关。
+- 不做完整成员页；成员只出现在状态点面板里。
+- 不做局域网 IP 清单展示和服务端消息持久化。
+- 非回环访问时隐藏侧边栏或其他工具不属于聊天传输范围。
 
-## 协议文档
+## 客户端与文件消息
 
-`/api/chat/ws` 成功时是 101，既不是 2xx 也不是错误信封，是现有响应协议里的第三类响应。在 `docs/superpowers/specs/2026-12-05-api-response-protocol-design.md` 加一小节「WebSocket 升级例外」，并在 `AGENTS.md` 的响应协议段落补一句，免得以后有人把 101 当成违规改掉。
-
-## 测试
-
-- `internal/usecase/chat`：两个客户端加入后广播都能收到；`Leave` 后 `members` 不再包含；慢消费者被移出且不影响其他人；`Close` 后所有连接被关；同一 ID 重连顶替旧连接；收到消息后不保留任何副本，断开重连拿不到旧消息。
-- `api/ws_test.go`：`httptest.NewServer` + `websocket.Dial` 走真实握手，断言收到 `welcome`、发一条文字消息后双方都收到且 `kind == "text"`、缺 `kind`、未知 `kind`、空文本、超长文本、客户端发 `kind=file` 都回 `chat_bad_message` 且连接不断、`ping` 收到 `pong`、加入后成员表更新、一方断开后另一方收到更新后的成员表、成员帧不含 `notice`、无 `Upgrade` 头返回 400 信封、姓名非法返回 400。
-- 满员：连满 20 个后第 21 个收到 `chat_full` 帧和 4001 close，前 20 个不受影响。
-- `api/protocol_test.go`：`apiProbe` 增加 `want: "upgrade"`，通用循环跳过它，用真 server 断言 101。满员不产生 HTTP 错误码，`protocolCodes` 不新增。
-- 前端：`pnpm typecheck`、`pnpm format`。连接模块由右下角状态点驱动，另用 `wscat` 或临时脚本按同样的 URL 和消息格式验证，验证完删掉脚本。
-
-## 验收
-
-- 两个终端用 wscat 连 `ws://127.0.0.1:12138/api/chat/ws?id=<uuid>&name=a`，互发消息两边都收到，成员列表变化正确。
-- 同一 ID 再开一个连接，旧连接收到 4002 关闭，成员表仍是一条。
-- 服务退出时所有客户端收到正常关闭，不是 TCP 直接断。
-- 现有工具的路由、接口、协议测试全部保持通过；前端 typecheck 和 format 通过。
-
-## 这一版的边界
-
-连接模块由右下角状态点驱动，能看到连接状态、成员和重连。聊天页面接入时 `createChat` 的签名和帧格式就是现成约定，后端不用动。
+- 客户端消息写入 store，本次运行保留最近 200 条；连接模块不再保留订阅器。
+- `members` 帧只携带成员快照，不追加「加入了聊天 / 离开了聊天」系统提示。
+- 上行文件消息使用 `kind: "file"` + `fileId`，`createChat` 句柄提供 `sendFile(fileId)`。
+- 下行 `file.url` 只发 `/api/chat/files/<id>/content` 相对路径，前端按当前 `API_BASE` 拼完整地址，避免 HTTPS 页面拿到发送端的 http 地址。
+- `/api/chat/ws` 成功升级为 101；握手前的错误使用 JSON 错误信封，升级后的错误走 WS 帧。

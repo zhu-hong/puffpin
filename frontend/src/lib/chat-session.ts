@@ -37,12 +37,6 @@ export function restartChat(): void {
 	startChat()
 }
 
-export function stopChat(): void {
-	handle?.close()
-	handle = null
-	applyChatSnapshot({ state: 'closed', error: undefined })
-}
-
 // 昵称改了就在现有连接上发重命名帧；没连上时只改本地，下次建连会用新名字。
 useUserStore.subscribe((state, previous) => {
 	if (state.name !== previous.name) {

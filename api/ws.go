@@ -396,8 +396,8 @@ func sendChatError(ws *wsConn, code, message string) bool {
 	return ws.Send(payload) == nil
 }
 
-// writeChatError writes one error frame synchronously. Used before a
-// connection has a writer goroutine or before it is closed.
+// writeChatError 同步写一个错误帧，用于 Join 失败后、进入正常消息循环前。
+// 此时 writer goroutine 已创建，但还没有业务帧入队。
 func writeChatError(conn *websocket.Conn, code, message string) {
 	ctx, cancel := context.WithTimeout(context.Background(), chatWriteTimeout)
 	defer cancel()

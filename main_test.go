@@ -78,8 +78,7 @@ func TestHTTPServiceServesFrontendAtRoot(t *testing.T) {
 	}
 }
 
-// newTestHLSService builds the filter with real dependencies. The player is the
-// platform launcher; the test never calls it.
+// newTestAdBlockService 用真实依赖构建过滤器；player 是平台启动器，测试不会调用它。
 func newTestAdBlockService() *adblock.Service {
 	return adblock.New(
 		remotehttp.New(remotehttp.NewClient(15*time.Second)),

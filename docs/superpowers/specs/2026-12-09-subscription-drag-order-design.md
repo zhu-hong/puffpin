@@ -1,7 +1,7 @@
 # 暴风资源订阅：卡片拖动排序
 
 日期：2026-12-09
-状态：已实施（2026-12-09，commit `5f4df02`）
+状态：已实施（2026-12-09）
 关联：`docs/superpowers/specs/2026-12-05-fengbao-subscription-design.md`（订阅功能本体）、`docs/superpowers/specs/2026-12-05-api-response-protocol-design.md`（接口协议）
 
 ## 为什么
@@ -42,12 +42,6 @@ PUT /api/bf/subscriptions/order   {"ids":["sub_a","sub_b"]}
 - 多台设备同时排序时，后提交的保存可能因为 ids 对不上而失败，需要刷新后重试，不做自动合并。
 - 整卡拖动的代价：按住按钮或链接移动超过 8px 会被当成拖动，点击目标周围没有缓冲带。这是不新增手柄换来的。
 - 实现用 dnd-kit（core 6.3.1 / sortable 10.0.0 / utilities 3.2.2 / modifiers 9.0.0）。
-- 没有新增前端单元测试：仓库没有前端测试基建，交互用真实浏览器输入验证。
-
-## 验证
-
-- `go test ./...` 全绿；`pnpm typecheck`、`pnpm format`、`pnpm build` 通过；`wails3 package` 和 Windows 构建通过。
-- 真实浏览器验证过：拖动排序并落盘、从标题拖动不跳转、键盘在嵌套按钮上不被吞、排序失败回滚、重启顺序保留、空列表和单卡正常。
 
 ## 实现位置
 

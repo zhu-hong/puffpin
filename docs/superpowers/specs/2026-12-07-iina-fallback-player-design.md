@@ -26,7 +26,7 @@
 - 换源菜单列出订阅和固定 IPTV 播放列表，选择后把新地址写回 `?url=` 并重新加载；订阅超过 20 个才显示过滤框。换源期间用播放目标的快照写续播点，避免把旧媒体的进度记到新条目上。
 - 画中画用 `disablepictureinpicture`，同时在皮肤 open shadow root 注入 `media-pip-button, media-cast-button { display: none !important }`，隐藏画中画和投屏按钮，全屏按钮保留。
 - 独立 `vite.player.config.ts` 构建，不加载 React、Tailwind、Router 插件；`pnpm build` 先主构建再 player 构建，player 构建用 `emptyOutDir: false`，产物是 `dist/player.html`。
-- 视频依赖锁 10.8.0（`@videojs/*` 三个包）。
+- `@videojs/core`、`@videojs/html`、`@videojs/hlsjs-video` 版本以 `frontend/package.json` 为准并保持一致；`@videojs/html/media/hlsjs-video` 负责注册 HLS 元素。
 
 ## 页面行为
 
@@ -42,11 +42,3 @@
 
 - hls.js 需要清单和分片的 CORS。应用只代理清单，分片仍由浏览器直连 CDN。当前测试 CDN 返回 `Access-Control-Allow-Origin: *`；其他源可能失败，彻底解决要在应用端加分片代理。
 - 皮肤内部是 shadow DOM，隐藏 PiP 和挂载选集菜单都依赖 open shadow root；升级 v10 后要回归。
-
-## 验证
-
-- `pnpm format`、`pnpm typecheck`、`pnpm build` 通过。
-- `curl http://127.0.0.1:12138/player.html` 返回页面；`dist/player.html` 只引用 player 的 JS/CSS，没有 React/TanStack。
-- 用给定订阅 m3u 实测：12 集解析、默认第一集、从控制条右侧菜单切到第二集、刷新后续播第二集；在换源菜单切到 IPTV 列表后能正常解析播放，地址栏 `?url=` 同步更新；自动播放被 Chrome 默认策略拦截时显示中央播放按钮，点击后正常播放；`media-pip-button` 和 `media-cast-button` 计算样式为 `display: none`，全屏按钮正常；播放器铺满 1440×813 视口；控件和错误文案为中文。
-- 去掉 `media-i18n` 后复测：页面没有 provider，控件 aria-label 是中文，网络里没有语言包请求；player 构建产物只剩 player JS/CSS 和 0.7 KB 的 parse-vtt chunk。
-- 生产产物用 `vite preview` 加载真实订阅接口复测，播放和选集正常。

@@ -41,9 +41,9 @@ type Store struct {
 	// 目录没变就不用重新 ReadDir：同一个未知 hash 反复查询只多一次 stat。
 	blobDirModTime time.Time
 
-	// stageMu protects stageHandles, one reusable write handle per upload id.
-	// The usecase serializes writes to one session; the handle's own mutex
-	// keeps concurrent cancel/promote from racing with a write.
+	// stageMu 保护 stageHandles，每个 upload id 复用一个写句柄。
+	// usecase 允许同一 session 的不同分片并发写；句柄自己的 mu 串行化底层写入，
+	// 并防止 cancel/promote 与写入竞争。
 	stageMu      sync.Mutex
 	stageHandles map[string]*stagingHandle
 }

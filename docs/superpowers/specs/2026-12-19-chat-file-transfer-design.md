@@ -2,16 +2,6 @@
 
 状态：已实施（2026-12-19）
 
-2026-12-20 更新：Wails 窗口的附件按钮改为原生多选对话框，`PickFiles()` 批量登记原路径并逐个发送；发送失败时停止发送后续文件并只提示一次。Wails 在 Windows 上返回的取消错误统一按取消处理。
-
-2026-12-20 更新：Wails 下载完成后的对勾和「已保存」改为可点击按钮，点击在 Finder / Explorer 中打开保存该文件的目录；打开期间显示加载图标，失败时 error toast。
-
-2026-12-20 更新：下行文件帧的 `file.url` 改为相对路径 `/api/chat/files/<记录 id>/content`；前端收到后按当前页面的 `API_BASE` 拼完整地址，避免 HTTPS 页面收到发送端生成的 http 地址被安全策略拦截。
-
-2026-12-20 更新：抽样哈希的采样块从 4 MiB 改为 16 MiB，与上传分片同值；前端只切一次 16 MiB 分片，哈希和上传共用；抽样域固定为 `unfurl-sampled-sha256`（不带版本号）。
-
-2026-12-20 更新：用户取消下载改为独立的 `cancelled` 终态，删除未完成的 `.part` 与 meta 并让前端恢复下载按钮；失败、超时和应用退出仍保留临时文件续传。
-
 ## 意图
 
 同频（`/tools/chat`）在房间内互发文件。浏览器上传的文件不整份读进内存，按内容哈希去重，相同内容直接秒传；已完成的内容跨进程重启保留。大文件上传和下载都不卡界面，中断后可以接着传。多选文件时按队列发送，每个文件的分片并发上传。
@@ -31,7 +21,7 @@
 
 - 公网穿透、跨网段发现、鉴权、加密。沿用「同网段任何人都能进」的信任模型，文件 URL 靠随机记录 ID 不可猜。
 - 离线消息、历史消息、文件列表页、接收方自动保存副本。
-- 拖拽、粘贴、图片缩略图和音视频预览。
+- 拖拽、粘贴和预览不属于本文的传输协议范围，分别由独立设计规定。
 - 浏览器里的应用内下载进度和续传（用浏览器自带）。
 - 应用重启后恢复下载任务列表（`.part` 续传保留，但要重新点下载触发）。
 - 上传会话跨进程恢复（会话是内存态，暂存分片退出即清）；已完成内容不随退出清除。
@@ -41,7 +31,7 @@
 
 ## 约束
 
-- `kind: "file"` 下行帧的四个字段（`name`、`size`、`mime`、`url`）不变，`url` 是完整 http 地址。
+- `kind: "file"` 下行帧的四个字段（`name`、`size`、`mime`、`url`）不变；`url` 是 `/api/chat/files/<记录 id>/content` 相对路径，前端按当前 `API_BASE` 拼完整地址。
 - 前端新增依赖 `hash-wasm` 4.13.0（流式 SHA-256，Web Worker 可用，局域网 http 页面没有 `crypto.subtle`）；Go 用标准库 `crypto/sha256`。不引入 axios、p-limit 等上传库。
 - `/api/**` 遵守响应协议：JSON 端点成功直接返回业务对象；下载端点 Content-Type 非 JSON，成功不套信封，出错仍返回 JSON 错误信封。新路由登记 `api/protocol_test.go` 的 `apiEndpoints`，新错误码登记 `protocolCodes` 和触发用例。
 - 主应用前端 JSON 请求走 `request<T>`；二进制分片走 `http-core.ts` 的 XHR 上传帮助函数以取得上传进度，错误仍解析同一错误信封。Wails 绑定在 `hasWails` 分支里动态 import。`request<T>`/`fetchJSON` 的 `signal` 与超时并存。
@@ -68,7 +58,7 @@
 
 文件内容与文件记录分开：
 
-- **内容 blob**：按内容 hash（小文件全量 SHA-256，大文件抽样 SHA-256）命名，`files/blobs/<hash>`，全进程共享、跨重启保留。大小就是文件实际字节数。
+- **内容 blob**：按内容 hash（小文件全量 SHA-256，大文件抽样 SHA-256）寻址，路径为 `files/blobs/<hash>-<清洗后的原文件名>`；没有可用名字或旧缓存仍是 `files/blobs/<hash>`。全进程共享、跨重启保留，大小就是文件实际字节数；命名和兼容规则见 `2026-12-19-chat-blob-original-name-design.md`。
 - **文件记录**（内存）：`{id, name, mime, size, hash, state, modTime}`；`id` 是每次发送生成的 32 位十六进制记录 id。记录分三类：
   - 分片上传记录：引用一个上传会话（上传中）或已引用 blob（ready）；
   - 秒传记录：创建时 blob 已存在，直接 ready，指向同一个 blob；
@@ -104,7 +94,7 @@ files/
 - `PUT /api/chat/files/:id/chunks/:index` 接受任意顺序的 `[0, chunks)` 分片，写入 staging 文件的 `index * chunkSize` 偏移（用 `WriteAt`，不合并）。请求体边读边用固定 64 KiB 缓冲写入，不把 16 MiB 整片读进内存。不同索引可以并发写；同一索引的并发重传串行化，后到的请求看到分片已收到后不读 body。新片请求体长度必须等于该片预期长度，不含最后一片时的 `16 MiB`，最后一片为 `size - index*chunkSize`，不符返回 `file_chunk_size_mismatch` 且位图不置位。写入失败返回 `file_storage_failed` 且位图不置位。
 - 已收到的分片重复 PUT 返回 204，不重写、不校验重复请求的 body 长度（重试幂等）。已 ready 的记录再 PUT 分片也返回 204，不写盘（共享会话 complete 与其它客户端在途重试竞争时不误报失败）。索引越界或不是数字返回 400 `file_bad_request`。
 - `POST /api/chat/files/:id/complete`：位图不全返回 409 `file_incomplete`；再看 `staging` 实际大小等于声明大小（否则 `file_incomplete`）；然后按大小复算内容 hash（≤32 MiB 读全文件 SHA-256，>32 MiB 只读抽样区间 SHA-256）。哈希不等于创建时声明的 hash 返回 422 `file_hash_mismatch`，会话保持 uploading（客户端会删掉自己的记录并重试，服务端不自动删 staging）。
-- 哈希一致后把 staging 文件移入 `blobs/<hash>`（`os.Rename`；如果同 hash 文件已存在且大小相同则丢弃 staging，这说明已有同样的内容）。所有共享该会话的记录置 ready，记录 modTime 统一；会话从索引里移除，`reservedBytes` 转成 `storedBytes`（若新建了 blob）。重复 complete 幂等。
+- 哈希一致后把 staging 文件移入按 hash 和首次上传文件名确定的 blob 路径（`os.Rename`；如果同 hash 的合法 blob 已存在则丢弃 staging，不重复写入、不改名）。所有共享该会话的记录置 ready，记录 modTime 统一；会话从索引里移除，`reservedBytes` 转成 `storedBytes`（若新建了 blob）。重复 complete 幂等。
 - 哈希计算与 promote 在释放 `Service.mu` 之后进行；会话先标记 `completing`，其它 complete 调用等待 `done` 通道后重新检查状态。分片写入持有会话读锁，complete 在校验前取写锁等在途分片结束；重复分片写入走“已收到”分支不再改文件，避免和校验并发。
 - `DELETE /api/chat/files/:id`：删除该记录。上传中记录若引用它的会话已没有记录，则删 staging、删会话并释放 reserved；`completing` 中的会话等校验结束后再清。删除 ready 记录**不删 blob**：内容留在持久缓存里继续供秒传和其它记录使用；旧消息里的该记录 URL 从此 404。删除 linked 只删登记不动源文件。浏览器每次重新选文件都会 POST 新建记录（秒传或挂到已存在会话），取消任务只删本次新建的记录，不会影响旧消息引用的记录。
 
@@ -224,7 +214,7 @@ files/
 
 ## 浏览器发送：哈希、队列与续传
 
-`frontend/src/lib/chat-upload.ts` 管理队列和任务；`chat-hash.ts` 调用 Web Worker。
+`frontend/src/lib/chat-upload/` 管理队列、任务和传输；`chat-hash.ts` 调用 Web Worker。
 
 ### 计算哈希
 
@@ -370,7 +360,7 @@ Go：
 - `frontend/src/lib/http-core.ts`：`fetchJSON`/`request` 支持外部 `signal`；新增 XHR `putBlob` 上传进度函数。
 - `frontend/src/lib/http.ts`：`request` 透传 signal、timeout；`putUploadBlob`。
 - `frontend/src/lib/chat-hash-plan.ts`：与 Go 一致的阈值/区间/preamble；`chat-hash.ts`、`chat-hash-worker.ts`：hash-wasm 流式 SHA-256 Worker。
-- `frontend/src/lib/chat-upload.ts`：多文件队列、4 路分片并发、progress、重试、续传、服务端判定秒传、旧 localStorage 记录清理、取消。
+- `frontend/src/lib/chat-upload/index.ts`：多文件队列、任务生命周期、服务端判定秒传、旧 localStorage 记录清理和取消；`transfer.ts` 负责 4 路分片并发、progress、重试和 complete。
 - `frontend/src/lib/chat-download.ts`：Wails 下载（绑定调用、事件订阅、store 更新）。
 - `frontend/src/lib/chat-file-store.ts`：上传任务列表和下载状态。
 - `frontend/src/main.tsx`：启动时调用下载事件订阅（只在 Wails 里加载运行时）。
@@ -391,12 +381,12 @@ Go：
 - filestore：staging 按监听端口隔离，其它端口实例的清理不能删除本端口正在上传的 staging 文件；同端口其它实例仍会清理。
 - usecase：创建/位图乱序并发写、重复片幂等、索引/长度错误、complete 幂等和等待、并发 complete 等待通道、SHA-256 不匹配拒绝、大文件抽样 hash 上传成功而全量 hash 被拒绝、staging 大小不符、共享上传会话与秒传、同内容去重、重启后持久秒传、无总配额限制时多个 8 GiB 上传可并存、超过旧 8 GiB 上限的上传可创建、磁盘不足且扣除 reservedBytes 的磁盘预留、空闲上传会话回收、24 小时闲置记录过期但 blob 保留、写失败不置位、取消最后记录清 staging、ready 记录取消保留 blob、缓存用量与清空、清除中 ErrCacheBusy、linked 登记校验和变化检测；Downloader 续传（206/200/416）、失败保留 `.part`、完成 rename、进度节流。
 - `internal/service`：`PickFiles` 多选登记顺序、空选择、Windows 取消错误、其他对话框错误、登记失败整批报错；`StartDownload` 取消与错误路径；`OpenFileLocation` 目录提取、空路径和打开失败。
-- api：真实 HTTP 走完整流程（hash 创建、乱序 204、状态 receivedChunks、complete 校验）；秒传记录的名字/下载链接；每种错误码和状态码；GET 状态；DELETE；下载 Range/HEAD/Content-Disposition/nosniff、非法 Range 返回 416 JSON 信封并带 `Content-Range`、多段 Range 返回 200；WS 合法 fileId、非法 fileId、未就绪、同一 fileId 连发两次生成两条独立消息；广播 file 帧字段、服务端生成的 from、回环 Host 时 URL 使用注入的局域网地址；协议测试登记全部新路由和错误码。
+- api：真实 HTTP 走完整流程（hash 创建、乱序 204、状态 receivedChunks、complete 校验）；秒传记录的名字/下载链接；每种错误码和状态码；GET 状态；DELETE；下载 Range/HEAD/Content-Disposition/nosniff、非法 Range 返回 416 JSON 信封并带 `Content-Range`、多段 Range 返回 200；WS 合法 fileId、非法 fileId、未就绪、同一 fileId 连发两次生成两条独立消息；广播 file 帧字段、服务端生成的 from、文件 URL 使用相对路径；协议测试登记全部新路由和错误码。
 
 前端：
 
-- `messages.test.ts`：文本和文件混合分组、时间分隔。
-- `chat-upload.test.ts`：Worker 哈希 mock 的调用与进度状态；分片并发（3 路同时发出）；字节进度汇总；Create 响应 `receivedChunks` 只补缺失片；每次选文件（包括再次选同一文件）都重新哈希并 POST，秒传不 PUT；重试时上传记录 404，用已算哈希重新创建；多文件队列最多 3 个活跃；单片网络重试；不可重试失败后重试只补缺失片；取消中止分片并 DELETE；创建中取消后 DELETE 新记录；哈希不符清 hash 重算；文件只切一次、哈希和上传共用同一组 Blob、重试不重新切；WS 断开时 ready 重试补发；空文件；清理旧 `chat:upload:` 键且不使用旧记录；Wails 多选逐个发送、中途失败停止后续、取消不提示；hash-wasm worker 结果由浏览器 E2E 校验。
+- `messages.test.ts`：文本和文件混合分组、组末时间。
+- `chat-upload.test.ts`：Worker 哈希 mock 的调用与进度状态；每个文件最多 4 路分片并发；字节进度汇总；Create 响应 `receivedChunks` 只补缺失片；每次选文件（包括再次选同一文件）都重新哈希并 POST，秒传不 PUT；重试时上传记录 404，用已算哈希重新创建；多文件队列最多 3 个活跃；单片网络重试；不可重试失败后重试只补缺失片；取消中止分片并 DELETE；创建中取消后 DELETE 新记录；哈希不符清 hash 重算；文件只切一次、哈希和上传共用同一组 Blob、重试不重新切；WS 断开时 ready 重试补发；空文件；清理旧 `chat:upload:` 键且不使用旧记录；Wails 多选逐个发送、中途失败停止后续、取消不提示；hash-wasm worker 结果由浏览器 E2E 校验。
 - `chat-hash-plan.test.ts`：阈值、头尾整片/中间头中尾区间、preamble、与 Go 相同的固定向量、按分片大小切一次且空文件无分片。
 - `chat-hash-worker.test.ts`：通过真实 Worker 接收 16 MiB 分片，校验小文件、空文件和 33,554,433 字节抽样向量的 SHA-256。
 - `chat-download.test.ts`（下载事件、取消、打开保存位置）、`http-core.test.ts`、`bytes.test.ts`、大小格式化。
@@ -406,19 +396,11 @@ Go：
 
 1. 发送端分两条路径：Wails 零拷贝登记原路径，浏览器分片上传。Wails 窗口里没有「发送进度」。
 2. 小文件（≤32 MiB）用全量 SHA-256；超过 32 MiB 用抽样 SHA-256（头尾完整 16 MiB 采样块 + 每个中间块的头/中/尾 4 KiB）做秒传，接受概率性误判换取速度。采样块与 16 MiB 上传分片同值，前端只切一次分片供哈希和上传共用。持久缓存跨重启保留，不设 TTL、不自动淘汰，不设总缓存配额，设置里提供清空入口。
-3. 每个文件 4 路分片并发；多选文件时 3 个文件任务并行，其余排队；拖拽和粘贴不在这一版。
+3. 每个文件 4 路分片并发；多选文件时 3 个文件任务并行，其余排队；拖拽和粘贴由独立设计规定。
 4. 不设单文件大小上限，也不设总缓存配额，只受磁盘可用空间限制；linked 文件同样不设上限；相同 hash+size 的活跃上传共享会话，但每条发送请求有自己的记录、名字和 mime。
 5. 是否能秒传、还缺哪些分片完全由服务端按内容 hash 判定；每次选文件都重新算内容 hash 并 POST（不保存 localStorage 上传索引）。旧版的 `chat:upload:` 键在加载/选文件时清掉；刷新后要重新选同一文件才能续传，不做自动恢复。
 6. 浏览器下载用原生；应用内下载进度只在 Wails 窗口，下载中可点「取消」中止任务并删除未完成的 `.part` 与 meta，界面恢复下载按钮。失败、超时和应用退出继续保留 `.part` 续传。
 
-## 验证结果
+## 验证边界
 
-- Go：`go test ./...`、`go vet ./...`、`go test -race ./api ./internal/usecase/chatfile ./internal/repo/filedownload ./internal/repo/filestore ./internal/domain/chatfile` 全部通过。
-- 前端：`pnpm typecheck`、`pnpm test`（216 个用例）、`pnpm format`、`pnpm build` 通过。
-- 构建：`wails3 package`、`wails3 build GOOS=windows GOARCH=amd64` 通过，无构建告警。
-- 浏览器双端实测（同一个 Chrome 的两个 origin：`127.0.0.1` 与 `localhost`，临时 Go 后端端口 12139）：
-  - 设置：浏览器 `hasWails=false` 打开设置只有「外观」「资料」，没有「存储」；`filterSettingsSections` 的两种 `hasWails` 单测通过。
-  - 16 MiB 分片：17 MiB 文件的 Create 响应为 `chunkSize: 16 MiB`、`chunks: 2`，资源计时里实际请求了 `chunks/0` 与 `chunks/1`，下载内容 SHA-256 一致；该文件的 hash 仍等于全量 SHA-256。
-  - 抽样哈希（2026-12-19 实测）：33,554,433 字节的 `byte(i % 251)` 文件在浏览器算出的 hash 是当天的 Go 固定向量，complete 通过，下载文件的全量 SHA-256 与原文件一致。该次实测使用的是 4 MiB 采样块，2026-12-20 改为 16 MiB 后的固定向量由两端单元测试校验。此前测量浏览器选择文件到发出 Create 请求约 35 ms（含输入调度，不是精确的哈希计时）。
-  - 16 MiB 分片与设置改动前的新流程验证还覆盖过：刷新后重选同文件重新哈希并经服务端 `receivedChunks` 只补缺片；再次选同文件经服务端 `state:"ready"` 秒传、无 chunk PUT；多选 4 个 2 MiB 文件出现 3 活跃 + 1 等待；旧 `chat:upload:` 键在加载时清掉；375px 无横向溢出、取消后记录 404。改动只涉及常量、平台打开目录/设置展示和测试，相关单测与协议测试通过。
-- 未实机验证：Wails 原生对话框 `PickFiles`/`StartDownload` 的点击、`chat:download` 事件真实点击路径、设置里的缓存用量/清空/打开文件夹按钮在 Wails 窗口中的显示及实际调起 Finder/Explorer；这些由绑定生成、Go 用例、typecheck 和构建覆盖；Windows 实机未验证。
+Wails 原生对话框 `PickFiles`/`StartDownload` 的真实点击、`chat:download` 事件真实点击路径、设置里的缓存操作及 Finder/Explorer 调起未完整实机验证；Windows 实机未验证。绑定生成、Go 用例、类型检查和构建不能替代这些环境验证。

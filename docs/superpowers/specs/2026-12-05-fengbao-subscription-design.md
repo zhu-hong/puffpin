@@ -33,7 +33,6 @@
 - 不把所有订阅合并成一个 m3u；一个订阅一份文件。
 - 不做条目级编辑（改单集名、排序、删单集）。
 - 不做 logo、简介、演员等元数据。
-- 不把生成的 m3u 挂到 HTTP 上给电视/手机远程订阅。
 
 反目标（实现了也算失败）
 
@@ -66,7 +65,7 @@ internal/domain/bfzy/                        详情页解析，纯函数
 internal/domain/bfzy/testdata/               真实页面裁剪后的夹具
 internal/usecase/subscription/               订阅用例：新增、删除、刷新、导出、原生保存
 internal/repo/subscriptions/                 JSON 文件存储
-internal/repo/remotehttp/                    通用远程文本抓取（由 remoteplaylist 改名）
+internal/repo/remotehttp/                    通用远程文本抓取
 internal/platform/filesaver/                 原生保存对话框 + 写文件
 internal/service/player.go                  Wails binding：OpenInIINA、OpenPlayerWindow
 api/subscriptions.go                         HTTP 路由、DTO、错误映射、m3u 下载端点
@@ -302,45 +301,7 @@ Wails 里下载会弹系统保存对话框；浏览器里直接打开下载链�
 - `api.Deps` 加 `Subscriptions`。
 - `app.RegisterService(application.NewService(service.NewPlayer(adblockService)))`，只给 Wails 窗口用，HTTP 不再暴露打开播放器接口。
 
-`remoteplaylist` → `remotehttp` 的改名同步改 `main.go`、`api/adblock_test.go` 的 import 和注释；行为不变。
-
-## 5. 测试与验证
-
-domain：
-
-- 真实页面夹具：标题「背后 第二季」，27 条，名字和 URL 对得上，顺序一致。
-- HTML 实体（`&amp;`）、相对 URL、空名称回退 `第N集`。
-- 没有 `bfzym3u8`、有区块但没有 input、`value` 不是 `名称$URL` 结构。
-- 标题截取的三种情况：「详情介绍」「在线观看」「 - 」。
-
-usecase：
-
-- 添加：解析、默认名称、去重、坏链接、上游错误、页面没有播放列表。
-- 刷新：集数增加、名称同步页面标题；标题为空保留旧名；失败保留旧记录。
-- 播放：Wails binding 把 `playlistUrl(id, true)` 交给 IINA；失败返回错误，不影响订阅数据。inline 地址不返回 attachment。非 Wails 不显示按钮。
-- 导出：`#EXTM3U`、无 logo、无 `group-title`、URL 编码、结尾换行。
-- 保存：成功、取消、写失败。
-- 浏览器下载端点：200、`audio/x-mpegurl`、`Content-Disposition` 带 UTF-8 文件名、body 和 `Export` 一致；不存在 404 JSON。
-
-repo：
-
-- 写入后重新构造能读到；列表倒序；删除。
-- 坏 JSON → 方法返回错误且不覆盖文件。
-- 文件不存在 → 空列表。
-- 用临时目录，不碰真实配置目录。
-
-api：
-
-- 每个端点的成功和主要错误码（bad url / duplicate / not found / invalid page / save failed）。
-- 协议登记表和实际路由一致；保存端点用 JSON 探针，浏览器下载用 raw 探针，失败仍按 JSON 信封。
-- `go test ./api`。
-
-前端：
-
-- `pnpm typecheck`、`pnpm format`、`pnpm build`。
-- 手工：添加 `https://bfzy5.tv/index.php/vod/detail/id/161114.html`，看到 27 个条目；下载，检查文件里没有 logo、每条指向访问服务的主机；用 IINA 打开其中一集，确认广告被去掉；点更新，集数/名称/时间一起变化；点播放，IINA 打开 m3u；删除后列表为空。
-
-## 6. 约束与已知风险
+## 5. 约束与已知风险
 
 - 解析绑定这套页面模板：`playlist wbox bfzym3u8` 或 `copy_bfzym3u8[]` 改结构就失效。错误会明确提示，旧数据保留。
 - 只取 `bfzym3u8` 一条线路；页面只有其他线路时添加失败。

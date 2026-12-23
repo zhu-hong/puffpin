@@ -56,7 +56,7 @@
 
 - `internal/domain/chatfile/`：新增原文件名清洗与截断纯函数及单测。
 - `internal/repo/filestore/store.go`、`store_test.go`：blob 名解析、带原文件名写入、按 hash 查找、使用量和清理。
-- `internal/usecase/chatfile/service.go`、`service_test.go`：`uploadSession` 记录首次文件名，`Complete` 传给存储层；更新 `BlobStore` 接口和测试内存实现。
+- `internal/usecase/chatfile/upload.go`、`service_test.go`：`uploadSession` 记录首次文件名，`Complete` 传给存储层；`service.go` 保留 `BlobStore` 接口和共享记录模型。
 - `api/chatfiles_test.go` 的测试用 blob store 如实现该接口则同步编译适配。
 - 不改 `main.go`、前端和 API 协议。
 
@@ -69,12 +69,3 @@
 - 旧的无后缀 `<hash>` 文件在改动后仍能读取、秒传、计入 `BlobUsage`；再次上传同内容不会补名字或产生第二份文件。新格式 blob 也能被统计和清理。
 - `ClearBlobs` 同时清掉 `<hash>` 和 `<hash>-<名字>`，不删除目录里的其他文件。
 - 原名清洗与截断的单元测试覆盖中文、大小写、多点、点开头、无后缀、末尾点、非法字符、不可打印字符和超长。
-- `go test ./...`、`go vet ./...`、`go build ./...` 通过；本次不涉及前端，未改前端。
-
-## 验证结果
-
-- `go test ./...`、`go vet ./...`、`go build ./...` 通过；`git diff --check` 无输出。默认 cgo 链接时出现的 macOS deployment-target 警告与改动前 HEAD 的基线相同，不是这次改动引入。
-- `TestBlobDisplayName` 覆盖中文、大小写、多点、点开头、无后缀、末尾点、非法和不可打印字符、96 字节截断并保留扩展名。
-- `TestPromoteUploadUsesFirstDisplayName`、`TestNamedAndLegacyBlobsShareLookupUsageAndClear` 覆盖带名字写入、首次名字固定、重复上传不改名、旧裸 hash 兼容、用量统计和清理。
-- `TestBlobNameComesFromFirstUpload` 通过：相同内容第一次 `Create` 为 `first?.pdf`，第二次为 `second.txt`，从第二个 ID 完成，存储收到的仍是清洗后的 `first_.pdf`；之后的秒传不覆盖它。
-- 另用真实 `filestore.NewInstance` + `chatfile.New` 临时集成检查：`我的报告?.PDF` 落盘为 `<hash>-我的报告_.PDF`，第二次上传与秒传不改名，下载读取正常；临时测试已删除。

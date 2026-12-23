@@ -46,7 +46,7 @@ type Input interface {
 	KeyTap(key string) error
 }
 
-// Conn 是当前控制会话的写侧；Send 不阻塞，Close 负责让旧连接退出读循环。
+// Conn 是当前控制会话的写侧；Send 同步写帧，Close 负责让旧连接退出读循环。
 type Conn interface {
 	Send(payload []byte) error
 	Close(code int, reason string)

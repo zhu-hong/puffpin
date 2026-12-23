@@ -1,6 +1,6 @@
 import type { ChatMember, ChatMessage } from '@/lib/chat'
 
-// 相邻消息的合组窗口。超过这个间隔就断开分组，并在组前补一条时间分隔。
+// 相邻消息的合组窗口。超过这个间隔就断开分组。
 export const GROUP_GAP_MS = 5 * 60 * 1000
 
 export type MessageGroupItem = {

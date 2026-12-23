@@ -2,10 +2,6 @@
 
 状态：已实施（2026-12-19）
 
-2026-12-20 更新：文本预览弹层去掉文件名、类型/大小、下载操作和下载状态，只显示正文；加载、失败重试、1 MiB 截断提示和关闭按钮保留。
-
-2026-12-20 媒体说明区更新：图片、视频气泡按内容收窄（最宽 82%），说明行按「文件名 → 类型 · 大小 → 下载按钮」紧凑单行排列；自己的消息靠右、对方的消息靠左，文件名过长才截断；下载进度和失败文案占同一宽度。
-
 ## 意图
 
 同频（`/tools/chat`）的文件消息现在只有下载。图片、PDF、纯文本、音频和视频需要能直接在消息里看或播，不改变发送、上传和下载流程。消息仍只在本次运行的内存里保留最近 200 条。
@@ -38,13 +34,6 @@
 - 三端都要跑：Wails macOS（WKWebView）、Wails Windows（WebView2）和普通浏览器。Wails 的运行时 API 只在 `hasWails` 分支里动态 import。
 - 新增依赖 `react-photo-view`（当前 npm 版本 1.2.7），在入口引入它的样式。不用自研灯箱组件。
 - 界面只用语义颜色和 spacing/text 工具类；`input` 之外的新控件同样要有可访问名称。等待态、失败态不能缺。
-
-## 方案取舍
-
-已看过两套气泡方案：
-
-- **A（已选）**：媒体自己当气泡，文档保留卡片。图片显示缩略图，视频显示播放器，音频在纸/墨卡片里放原生播放器，PDF 和文本在文档卡片上多一个操作。图片、视频更醒目；媒体和文档的气泡轮廓分别处理。
-- B：所有文件统一包在现有卡片里，图片显示小缩略图。轮廓统一，但图片多一层边框和内边距，视觉主次弱。未选。
 
 ## 设计
 
@@ -125,23 +114,9 @@ Wails macOS 下，灯箱顶栏左侧让出 80px、高度设为 56px，避开窗�
 - PDF 路由固定返回 `application/pdf`，不按消息里的 MIME 或文件名外的内容类型猜；非 PDF 不会得到 inline 响应。现有 `/content` 仍一律 attachment。
 - 新标签页用 `noopener,noreferrer`，Wails 的浏览器调用只在 `hasWails` 下动态 import。媒体标签不加 `crossOrigin`，不用 canvas 读取跨源像素。
 
-## 测试与验证
+## 验证边界
 
-- Go：`/preview` 的 PDF inline 头、强制类型、Range、HEAD、非 PDF 的 415 错误码、找不到记录和源文件失效；协议测试的路由和错误码表；`go test ./...`、`go vet ./...`。
-- 前端：分类、预览地址、文本读取上限与错误分支的单测；`cd frontend && pnpm typecheck && pnpm test && pnpm format && pnpm build`。
-- 构建：`wails3 package`、`wails3 build GOOS=windows GOARCH=amd64`，确认无告警。
-- 手工过三端：图片缩略图和灯箱上一张/下一张及 ↑/↓、←/→；视频/音频播放；文本加载、截断、错误、关闭后重开；PDF 在普通浏览器新标签和 Wails 系统浏览器中显示；失败态都能下载。Windows 实机与 Wails 默认浏览器调用要单独标出验证结果，不能只靠构建通过。
-
-## 验证结果（2026-12-19）
-
-- 前端：`pnpm format`、`pnpm typecheck`、`pnpm test`（23 个测试文件、162 个用例全部通过）、`pnpm build` 通过，无告警。
-- Go：`go test ./api`、`go vet ./api` 通过。`go test ./...` 通过；直接运行时根包测试二进制会因 `go test` 未继承构建任务的部署目标而输出 25 条 `ld: warning: object file ... built for newer 'macOS' version (27.3) than being linked (11.0)`。使用本机部署目标 `MACOSX_DEPLOYMENT_TARGET=27.3 CGO_CFLAGS='-mmacosx-version-min=27.3' CGO_LDFLAGS='-mmacosx-version-min=27.3' go test ./...` 重跑为 0 warning、全部通过；`go vet ./...` 通过。
-- 构建：`wails3 package` 生成 `bin/unfurl.app`，`wails3 build GOOS=windows GOARCH=amd64` 生成 x86-64 的 `bin/unfurl.exe`，两次构建无告警。
-- 浏览器手工验证（headless Chrome，端口 12151 的隔离副本）：2 张和 3 张图时灯箱的上一张/下一张、↑/↓、←/→、边界和可见画面都正确（从第 2/3 张按 ↑ 到第 1 张画面不再错位或空白）；文本加载态、1.2 MB 文件的 1 MiB 截断（显示 759,315 字符）、404 错误与重试、关闭后重开；视频和音频能播放；坏视频、坏音频显示「无法播放」并保留下载；15 个下载操作；无横向溢出；内容撑高时贴底，上翻后不会被拉回；PDF 通过新标签页打开，响应为 `Content-Disposition: inline` 和 `Content-Type: application/pdf`。
-- Wails macOS 手工验证（隔离副本，Wails MCP 驱动）：灯箱 3 张图的键盘切换（含从第 3 张按 ↑ 两次到第 1 张）、文本弹层、音视频播放与失败退路、滚动行为通过；PDF 按钮实际调起系统默认浏览器后，Chrome 历史记录出现了预览 URL；窗口里有 15 个下载按钮。验证中发现 WKWebView 的媒体事件状态问题，已按上面的原生监听方式修复并复测。
-- 未验证：Windows 实机（只做了 x86-64 交叉编译）；HEIC、MOV 等依赖平台的编解码；Wails 系统保存框里的下载进度实际展示（会弹出原生保存框，没有走完），但文本弹层和灯箱已接入同一个下载状态组件。
-- 后续修复（2026-12-19）：Wails macOS 灯箱顶栏左侧 80px 避让红绿灯、高度 56px 与 AppHeader 对齐；在运行中的开发窗口里验证了 `PhotoView-Slider__BannerWrap` 的计算样式为 `padding-left: 80px; height: 56px`。
-- 后续续改（2026-12-19）：滚动区换成 `MessageScroller`，Wails macOS 窗口复测贴底跟随、上翻计数、Activity 隐藏后恢复滚动位置和隐藏期间新消息计数；浏览器和 Windows 实机未重跑。
+Windows 实机、HEIC/MOV 等平台编解码、Wails 原生保存框中的实际下载进度未完整验证；这些能力取决于运行环境，不能仅凭构建通过视为已验证。
 
 ## 已确认的决定
 

@@ -23,7 +23,7 @@ const maxRedirects = 5
 // anything past this is an error page or a runaway response.
 const maxPlaylistSize = 4 << 20
 
-// Fetcher downloads playlists.
+// Fetcher 下载远程文档，包括播放列表和订阅详情页。
 type Fetcher struct {
 	client *http.Client
 }
@@ -33,8 +33,7 @@ func New(client *http.Client) *Fetcher {
 	return &Fetcher{client: client}
 }
 
-// NewClient builds the HTTP client the app uses for playlists: a bounded
-// timeout and a bounded redirect chain.
+// NewClient 构建应用抓取远程文档使用的 HTTP 客户端，限制总超时和重定向次数。
 func NewClient(timeout time.Duration) *http.Client {
 	return &http.Client{
 		Timeout: timeout,
