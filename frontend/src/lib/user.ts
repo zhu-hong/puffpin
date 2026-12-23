@@ -16,8 +16,7 @@ export type UserIdentity = {
 }
 
 export type RenameResult =
-	| { ok: true; name: string }
-	| { ok: false; error: string }
+	{ ok: true; name: string } | { ok: false; error: string }
 
 function readStored(key: string): string | null {
 	try {

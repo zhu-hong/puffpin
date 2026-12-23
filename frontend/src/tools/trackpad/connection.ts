@@ -17,11 +17,7 @@ export type TrackpadCommand =
 	| { type: 'ping' }
 
 export type TrackpadConnectionState =
-	| 'connecting'
-	| 'open'
-	| 'reconnecting'
-	| 'controlled'
-	| 'closed'
+	'connecting' | 'open' | 'reconnecting' | 'controlled' | 'closed'
 
 export type TrackpadConnectionError = {
 	code: string

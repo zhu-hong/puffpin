@@ -1,12 +1,7 @@
 import { create } from 'zustand'
 
 export type UploadState =
-	| 'waiting'
-	| 'hashing'
-	| 'uploading'
-	| 'finishing'
-	| 'ready'
-	| 'failed'
+	'waiting' | 'hashing' | 'uploading' | 'finishing' | 'ready' | 'failed'
 
 export type UploadTask = {
 	id: string

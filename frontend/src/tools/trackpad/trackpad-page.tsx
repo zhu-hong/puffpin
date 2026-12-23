@@ -26,12 +26,7 @@ import {
 import { Touchpad } from './touchpad'
 
 type Phase =
-	| 'checking'
-	| 'unsupported'
-	| 'denied'
-	| 'authorized'
-	| 'pad'
-	| 'error'
+	'checking' | 'unsupported' | 'denied' | 'authorized' | 'pad' | 'error'
 
 type Busy = 'check' | 'settings' | null
 
