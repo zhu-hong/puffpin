@@ -10,13 +10,12 @@ import (
 )
 
 // IPv4 returns the address to put in file URLs shared with other devices. It
-// asks the routing table for the default-route source address first, then
-// falls back to the first private, non-link-local interface address.
+// prefers the default-route source address when it belongs to an ordinary
+// interface, then falls back to the first private interface address. VPN and
+// other point-to-point interfaces are not reachable by other LAN devices.
 func IPv4() (string, bool) {
-	if ip := defaultRouteIPv4(); ip != "" {
-		return ip, true
-	}
-	if ip := privateIPv4(); ip != "" {
+	preferred := net.ParseIP(defaultRouteIPv4())
+	if ip := interfaceIPv4(preferred); ip != "" {
 		return ip, true
 	}
 	return "", false
@@ -42,17 +41,30 @@ func defaultRouteIPv4() string {
 	return ip.String()
 }
 
-func privateIPv4() string {
+func interfaceIPv4(preferred net.IP) string {
 	ifaces, err := net.Interfaces()
 	if err != nil {
 		slog.Debug("localnet: list interfaces", "err", err)
 		return ""
 	}
+	return selectIPv4(ifaces, preferred, func(iface net.Interface) ([]net.Addr, error) {
+		return iface.Addrs()
+	})
+}
+
+func selectIPv4(
+	ifaces []net.Interface,
+	preferred net.IP,
+	listAddresses func(net.Interface) ([]net.Addr, error),
+) string {
+	fallback := ""
 	for _, iface := range ifaces {
-		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+		if iface.Flags&net.FlagUp == 0 ||
+			iface.Flags&net.FlagLoopback != 0 ||
+			iface.Flags&net.FlagPointToPoint != 0 {
 			continue
 		}
-		addrs, err := iface.Addrs()
+		addrs, err := listAddresses(iface)
 		if err != nil {
 			slog.Debug("localnet: list interface addresses", "interface", iface.Name, "err", err)
 			continue
@@ -66,13 +78,18 @@ func privateIPv4() string {
 				ip = value.IP
 			}
 			ip4 := ip.To4()
-			if ip4 == nil || ip4.IsLoopback() || ip4.IsLinkLocalUnicast() || !ip4.IsPrivate() {
+			if ip4 == nil || ip4.IsLoopback() || ip4.IsLinkLocalUnicast() {
 				continue
 			}
-			return ip4.String()
+			if ip4.Equal(preferred) {
+				return ip4.String()
+			}
+			if fallback == "" && ip4.IsPrivate() {
+				fallback = ip4.String()
+			}
 		}
 	}
-	return ""
+	return fallback
 }
 
 // TLSHosts 返回本地 HTTPS 证书需要覆盖的主机：localhost、回环地址，以及

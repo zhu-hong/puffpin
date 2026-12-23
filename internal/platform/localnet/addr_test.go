@@ -19,6 +19,44 @@ func TestIPv4ReturnsAValidAddressOrNothing(t *testing.T) {
 	}
 }
 
+func TestSelectIPv4SkipsPointToPointPreferredAddress(t *testing.T) {
+	ifaces := []net.Interface{
+		{Name: "utun93", Flags: net.FlagUp | net.FlagPointToPoint},
+		{Name: "en0", Flags: net.FlagUp | net.FlagBroadcast},
+	}
+	addresses := map[string][]net.Addr{
+		"utun93": {&net.IPNet{IP: net.ParseIP("172.18.0.1"), Mask: net.CIDRMask(30, 32)}},
+		"en0":    {&net.IPNet{IP: net.ParseIP("192.168.2.100"), Mask: net.CIDRMask(24, 32)}},
+	}
+	listAddresses := func(iface net.Interface) ([]net.Addr, error) {
+		return addresses[iface.Name], nil
+	}
+
+	got := selectIPv4(ifaces, net.ParseIP("172.18.0.1"), listAddresses)
+	if got != "192.168.2.100" {
+		t.Fatalf("selectIPv4() = %q, want ordinary LAN interface address", got)
+	}
+}
+
+func TestSelectIPv4PrefersDefaultRouteAddress(t *testing.T) {
+	ifaces := []net.Interface{
+		{Name: "en0", Flags: net.FlagUp | net.FlagBroadcast},
+		{Name: "en1", Flags: net.FlagUp | net.FlagBroadcast},
+	}
+	addresses := map[string][]net.Addr{
+		"en0": {&net.IPNet{IP: net.ParseIP("192.168.2.100"), Mask: net.CIDRMask(24, 32)}},
+		"en1": {&net.IPNet{IP: net.ParseIP("192.168.1.20"), Mask: net.CIDRMask(24, 32)}},
+	}
+	listAddresses := func(iface net.Interface) ([]net.Addr, error) {
+		return addresses[iface.Name], nil
+	}
+
+	got := selectIPv4(ifaces, net.ParseIP("192.168.1.20"), listAddresses)
+	if got != "192.168.1.20" {
+		t.Fatalf("selectIPv4() = %q, want default-route address", got)
+	}
+}
+
 func TestTLSHostsIncludesLoopbackAndHasNoGarbage(t *testing.T) {
 	hosts := TLSHosts()
 	seen := map[string]bool{}
