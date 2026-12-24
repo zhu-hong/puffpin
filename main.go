@@ -242,10 +242,12 @@ func main() {
 }
 
 // fileStoreRoot 返回共享文件的根目录；进程启动后在其中建自己的实例子目录。
+// 用配置目录而不是缓存目录：macOS 的 cache_delete 会清 ~/Library/Caches，
+// 运行中的进程 staging 目录被删后所有上传都会 file_storage_failed。
 func fileStoreRoot() string {
-	dir, err := os.UserCacheDir()
+	dir, err := os.UserConfigDir()
 	if err != nil {
-		log.Printf("cannot locate cache dir, shared files fall back to temp: %v", err)
+		log.Printf("cannot locate config dir, shared files fall back to temp: %v", err)
 		dir = os.TempDir()
 	}
 	return filepath.Join(dir, "Unfurl", "files")

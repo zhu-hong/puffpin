@@ -66,7 +66,7 @@
 - **上传会话**（内存）：内部 32 位十六进制 `uploadId`，包含 `hash`、`size`、分片位图、`receivedCount`、`completing`、`done` 通道和引用它的记录集合。同一个 `hash + size` 同时只有一个上传会话；后到的 `Create` 新建自己的记录并共享该会话与位图。任一记录 complete 成功后，会话里所有记录一起变 ready，各自保留自己的名字/mime。
 - 记录和会话只在内存；blob 与 staging 分片写盘。
 
-目录：`os.UserCacheDir()/Unfurl/files/`（macOS `~/Library/Caches/Unfurl/files/`，Windows `%LocalAppData%\Unfurl\files\`）。
+目录：`os.UserConfigDir()/Unfurl/files/`（macOS `~/Library/Application Support/Unfurl/files/`，Windows `%AppData%\Unfurl\files\`）。不用 `UserCacheDir`：macOS `cache_delete` 会清 `~/Library/Caches`，运行中进程的 staging 目录被删后所有上传稳定 500 `file_storage_failed`，重启才恢复（2026-12-24 实际踩到）。
 
 ```
 files/
@@ -74,7 +74,7 @@ files/
   staging/<监听端口>/<32 位 instanceId>/<uploadId>  本进程上传中的文件，退出删除
 ```
 
-每次启动生成新的实例 ID 并在 `staging/<监听端口>/` 下创建自己的目录；HTTP 端口固定 `:12138`，绑定成功证明同端口上一实例已退出，然后只清掉同端口作用域内的其它实例目录（绝不动 `blobs` 或其它端口作用域）。按端口分作用域是因为 app 副本或本地验证脚本可能改监听端口但共用 `os.UserCacheDir()/Unfurl/files`；之前多端口副本启动时会把运行中实例的 staging 目录删掉，后续分片写入就稳定 500。退出时只删除本实例 staging，保留全部 blob。崩溃残留的 staging 由下次同端口启动清掉。启动时用 `BlobUsage()` 扫 `blobs` 目录恢复已用缓存字节数。
+每次启动生成新的实例 ID 并在 `staging/<监听端口>/` 下创建自己的目录；HTTP 端口固定 `:12138`，绑定成功证明同端口上一实例已退出，然后只清掉同端口作用域内的其它实例目录（绝不动 `blobs` 或其它端口作用域）。按端口分作用域是因为 app 副本或本地验证脚本可能改监听端口但共用 `os.UserConfigDir()/Unfurl/files`；之前多端口副本启动时会把运行中实例的 staging 目录删掉，后续分片写入就稳定 500。退出时只删除本实例 staging，保留全部 blob。崩溃残留的 staging 由下次同端口启动清掉。启动时用 `BlobUsage()` 扫 `blobs` 目录恢复已用缓存字节数。
 
 ### 创建与秒传
 
