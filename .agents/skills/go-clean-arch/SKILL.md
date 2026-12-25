@@ -13,12 +13,17 @@ description: 在本仓库写或改 Go 代码时遵守整洁架构分层，依据
 - `usecase` 只依赖 `domain` 和它自己定义的接口，不 import repo 的具体实现。
 - 接口由使用方定义，实现在外层（repo）。
 - HTTP 和 Wails 都是外层边界，只做参数转换、校验和调用 usecase，不写业务逻辑。
-- 组装全部放在入口 `main.go`，显式构造、显式注入。
+- 组合根是仓库根目录的 `main` 包。`main.go` 编排启动顺序，依赖在同包内按职责显式构造、显式注入。
 
 ## 目录约定
 
 ```
-main.go               组合根：初始化、依赖注入、启动 Wails / HTTP
+main.go               启动编排、监听端口和退出钩子
+services.go           业务服务构造与 Wails 绑定注册
+http.go               路由依赖注入与 TLS 配置
+desktop.go            桌面资源、窗口、菜单和托盘
+paths.go              存储路径与回退策略
+shutdown.go           按顺序清理资源，保证只执行一次
 api/                  HTTP 协议层：DTO、路由注册、请求响应序列化
 internal/server/      HTTP Server 的构造与生命周期：监听、优雅退出
 internal/service/     Wails 服务边界：参数转换/校验、调 usecase、组装返回
@@ -47,7 +52,7 @@ pkg/                  可复用工具，尽量不引第三方依赖
 ## 接口与注入
 
 - repo 接口放在使用方（domain 或 usecase），`internal/repo` 只提供实现。
-- `main.go` 里显式构造依赖树；依赖只有两三个时不要引入 wire，数量上来再考虑。
+- 新增服务时在 `services.go` 构造；需要 HTTP 入口时在 `http.go` 注入路由依赖。依赖只有两三个时不要引入 wire，数量上来再考虑。
 - service 和 HTTP handler 只拿接口，不拿具体类型。
 
 ## 测试

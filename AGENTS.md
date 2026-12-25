@@ -2,53 +2,49 @@
 
 Wails v3 + Go，React 19 + TS + Vite + Tailwind v4 + shadcn/ui（Base UI）。只做 macOS 和 Windows。
 
-## 产品与发布
+## 开发与验收
 
-- 显示名 `Unfurl`（CFBundleName），包 `unfurl.app`，可执行文件 `unfurl`；只设置 `CFBundleName`，不设置 `CFBundleDisplayName`。
-- module `local/unfurl`，Bundle ID `local.unfurl`。
-- 只发布两个桌面产物：macOS 的 `bin/unfurl.app`，Windows x86-64 的 `bin/unfurl.exe`。
-- macOS 只打 `.app`，不打 dmg/pkg 安装器，最低版本 26.0。
-- Windows 只打 64 位便携 exe，不打 MSIX/NSIS 安装包；复制过去打开即用，WebView2 用系统自带运行时。
-- Windows 必须显式指定 `GOARCH=amd64`：`wails3 build GOOS=windows` 默认跟随宿主架构，在 Apple Silicon 上会出 arm64 exe，不作为发布产物。`ARCH=amd64` 不被 `wails3 build` 识别，别用。
-
-## 开发
-
-- 前端用 pnpm，没有 npm。
+在仓库根目录执行。前端只用 pnpm，不用 npm。
 
 ```sh
-wails3 dev                            # bin/unfurl.dev.app，端口 9245
-wails3 package                        # bin/unfurl.app（macOS 只出 .app）
-wails3 build GOOS=windows GOARCH=amd64  # bin/unfurl.exe，x86-64 便携版，CGO=0
+wails3 dev                      # 开发窗口 bin/unfurl.dev.app，Vite 端口 9245
 ```
 
-检查命令：
+- Go 检查：`wails3 task check`（`go vet` 和 `go test`，macOS 带最低系统版本参数）。
+- 前端代码改完运行 `pnpm --dir frontend format`，提交前再确认一次。该命令会写回文件；Biome 配置在 `frontend/biome.json`，只做格式化，未启用 linter。
+- 前端检查：`pnpm --dir frontend typecheck && pnpm --dir frontend test && pnpm --dir frontend build`。
+- 新增或修改 `/api` 路由，必须同步更新 [api/protocol_test.go](api/protocol_test.go) 的 `apiEndpoints`，并运行 `go test ./api`。
+- 涉及平台或交互时，必须分别验证 macOS 窗口、Windows 窗口和普通浏览器的交互及降级路径，不能只验当前系统。
+- lint、类型检查、构建、测试、控制台和框架输出中的 warning 一律按错误处理，提交前清零。不得忽略、跳过或改配置绕过。
 
-```sh
-wails3 task check
-cd frontend && pnpm typecheck && pnpm test && pnpm build
-cd frontend && pnpm format
-```
+## 修改边界
 
-更新依赖：前端 `pnpm update --latest`，Go `go get -u ./... && go mod tidy`，改完跑 `wails3 package` 和 `wails3 build GOOS=windows GOARCH=amd64`。`@wailsio/runtime` 跟 Wails 版本对齐。
+- 优先复用现有依赖、shadcn 和成熟开源库。自研或换库前，先说明候选方案、取舍和代价，确认后再动手。
+- 捕获错误后必须继续抛出，或记录原始错误对象。预期内的兜底用 `console.warn`，其余用 `console.error`。禁止空 `catch`；Go 同样不得忽略 `err`。
+- 不手改生成文件。新增 Wails 服务后用 `wails3` 重新生成 bindings，同步前端 import。`frontend/src/routeTree.gen.ts` 由 TanStack Router 生成。
+- 项目技能只在本仓库生效：[Go 分层](.agents/skills/go-clean-arch/SKILL.md)、[shadcn](.agents/skills/shadcn/SKILL.md)、[Wails 验证](.agents/skills/wails-mcp/SKILL.md)。需要 shadcn 项目状态时运行 `pnpm --dir frontend dlx shadcn@latest info --json`。
+- 实施完成后删除对应 plan。spec 保留结论，删去过时过程，在开头标注「状态：已实施（YYYY-MM-DD）」。
 
-## 通用约束
+## Go 入口与分层
 
-- 交付不带告警：lint、类型检查、构建、测试、控制台和框架输出里的 warning 必须在提交前清零。warning 一律当错误处理，不许忽略、跳过，也不许改配置绕过「视作错误」的告警。
-- 平台只有 darwin/windows：不加回 linux/ios/android 的 include 或 build 目录，也不加回 Docker。
-- 改产品名、版本、Bundle ID 改 `build/config.yml`，再跑 `wails3 task common:update:build-assets`；不要手改 plist。
-- 图标源是 `build/appicon.png`（矢量源 `build/appicon.svg`）；`build/appicon.icon` 会覆盖它，不要恢复。
-- 捕获到的错误只有两条路：继续抛，或打印到控制台并带上原始错误对象。禁止空 `catch`；预期内的兜底打 `console.warn`，其余打 `console.error`。Go 里同理，不忽略 `err`。
-- 需求优先用成熟开源方案解决：现有依赖、shadcn、常用库能覆盖的，不自己写。要自研或换库时，先说明候选方案、取舍和代价，确认后再动手。
-- bindings 由 wails3 生成，不手改；后端加服务后重新生成，并同步前端 import。`frontend/src/routeTree.gen.ts` 由 TanStack Router 生成，也不手改。
-- 项目级 skill 在 `.agents/skills/`（`go-clean-arch`、`shadcn`、`wails-mcp`），只对本仓库生效；`shadcn` 需要项目状态时运行 `cd frontend && pnpm dlx shadcn@latest info --json`。
-- 完成即收口：已完成的 plan 直接删除；已完成的 spec 删掉过时的过程内容、收敛成结论，并在开头标一行「状态：已实施（YYYY-MM-DD）」。
+仓库根目录的 `main` 包是组合根。显式构造和注入依赖，按职责放置代码：
+
+| 文件 | 职责 |
+| --- | --- |
+| `main.go` | 编排启动顺序、监听端口、注册退出钩子 |
+| `desktop.go` | 嵌入资源、窗口、菜单和托盘 |
+| `services.go` | 构造业务服务、注册 Wails 绑定 |
+| `http.go` | 注入路由依赖、配置 TLS |
+| `paths.go` | 存储路径和目录不可用时的处理 |
+| `shutdown.go` | 按顺序释放资源，保证清理只执行一次 |
+
+业务规则放 `internal/domain`，用例编排放 `internal/usecase`，存储实现放 `internal/repo`。`api` 和 `internal/service` 分别处理 HTTP 和 Wails 边界，`internal/server` 管理监听与服务生命周期。
 
 ## 前端结构
 
-- 前端代码改完必须跑 `cd frontend && pnpm format`，提交前再确认一次（Biome，配置在 `frontend/biome.json`；linter 关闭，只做格式化）。
 - 组件按功能分目录：`layout/`（外壳）、`command/`（命令面板）、`settings/`（设置）、`ui/`（shadcn 原语）；全局 provider 放 `src/providers`。
 - 内部工具代码放 `frontend/src/tools/<id>/`：页面、接口封装、子组件都收在该目录内，`index.ts` 默认导出页面组件。外链工具不建目录，只在 `src/tools/registry.ts` 登记 `url`。`registry.ts` 只放元信息和 `lazy(() => import('./<id>'))`，新工具不改路由和侧边栏。
-- 界面组件优先用 shadcn 现成的，不要自己手写控件：缺什么就 `pnpm dlx shadcn@latest add <component>` 装进来，不要用 div 拼一个近似的东西。
+- 优先用 shadcn 现成控件。缺少组件时运行 `pnpm --dir frontend dlx shadcn@latest add <component>`，不要用 div 模仿控件。
 - 项目用的是 shadcn 的 Base UI 版本（`components.json` 里 style 为 `base-nova`），不是 Radix：组合用 `render` 不用 `asChild`，toast 用 `toast.add()`，写法照已装组件和 Base UI 文档来。新组件保持和现有组件同一套颜色、圆角、间距、尺寸，不另造风格。
 - 表单控件（`input`、`textarea`、`select` 等）必须有唯一的 `id` 或 `name`，不能只靠 `aria-label` 或 `placeholder`；封装 `ui/` 原语时在组件里兜底生成，业务代码里用原生控件时显式传入。
 
@@ -57,7 +53,6 @@ cd frontend && pnpm format
 - 只有错误需要明显提示。成功、信息类不弹 toast，用界面本身反馈，比如结果区、图标状态、就地文案。
 - 所有等待都要有加载态：按钮转圈或禁用、骨架屏、占位，不能出现点了没反应或看起来卡住的状态。
 - toast 一律 top-center，位置和动画只在 `frontend/src/components/ui/toast.tsx` 里改，页面里不要另调。
-- 页面状态来自接口的用 SWR 封装：挂载或随参数变化拉取的数据走 `useSWR`，fetcher 由 `frontend/src/providers/swr-provider.tsx` 统一配置；用户动作触发的请求走 `request<T>` 加局部 loading，两者不要混用。
 
 ## 文案
 
@@ -83,25 +78,45 @@ cd frontend && pnpm format
 - Wails 运行时 API（Clipboard、原生保存等）必须在 `hasWails` 里动态 import，并给浏览器兜底路径；浏览器里没有桥接，不能抛错或静默失败。
 - 平台独有能力（IINA、mac 交通灯间距、原生保存）只在对应平台出现，其他平台给可用的替代（复制地址、直连下载、常规布局）。
 - 后端平台差异用 build tag 或 `runtime.GOOS`，不把 macOS/Windows 专属调用放进共用文件。
-- 涉及平台或交互的改动按三端各过一遍交互和降级，不能只在当前系统验证。
 
-## 本机 HTTP 响应协议
+## 本机网络服务
 
-`/api/**` 的响应遵守 [响应协议](docs/superpowers/specs/2026-12-05-api-response-protocol-design.md)：
+### 监听与地址
 
-- 成功：2xx + 业务对象本身，不加信封；204 表示无内容。
-- 失败：非 2xx + `{"error":{"code":"...","message":"..."}}`。code 形如 `<域>_<原因>`，发布后不改；message 只保证可展示，不保证稳定。
-- 例外：Content-Type 非 JSON 的端点（去广告 playlist、订阅下载、聊天文件 content/preview、CA 证书）成功时不套信封，出错时仍返回 JSON 错误信封；具体清单以 `api/protocol_test.go` 的 `apiEndpoints` 为准。
-- 例外：`GET /api/chat/ws` 成功升级为 WebSocket（101）；缺 `Upgrade` 头、`id` 或 `name` 非法时返回 JSON 错误信封；升级后的错误走 WS 帧。
-- 例外：`GET /api/trackpad/ws` 成功升级为 WebSocket（101）；控制服务未运行返回 403 `trackpad_permission_required`，缺 `Upgrade` 或 Origin 不允许返回 JSON 错误信封；升级后的错误走 WS 帧。
-- `/api` 入口统一经过 Host/Origin 白名单（`api/origin.go`）：Host 只接受 localhost、`*.localhost` 或 IP 字面量；Origin 只接受 `wails://`、localhost/`*.localhost`、回环或同源，否则 403 `forbidden_origin` / `forbidden_host`。新增入口不要绕过这两层。
-- 新增或修改 `/api` 路由，必须同步登记到 `api/protocol_test.go` 的 `apiEndpoints`，并跑 `go test ./api`。
-- 主应用前端不直接 fetch，一律走 `frontend/src/lib/http.ts` 的 `request<T>`；播放器独立页例外，它用 `lib/http-core.ts` 和 `player/core/playlist.ts` 自己的抓取。
-- 请求失败默认由 `request<T>` 弹 error toast 并抛出 `ApiError`；调用方要就地展示错误时，给 `request<T>` 传第三个参数 `{ silent: true }`，不要两处同时提示。其余调用方只 `await` 成功值。
-- 所有接口返回的绝对地址都按本次请求的主机拼（`api/request.go` 的 `requestBaseURL`），不要写死 `127.0.0.1:12138`，不只是播放器和 m3u。Wails 窗口请求回环，生成的回环地址本机可用；局域网设备请求自己的地址，生成的结果在它那边也能用。
+- `main.go` 只定义一个监听端口 `listenPort = 12138`。按连接首字节分流 HTTP 和 TLS。Wails 窗口走 `http://127.0.0.1:12138`，浏览器使用当前页面的 origin。
+- 所有接口返回的绝对地址都用 [api/request.go](api/request.go) 的 `requestScheme(c)`、`requestBaseURL(c)` 按本次请求生成，不写死协议、主机或端口。WebSocket 地址随 HTTP/HTTPS 派生为 `ws`/`wss`。
+- `internal/repo/localcert` 管理 `os.UserConfigDir()/Unfurl/https/` 下的证书。设置页通过 `GET /api/https` 获取局域网 HTTPS 地址，通过 `GET /api/https/ca.crt` 下载 CA 证书。
+- 所有 `/api` 入口必须经过 [Host 和 Origin 校验](api/origin.go)。Host 只接受 `localhost`、`*.localhost` 或 IP 字面量。请求带 Origin 时，只接受 `wails://`、`localhost`、`*.localhost`、回环地址或与请求 Host 匹配的来源。拒绝时返回 403 `forbidden_host` 或 `forbidden_origin`。
 
-## HTTPS
+### 响应协议
 
-- 12138 同一个端口按连接首字节分流明文 HTTP 和 TLS，`main.go` 只保留 `listenPort` 一个监听端口常量。Wails 窗口仍走 `http://127.0.0.1:12138`。
-- 证书在 `os.UserConfigDir()/Unfurl/https/`，由 `internal/repo/localcert` 管理；`GET /api/https` 给设置页返回局域网 HTTPS 地址，`GET /api/https/ca.crt` 下载 CA 证书。
-- 按请求生成的绝对地址必须走 `requestScheme(c)` / `requestBaseURL(c)`，WebSocket 地址也要跟着 http/https 派生，不要写死 http 或端口。
+遵守 [HTTP 响应协议](docs/superpowers/specs/2026-12-05-api-response-protocol-design.md)。端点类型以 `apiEndpoints` 为准。
+
+- JSON 成功：2xx 直接返回业务对象，不加信封；204 无内容。
+- 失败：非 2xx 返回 `{"error":{"code":"...","message":"..."}}`。业务 `code` 形如 `<域>_<原因>`，发布后不改；`message` 只供展示，不用于判断。
+- 去广告 playlist、订阅下载、聊天文件 content/preview 和 CA 证书成功时直接返回内容，失败时仍返回 JSON 错误信封。
+- WebSocket 成功升级返回 101，升级后通过帧报告错误。升级前，应用拒绝的请求返回 JSON 错误信封，WebSocket 库自行拒绝的握手由库写响应。两个入口都检查 `Upgrade` 和 Origin。
+  - `GET /api/chat/ws`：缺 `Upgrade` 或 `id`、`name` 非法时返回 400。
+  - `GET /api/trackpad/ws`：先检查控制服务，未运行返回 403 `trackpad_permission_required`；缺 `Upgrade` 返回 400，Origin 不允许返回 403。
+
+### 前端请求
+
+- 主应用不直接调用 `fetch`。JSON 请求走 [http.ts](frontend/src/lib/http.ts) 的 `request<T>`，文本预览用 `requestText`，分片上传用 `putUploadBlob`。独立播放器使用 `lib/http-core.ts` 和 `player/core/playlist.ts`。
+- 挂载或参数变化时拉取的数据用 `useSWR`，fetcher 由 `frontend/src/providers/swr-provider.tsx` 统一配置。用户操作触发的 JSON 请求用 `request<T>` 加局部加载态，两者不混用。
+- `request<T>` 失败默认弹错误 toast 并抛出 `ApiError`，主动取消不弹。就地展示错误时在第三个参数传 `{ silent: true }`，避免重复提示。其余调用方只 `await` 成功值。
+
+## 产品与发布
+
+- 显示名 `Unfurl`，只设置 `CFBundleName`，不设置 `CFBundleDisplayName`。Go module 为 `local/unfurl`，Bundle ID 为 `local.unfurl`。
+- 改产品名、版本或 Bundle ID 时，修改 `build/config.yml` 后运行 `wails3 task common:update:build-assets`，不要手改 plist。
+- 图标源为 `build/appicon.png`，矢量源为 `build/appicon.svg`。不要恢复会覆盖它的 `build/appicon.icon`。
+- 只支持 `darwin` 和 `windows`。不加回 Linux、iOS、Android 的 include 或 build 目录，不加回 Docker。只发布以下两个产物：
+
+| 平台 | 构建命令 | 产物与限制 |
+| --- | --- | --- |
+| macOS 26.0 及以上 | `wails3 package` | `bin/unfurl.app`，可执行文件 `unfurl`，不打 dmg/pkg |
+| Windows x86-64 | `wails3 build GOOS=windows GOARCH=amd64` | `bin/unfurl.exe`，CGO=0，便携版，使用系统 WebView2，不打 MSIX/NSIS |
+
+Windows 必须显式指定 `GOARCH=amd64`。省略时默认跟随宿主架构，在 Apple Silicon 上会生成 arm64 exe；`ARCH=amd64` 不生效。
+
+更新依赖时，前端用 `pnpm --dir frontend update --latest`，Go 用 `go get -u ./... && go mod tidy`。`@wailsio/runtime` 与 Wails 版本保持一致。更新后执行上表两条构建命令。
