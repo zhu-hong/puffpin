@@ -92,18 +92,24 @@ type pongFrame struct {
 	Type string `json:"type"` // "pong"
 }
 
-// chatSocket upgrades one connection and runs its read loop until it ends.
-// Writing happens on a separate goroutine per connection, so a stalled peer
-// never blocks a broadcast.
+// checkWebSocketUpgrade 在升级前用 HTTP 错误信封拒绝非法请求。
+// 业务校验仍由各入口按自己的顺序执行。
+func checkWebSocketUpgrade(c *gin.Context) bool {
+	if !strings.EqualFold(c.GetHeader("Upgrade"), "websocket") {
+		abortWithError(c, http.StatusBadRequest, CodeBadRequest, "websocket upgrade required")
+		return false
+	}
+	if !originAllowed(c.Request) {
+		abortWithError(c, http.StatusForbidden, CodeForbiddenOrigin, "origin not allowed")
+		return false
+	}
+	return true
+}
+
+// chatSocket 负责读取消息。每条连接独立写入，避免慢客户端阻塞广播。
 func chatSocket(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		// 握手失败仍返回 JSON 信封：普通 HTTP 客户端要能看懂。
-		if !strings.EqualFold(c.GetHeader("Upgrade"), "websocket") {
-			abortWithError(c, http.StatusBadRequest, CodeBadRequest, "websocket upgrade required")
-			return
-		}
-		if !originAllowed(c.Request) {
-			abortWithError(c, http.StatusForbidden, CodeForbiddenOrigin, "origin not allowed")
+		if !checkWebSocketUpgrade(c) {
 			return
 		}
 		id := c.Query("id")

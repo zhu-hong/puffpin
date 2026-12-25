@@ -314,7 +314,7 @@ func TestWebSocketOriginAllowed(t *testing.T) {
 			if tc.origin != "" {
 				req.Header.Set("Origin", tc.origin)
 			}
-			if got := websocketOriginAllowed(req); got != tc.want {
+			if got := originAllowed(req); got != tc.want {
 				t.Fatalf("origin %q allowed = %v, want %v", tc.origin, got, tc.want)
 			}
 		})

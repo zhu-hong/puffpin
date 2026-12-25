@@ -168,11 +168,19 @@ func (s *Service) newSessionIDLocked() (string, error) {
 	}
 }
 
-// sweepIdleLocked frees upload sessions idle past uploadIdleTimeout (staging,
-// bitmap and their records) and ready/linked records idle past recordIdleTimeout.
-// Blobs stay in the persistent cache; only their in-memory records expire.
+// releaseSessionLocked 只释放会话索引和预留空间。调用方负责文件记录和暂存文件。
+func (s *Service) releaseSessionLocked(session *uploadSession) {
+	delete(s.sessions, session.ID)
+	key := contentKey{hash: session.Hash, size: session.Size}
+	if s.sessionsByHash[key] == session {
+		delete(s.sessionsByHash, key)
+	}
+	s.reservedBytes -= session.Size
+}
+
+// sweepIdleLocked 清理闲置上传及其暂存文件。已就绪的文件只清理内存记录，保留磁盘缓存。
 func (s *Service) sweepIdleLocked(now time.Time) {
-	for id, session := range s.sessions {
+	for _, session := range s.sessions {
 		if session.Completing || now.Sub(session.LastActivity) < uploadIdleTimeout {
 			continue
 		}
@@ -182,12 +190,7 @@ func (s *Service) sweepIdleLocked(now time.Time) {
 		if err := s.store.DeleteUpload(session.ID); err != nil {
 			slog.Warn("chat: delete idle upload failed", "upload", session.ID, "err", err)
 		}
-		delete(s.sessions, id)
-		key := contentKey{hash: session.Hash, size: session.Size}
-		if s.sessionsByHash[key] == session {
-			delete(s.sessionsByHash, key)
-		}
-		s.reservedBytes -= session.Size
+		s.releaseSessionLocked(session)
 	}
 	for id, rec := range s.records {
 		if rec.session != nil || now.Sub(rec.lastAccess) < recordIdleTimeout {

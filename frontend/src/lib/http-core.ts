@@ -37,6 +37,20 @@ const DEFAULT_MESSAGES: Required<HttpErrorMessages> = {
 	status: (status) => `请求失败（HTTP ${status}）`,
 }
 
+// JSON、文本预览和分片上传共用错误信封；读取响应和取消请求由各自的传输层处理。
+function responseError(
+	payload: ErrorPayload | undefined,
+	status: number,
+	statusMessage = DEFAULT_MESSAGES.status,
+): ApiError {
+	const error = payload?.error
+	return new ApiError(
+		error ? error.code || 'unknown_error' : 'protocol_error',
+		error?.message || statusMessage(status),
+		status,
+	)
+}
+
 export interface FetchJSONOptions {
 	timeoutMs?: number
 	messages?: HttpErrorMessages
@@ -95,18 +109,7 @@ export async function fetchJSON<T>(
 			console.error(`错误响应不是合法 JSON：${url}`, cause)
 			payload = undefined
 		}
-		if (payload?.error) {
-			throw new ApiError(
-				payload.error.code || 'unknown_error',
-				payload.error.message || messages.status(response.status),
-				response.status,
-			)
-		}
-		throw new ApiError(
-			'protocol_error',
-			messages.status(response.status),
-			response.status,
-		)
+		throw responseError(payload, response.status, messages.status)
 	}
 
 	if (response.status === 204) {
@@ -195,18 +198,7 @@ export async function fetchText(
 				console.error(`错误响应不是合法 JSON：${url}`, cause)
 				payload = undefined
 			}
-			if (payload?.error) {
-				throw new ApiError(
-					payload.error.code || 'unknown_error',
-					payload.error.message || messages.status(response.status),
-					response.status,
-				)
-			}
-			throw new ApiError(
-				'protocol_error',
-				messages.status(response.status),
-				response.status,
-			)
+			throw responseError(payload, response.status, messages.status)
 		}
 
 		if (response.status === 204) {
@@ -341,27 +333,7 @@ export function putBlob(
 			} catch (cause) {
 				console.error(`上传错误响应不是合法 JSON：${url}`, cause)
 			}
-			if (payload?.error) {
-				settle(() =>
-					reject(
-						new ApiError(
-							payload?.error?.code || 'unknown_error',
-							payload?.error?.message || `请求失败（HTTP ${xhr.status}）`,
-							xhr.status,
-						),
-					),
-				)
-				return
-			}
-			settle(() =>
-				reject(
-					new ApiError(
-						'protocol_error',
-						`请求失败（HTTP ${xhr.status}）`,
-						xhr.status,
-					),
-				),
-			)
+			settle(() => reject(responseError(payload, xhr.status)))
 		}
 		xhr.onerror = () => {
 			console.error(`上传网络错误：${url}`, xhr.statusText)

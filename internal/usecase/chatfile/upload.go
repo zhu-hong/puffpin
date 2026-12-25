@@ -542,12 +542,7 @@ func (s *Service) Complete(id string) (File, error) {
 		if verifyErr != nil {
 			if len(current.Records) == 0 {
 				// 所有记录在校验期间被取消：清掉这个再也没人引用的上传会话。
-				delete(s.sessions, uploadID)
-				key := contentKey{hash: current.Hash, size: current.Size}
-				if s.sessionsByHash[key] == current {
-					delete(s.sessionsByHash, key)
-				}
-				s.reservedBytes -= current.Size
+				s.releaseSessionLocked(current)
 				if err := s.store.DeleteUpload(uploadID); err != nil {
 					verifyErr = errors.Join(verifyErr, fmt.Errorf("%w: delete upload: %v", ErrStorage, err))
 				}
@@ -560,7 +555,6 @@ func (s *Service) Complete(id string) (File, error) {
 			s.storedBytes += current.Size
 			s.blobVersion++
 		}
-		s.reservedBytes -= current.Size
 		now = s.now()
 		for _, shared := range current.Records {
 			shared.State = StateReady
@@ -569,11 +563,7 @@ func (s *Service) Complete(id string) (File, error) {
 			shared.session = nil
 			shared.lastAccess = now
 		}
-		delete(s.sessions, uploadID)
-		key := contentKey{hash: current.Hash, size: current.Size}
-		if s.sessionsByHash[key] == current {
-			delete(s.sessionsByHash, key)
-		}
+		s.releaseSessionLocked(current)
 		// 校验期间调用方取消了这个记录：其它共享记录照常就绪，但这个 id
 		// 已经不在 records 里，不能再返回一个随后查不到的成功结果。
 		if s.records[id] != rec {
@@ -618,12 +608,7 @@ func (s *Service) Cancel(id string) error {
 		var deleteUploadID string
 		if len(session.Records) == 0 && !session.Completing {
 			deleteUploadID = session.ID
-			delete(s.sessions, session.ID)
-			key := contentKey{hash: session.Hash, size: session.Size}
-			if s.sessionsByHash[key] == session {
-				delete(s.sessionsByHash, key)
-			}
-			s.reservedBytes -= session.Size
+			s.releaseSessionLocked(session)
 		}
 		s.mu.Unlock()
 		if deleteUploadID != "" {

@@ -3,47 +3,24 @@
 日期：2026-12-05
 状态：已实施（2026-12-05）
 
-## 1. 意图与原因
+## 1. 调用入口
 
-Unfurl 的前端通过本机 HTTP 服务调用后端：Wails 窗口走回环，浏览器页面用它自己的 origin，不走 Wails bindings。所有 JSON 请求经 `frontend/src/lib/http.ts` 的 `request<T>`，统一处理超时、错误信封和错误提示。
+Wails 窗口通过回环地址访问本机服务，浏览器使用当前页面的 origin。主应用的 JSON 请求走 `request<T>`，独立播放器复用 `http-core.ts`，不依赖主应用的 toast。
 
-早期版本的约定写在 `frontend/src/tools/bf-adblock/api.ts` 里，code 被丢掉，`/api` 下的 404、405 还会落进前端资源处理器。本协议是为消除这些缺口而定的。
+## 2. 协议边界
 
-## 2. 目标 / 非目标 / 反目标
+成功响应直接返回业务对象。失败响应提供稳定的 `code`，调用方不解析 `message`。`/api` 下的 404、405 也遵守错误协议，不能回退到前端页面。
 
-目标
+协议不规定鉴权、幂等键或分页方式。前后端同包发布，不做版本协商；破坏性变更使用新路径。
 
-- 一份写在 `api` 包里、能被测试守住的响应协议。
-- 前端一个 `request<T>` 覆盖所有 JSON 端点，`code` 能带出去供调用方分支。
-- 例外端点（如 playlist）有明确规则和登记，不靠口口相传。
-- `/api` 下的 404、405 也返回 JSON 错误信封。
-- 前端拦截器加超时，不再无限等上游。
+## 3. 设计取舍
 
-非目标
+- 播放列表和文件下载保留各自的业务路径，不用路径前缀判断响应类型。测试按端点登记预期类型。
+- 业务错误码带域前缀，避免多个工具都使用 `bad_url` 一类的通用名称。
+- JSON 请求默认超时 35 秒，为两次各 15 秒的上游播放列表请求留出余量。
+- CORS 中间件在路由分派前处理 OPTIONS，避免已注册路径的预检被当作方法不匹配而返回 405。
 
-- 不做 API 版本协商、不做鉴权、不做幂等键、不做分页规范。
-- 不把前端改成 Wails bindings。
-- 不给成功响应加统一信封。
-- 不引入 axios 之类的 HTTP 库。
-
-反目标（实现了也算失败）
-
-- 为了"统一"给每个 handler 套三层 `{code,message,data}`，前端每个调用点多一层解包。
-- 例外端点只靠"开发者记得"，没有测试护栏，下一个新接口静默逃过协议。
-- 前端 catch 之后只拿到一句拼出来的中文文案，想按错误类型做不同处理时只能去正则匹配 message。
-
-## 3. 已确认的决策
-
-| 决策 | 结论 | 谁定的 |
-| --- | --- | --- |
-| 成功响应形状 | 裸业务对象，不加信封；2xx 即成功，204 表示无内容 | 用户（2026-12-05，三选一里选了裸对象） |
-| playlist 等流端点的区分方式 | 不改路由结构，留在 `/api/bf/adblock/playlist`；例外在测试里登记，不引入路径前缀体系 | 用户（原话："不需要特殊路由来区分，前端开发者知道即可"） |
-| 错误码是否加域前缀 | 加，`adblock_bad_url` 这种形式 | 我（前端还没消费 code，现在改零成本；多工具后无前缀的 `bad_url` 会撞） |
-| 协议版本 | 不加版本头、不做协商；破坏性变更直接换路径（如 `/api/v2/`） | 我（前后端同包发布，版本协商没有消费方） |
-| 前端超时 | 35 秒 | 我（analyse 最坏两次上游拉取，每次 15 秒，见 `main.go` 的 `playlistTimeout`） |
-| OPTIONS 预检 | `corsMiddleware` 提到 `engine.Use`，在路由分派前应答 | 我（gin 开启 405 后，`OPTIONS /api/bf/subscriptions` 会精确命中已注册路径、被判方法不匹配直接返回 405，`NoRoute` 里的预检分支执行不到，跨源 POST 当场失败。实测确认） |
-
-## 4. 设计
+## 4. 响应规则
 
 ### 4.1 适用范围
 
@@ -96,7 +73,7 @@ Unfurl 的前端通过本机 HTTP 服务调用后端：Wails 窗口走回环，�
 
 本表只列协议提出时已有的 adblock、subscription 和 internal 域错误码；后续加入的 chat、chatfile、trackpad 等域的错误码在 `api/protocol_test.go` 的 `protocolCodes` 中登记，以那里为准。
 
-前端还会产生四个 code，它们不来自服务端，但拦截器用同一套 `ApiError` 抛出去：`network_error`（连不上服务）、`timeout`（超过 35 秒）、`protocol_error`（响应不符合本协议）、`unknown_error`（错误信封存在但缺 `code`）。
+前端也用 `ApiError` 表示本地错误：`network_error`（网络失败）、`timeout`（超过设定时限）、`aborted`（主动取消）、`protocol_error`（响应不符合协议）、`unknown_error`（错误信封缺 `code`）。
 
 ### 4.4 例外端点
 
@@ -104,9 +81,9 @@ body 的 Content-Type 不是 `application/json` 的端点属于例外：`GET /ap
 
 例外规则：
 
-- 前端不解析、不套错误信封，需要时把原始 `Response` 交出去。playlist 的消费方是 IINA，前端根本不请求它；订阅下载的消费方是浏览器，前端只把 URL 交给用户。
+- 成功时直接返回相应格式的内容，不套 JSON 信封。播放列表交给播放器，订阅下载交给浏览器，文本预览按字节上限读取。
 - **非 2xx 时仍然返回 JSON 错误信封**。上游挂了就是 502 + `adblock_upstream_error`，播放器拿到非 2xx 自行处理。错误路径不留口子，否则同一个端点有两个失败格式。
-- 例外在测试里显式登记（见 5.7），不写进生产代码的运行时判断。
+- 例外在 `apiEndpoints` 中登记，不在生产代码中维护另一份清单。
 
 `GET /api/chat/ws` 是 WebSocket 例外：成功时返回 101 Switching Protocols，既不是 2xx 也不是错误信封。握手阶段的失败中，缺 `Upgrade` 头、`id` 或 `name` 不合法返回 400 + 错误信封；`websocket.Accept` 自己拒掉的握手（缺 `Sec-WebSocket-Key` 等）由库写纯文本响应，不套信封；升级之后的错误走 WS 的 `error` 帧，不套 HTTP 协议。满员在升级后发 `chat_full` 帧再用 4001 关闭，因为浏览器的 WebSocket API 读不到握手响应的状态码。
 
@@ -121,31 +98,7 @@ body 的 Content-Type 不是 `application/json` 的端点属于例外：`GET /ap
 
 ### 4.6 前端拦截器
 
-新文件 `frontend/src/lib/http.ts`：
-
-```ts
-export class ApiError extends Error {
-  readonly code: string
-  readonly status?: number
-  constructor(code: string, message: string, status?: number)
-}
-
-export type RequestOptions = {
-  // 调用方就地展示错误，request 不再弹 toast
-  silent?: boolean
-  timeoutMs?: number
-  // 调用方取消请求；取消（code 为 aborted）不弹 toast
-  signal?: AbortSignal
-}
-
-export async function request<T>(
-  path: string,
-  init?: RequestInit,
-  options?: RequestOptions,
-): Promise<T>
-```
-
-`request<T>` 行为：
+[`http-core.ts`](../../../frontend/src/lib/http-core.ts) 定义 `ApiError`，处理请求、取消和响应解析。[`http.ts`](../../../frontend/src/lib/http.ts) 的 `request<T>(path, init?, options?)` 拼接服务地址并管理错误提示。第三个参数可设置 `silent`、`timeoutMs` 和 `signal`。
 
 | 阶段 | 行为 |
 | --- | --- |
@@ -159,15 +112,11 @@ export async function request<T>(
 | 2xx + `application/json` | 返回解析值 |
 | 2xx + 非 JSON | 抛 `ApiError('protocol_error', ...)`，不静默返回 Response |
 
-错误提示默认由 `request` 统一弹出。调用方要就地展示错误时传 `{ silent: true }`，不要两处同时提示；超时、取消和最长等待时间也在第三个参数里设置。
-
-超时用 `AbortController` + `setTimeout`，不用 `AbortSignal.timeout`：少依赖一个 WebView 版本特性，行为也好写测试。
-
-`frontend/src/tools/bf-adblock/api.ts` 只保留业务类型和 `analyse`，从 `@/lib/http` 引 `request`。播放走 Wails binding，不再走 HTTP。`bf-adblock.tsx` 的 catch 只清理页面状态，不再弹 toast。
+`analyse` 传 `{ silent: true }`，由页面就地显示错误。超时使用 `AbortController` 和定时器，不要求 WebView 支持 `AbortSignal.timeout`。JSON 请求在收到响应头后停止计时；文本预览的计时覆盖正文读取。
 
 ## 5. 测试与验证
 
-- `go test ./...` 全绿；`api/protocol_test.go` 的 `apiEndpoints` 登记表与 `engine.Routes()` 一一对应，覆盖成功/失败信封、错误方法、预检、Host/Origin 拒绝和每个错误码的触发路径。
+- `go test ./api` 检查 `apiEndpoints` 与 `engine.Routes()` 是否一一对应，并覆盖成功响应、错误信封、错误方法、预检和 Host/Origin 拒绝。
 - 前端 `pnpm test` 覆盖 `frontend/src/lib/http-core.test.ts` 的解析、超时与取消语义。
 
 ## 6. 约束与已知风险

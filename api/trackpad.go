@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime/debug"
-	"strings"
 	"sync"
 	"time"
 
@@ -87,17 +86,12 @@ func trackpadSocketHandler(deps Deps) gin.HandlerFunc {
 			abortWithError(c, http.StatusForbidden, CodeTrackpadPermissionRequired, "需要辅助功能权限")
 			return
 		}
-		if !strings.EqualFold(c.GetHeader("Upgrade"), "websocket") {
-			abortWithError(c, http.StatusBadRequest, CodeBadRequest, "websocket upgrade required")
-			return
-		}
-		if !websocketOriginAllowed(c.Request) {
-			abortWithError(c, http.StatusForbidden, CodeForbiddenOrigin, "origin not allowed")
+		if !checkWebSocketUpgrade(c) {
 			return
 		}
 
 		conn, err := websocket.Accept(c.Writer, c.Request, &websocket.AcceptOptions{
-			// 来源已由 websocketOriginAllowed 校验；Wails 的 origin 和请求 Host
+			// 来源已由 checkWebSocketUpgrade 校验；Wails 的 origin 和请求 Host
 			// 不同源，不能交给库的默认校验。
 			InsecureSkipVerify: true,
 		})
@@ -243,11 +237,6 @@ func (f trackpadIncomingFrame) command() domaintrackpad.Command {
 		Text:   f.Text,
 		Key:    f.Key,
 	}
-}
-
-// websocketOriginAllowed 与其它 /api 路由共用同一份来源规则。
-func websocketOriginAllowed(r *http.Request) bool {
-	return originAllowed(r)
 }
 
 func startTrackpadPing(conn *websocket.Conn) func() {

@@ -4,7 +4,7 @@
 
 ## 意图
 
-Unfurl 的局域网聊天使用同一个单房间 WebSocket：同一网段的设备连接 `ws://<本机IP>:12138/api/chat/ws`，互发文字和文件消息。本文规定传输、成员和连接生命周期；页面行为见聊天 UI 文档，文件上传见文件传输文档。
+局域网设备通过 `/api/chat/ws` 进入同一聊天室，互发文字和文件消息。连接地址从 `API_BASE` 派生：HTTP 用 `ws://`，HTTPS 用 `wss://`。本文规定传输、成员和连接生命周期；另见[聊天界面](2026-12-13-chat-ui-design.md)和[文件传输](2026-12-19-chat-file-transfer-design.md)。
 
 ## 目标
 
@@ -97,29 +97,14 @@ WebSocket 使用 `coder/websocket`，具体版本以 `go.mod` 为准；前端身
 
 ### 前端连接模块
 
-两个文件，都不依赖 React、不渲染任何东西：
+连接由应用入口启动，独立于当前路由。状态点和聊天页读取同一份状态：
 
 - `frontend/src/lib/chat.ts`：`createChat` 工厂，一条连接的全部状态机。
 - `frontend/src/lib/chat-session.ts`：应用级单例，`startChat()` 在 `main.tsx` 启动时调用一次，和当前路由无关；对外提供 `sendChatMessage`、`sendChatFile`、`startChat`、`restartChat`。
 - `frontend/src/lib/chat-store.ts`：zustand store，保存 `state`、`error`、`members` 和 `entries`，状态点和聊天页共读这一份。
 - `frontend/src/components/layout/chat-status.tsx`：右下角状态点，挂在 `AppShell` 里。
 
-```ts
-export type ChatState = 'connecting' | 'open' | 'reconnecting' | 'closed'
-export type ChatMember = { id: string; name: string }
-export type ChatFile = { name: string; size: number; mime: string; url: string }
-export type ChatMessage =
-  | { id: string; from: ChatMember; ts: number; kind: 'text'; text: string }
-  | { id: string; from: ChatMember; ts: number; kind: 'file'; file: ChatFile }
-export type ChatError = { code: string; message: string }
-
-export function createChat(options: {
-  name: string
-  onMessage: (message: ChatMessage) => void
-  onMembers: (members: ChatMember[]) => void
-  onState: (state: ChatState, error?: ChatError) => void
-}): { send: (text: string) => boolean; sendFile: (fileId: string) => boolean; rename: (name: string) => void; close: () => void }
-```
+连接参数和返回句柄见 [`ChatOptions` 与 `ChatHandle`](../../../frontend/src/lib/chat.ts)。
 
 - URL：`API_BASE.replace(/^http/, 'ws')`，拼 `/api/chat/ws`，`id` 和 `name` 都 `encodeURIComponent`。`API_BASE` 已经区分 Wails 回环与浏览器 `location.origin`，不要另写。
 - `id` 用 `nanoid` 的自定义字母表生成 12 位小写字母数字，存在 `localStorage` 的 `user:id`，跨会话稳定。不用 `crypto.randomUUID()`：局域网用 `http://<IP>:12138` 打开时不是安全上下文，那个 API 不存在。
@@ -132,7 +117,7 @@ export function createChat(options: {
 
 ### 右下角状态点
 
-固定右下角 `fixed right-3 bottom-3`，只渲染一个 `size-2` 的圆点，不写任何文字：
+右下角的圆点用颜色表示连接状态，重连时有脉冲动效。开启减少动态效果后只保留颜色变化：
 
 - 已连接：绿色（`--status-online`）。
 - 连接中：灰色（`--muted-foreground`）。
