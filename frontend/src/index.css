@@ -391,6 +391,13 @@ html[data-sidebar-resizing="true"] [data-slot="sidebar-container"] {
 		border-color: var(--foreground);
 	}
 }
+/* 只用 Base UI 起止属性驱动的一套过渡：关键帧和属性过渡叠在一起会重缩放、闪烁。 */
+.workspace-glass[data-slot="popover-content"] {
+	animation: none;
+	transition:
+		opacity 180ms var(--workspace-arrive),
+		scale 180ms var(--workspace-arrive);
+}
 .workspace-glass[data-slot="popover-content"]:is(
 	[data-starting-style],
 	[data-ending-style]
