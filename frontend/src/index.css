@@ -226,6 +226,33 @@
 	}
 }
 
+/* 原生滚动元素（消息流、文本域、播放器菜单）保留系统滚动行为，改用同一套细滚动条。 */
+@utility scrollbar-thin {
+	&::-webkit-scrollbar {
+		width: 10px;
+		height: 10px;
+	}
+
+	&::-webkit-scrollbar-track {
+		background: transparent;
+	}
+
+	&::-webkit-scrollbar-thumb {
+		border: 3px solid transparent;
+		border-radius: 9999px;
+		background-clip: content-box;
+		background-color: color-mix(in oklab, var(--foreground) 25%, transparent);
+	}
+
+	&::-webkit-scrollbar-thumb:hover {
+		background-color: color-mix(in oklab, var(--foreground) 40%, transparent);
+	}
+
+	&::-webkit-scrollbar-corner {
+		background: transparent;
+	}
+}
+
 html[data-radius="small"] {
 	--radius: 0.375rem;
 }
@@ -281,9 +308,6 @@ html[data-sidebar-resizing="true"] [data-slot="sidebar-container"] {
 }
 [data-slot="sidebar"][data-mobile] {
 	padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
-}
-[data-slot="sidebar-content"] {
-	overflow: hidden auto;
 }
 [data-slot="sidebar-group"] {
 	padding-inline: calc(var(--spacing) * 3);

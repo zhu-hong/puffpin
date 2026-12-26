@@ -6,6 +6,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from '@/components/ui/dialog'
+import { Scroller } from '@/components/ui/scroller'
 import { formatBytes } from '@/lib/bytes'
 
 type ChatUploadConfirmDialogProps = {
@@ -32,23 +33,28 @@ export function ChatUploadConfirmDialog({
 				<DialogHeader>
 					<DialogTitle>上传文件？</DialogTitle>
 				</DialogHeader>
-				<ul className="max-h-60 min-h-0 overflow-y-auto divide-y divide-border rounded-lg border border-border">
-					{files.map((file, index) => (
-						<li
-							key={`${file.name}:${file.size}:${file.lastModified}:${index}`}
-							className="flex min-w-0 items-center gap-3 px-3 py-2"
-						>
-							<div className="min-w-0 flex-1">
-								<div className="truncate text-sm font-medium" title={file.name}>
-									{file.name}
+				<Scroller className="max-h-60 min-h-0 rounded-lg border border-border">
+					<ul className="divide-y divide-border">
+						{files.map((file, index) => (
+							<li
+								key={`${file.name}:${file.size}:${file.lastModified}:${index}`}
+								className="flex min-w-0 items-center gap-3 px-3 py-2"
+							>
+								<div className="min-w-0 flex-1">
+									<div
+										className="truncate text-sm font-medium"
+										title={file.name}
+									>
+										{file.name}
+									</div>
+									<div className="font-mono text-xs text-muted-foreground tabular-nums">
+										{formatBytes(file.size)}
+									</div>
 								</div>
-								<div className="font-mono text-xs text-muted-foreground tabular-nums">
-									{formatBytes(file.size)}
-								</div>
-							</div>
-						</li>
-					))}
-				</ul>
+							</li>
+						))}
+					</ul>
+				</Scroller>
 				<DialogFooter>
 					<Button type="button" variant="outline" onClick={onCancel}>
 						取消

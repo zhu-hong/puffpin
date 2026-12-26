@@ -16,6 +16,7 @@ import {
 	InputGroupTextarea,
 } from '@/components/ui/input-group'
 import { Progress } from '@/components/ui/progress'
+import { Scroller } from '@/components/ui/scroller'
 import { formatBytes } from '@/lib/bytes'
 import { CHAT_TEXT_LIMIT, type ChatError, type ChatState } from '@/lib/chat'
 import { useChatFileStore } from '@/lib/chat-file-store'
@@ -253,11 +254,11 @@ export function Composer({ state, error, onSent, textareaRef }: ComposerProps) {
 
 function UploadList({ ids }: { ids: string[] }) {
 	return (
-		<div className="flex max-h-48 flex-col gap-1 overflow-y-auto">
+		<Scroller className="max-h-48" viewportClassName="flex flex-col gap-1">
 			{ids.map((id) => (
 				<UploadRow key={id} id={id} />
 			))}
-		</div>
+		</Scroller>
 	)
 }
 

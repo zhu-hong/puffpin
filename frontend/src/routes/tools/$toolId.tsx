@@ -9,6 +9,7 @@ import {
 	useState,
 } from 'react'
 import { buttonVariants } from '@/components/ui/button'
+import { Scroller } from '@/components/ui/scroller'
 import { getTool, type Tool } from '@/tools/registry'
 
 export const Route = createFileRoute('/tools/$toolId')({ component: ToolPage })
@@ -93,14 +94,10 @@ function ToolView({ tool, active }: ToolViewProps) {
 		savedScrollTop.current = scroller.scrollTop
 	}
 
-	return (
-		<div
-			ref={scrollerRef}
-			className={cn('h-full', fill ? 'overflow-hidden' : 'overflow-auto')}
-			onScroll={fill ? undefined : onScroll}
-		>
-			{fill ? (
-				// 全屏工具页默认由外层留四边内边距并限制列宽；fullBleed 页面自己管理列宽、内边距和滚动。
+	if (fill) {
+		return (
+			<div ref={scrollerRef} className="h-full overflow-hidden">
+				{/* 全屏工具页默认由外层留四边内边距并限制列宽；fullBleed 页面自己管理列宽、内边距和滚动。 */}
 				<div
 					className={cn(
 						'flex h-full min-h-0 flex-col',
@@ -119,15 +116,19 @@ function ToolView({ tool, active }: ToolViewProps) {
 						</Suspense>
 					</div>
 				</div>
-			) : (
-				<div className="mx-auto flex max-w-2xl flex-col gap-4 p-4 md:p-8">
-					<Suspense
-						fallback={<p className="text-sm text-muted-foreground">加载中…</p>}
-					>
-						<Content />
-					</Suspense>
-				</div>
-			)}
-		</div>
+			</div>
+		)
+	}
+
+	return (
+		<Scroller className="h-full" viewportRef={scrollerRef} onScroll={onScroll}>
+			<div className="mx-auto flex max-w-2xl flex-col gap-4 p-4 md:p-8">
+				<Suspense
+					fallback={<p className="text-sm text-muted-foreground">加载中…</p>}
+				>
+					<Content />
+				</Suspense>
+			</div>
+		</Scroller>
 	)
 }

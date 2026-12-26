@@ -18,6 +18,10 @@ export default defineConfig({
 			'@': fileURLToPath(new URL('./src', import.meta.url)),
 		},
 	},
+	optimizeDeps: {
+		// 子路径依赖按需预构建；新增的 Base UI 原语要显式列入，否则开发模式首次加载 504。
+		include: ['@base-ui/react/scroll-area'],
+	},
 	build: {
 		rolldownOptions: {
 			output: {

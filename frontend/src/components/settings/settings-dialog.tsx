@@ -2,6 +2,7 @@ import { Suspense, useEffect, useState } from 'react'
 import { AboutPopover } from '@/components/settings/about-popover'
 import { settingsSections } from '@/components/settings/registry'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Scroller } from '@/components/ui/scroller'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -71,16 +72,24 @@ export function SettingsDialog({
 						<div className="flex h-11 shrink-0 items-center border-b border-border px-4 text-xs font-medium text-muted-foreground">
 							设置
 						</div>
-						<TabsList className="mx-2 mt-2 w-fit max-w-[calc(100%-1rem)] shrink-0 overflow-x-auto overflow-y-hidden">
-							{tabItems}
-						</TabsList>
+						<Scroller
+							orientation="horizontal"
+							className="mx-2 mt-2 w-fit max-w-[calc(100%-1rem)] shrink-0"
+						>
+							<TabsList className="w-max">{tabItems}</TabsList>
+						</Scroller>
 						<TabsContent
 							value={activeSection.id}
-							className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-2"
+							className="flex min-h-0 flex-1 flex-col"
 						>
-							<Suspense fallback={<SectionFallback />}>
-								<ActiveSection />
-							</Suspense>
+							<Scroller
+								className="min-h-0 flex-1"
+								viewportClassName="px-4 pt-3 pb-2"
+							>
+								<Suspense fallback={<SectionFallback />}>
+									<ActiveSection />
+								</Suspense>
+							</Scroller>
 						</TabsContent>
 						<div className="flex shrink-0 items-center justify-end px-4 pb-3">
 							<AboutPopover />
@@ -107,11 +116,16 @@ export function SettingsDialog({
 							<div className="h-11 shrink-0" />
 							<TabsContent
 								value={activeSection.id}
-								className="min-h-0 flex-1 overflow-y-auto px-5 pb-5"
+								className="flex min-h-0 flex-1 flex-col"
 							>
-								<Suspense fallback={<SectionFallback />}>
-									<ActiveSection />
-								</Suspense>
+								<Scroller
+									className="min-h-0 flex-1"
+									viewportClassName="px-5 pb-5"
+								>
+									<Suspense fallback={<SectionFallback />}>
+										<ActiveSection />
+									</Suspense>
+								</Scroller>
 							</TabsContent>
 							<div className="flex shrink-0 items-center justify-end px-5 pb-3">
 								<AboutPopover />

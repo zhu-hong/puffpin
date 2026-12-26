@@ -356,3 +356,24 @@ media-menu:has(> .unfurl-source-submenu:not([hidden])) {
 		var(--media-menu-available-height, 90vh)
 	) !important;
 }
+
+/* 源列表沿用播放器深色菜单，滚动条与主应用的细滚动条一致。 */
+.unfurl-source-list::-webkit-scrollbar {
+	width: 10px;
+	height: 10px;
+}
+.unfurl-source-list::-webkit-scrollbar-track {
+	background: transparent;
+}
+.unfurl-source-list::-webkit-scrollbar-thumb {
+	border: 3px solid transparent;
+	border-radius: 9999px;
+	background-clip: content-box;
+	background-color: rgba(255, 255, 255, 0.25);
+}
+.unfurl-source-list::-webkit-scrollbar-thumb:hover {
+	background-color: rgba(255, 255, 255, 0.4);
+}
+.unfurl-source-list::-webkit-scrollbar-corner {
+	background: transparent;
+}

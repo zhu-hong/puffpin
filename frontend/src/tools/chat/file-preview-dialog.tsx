@@ -2,6 +2,7 @@ import { Loader2, RotateCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Scroller } from '@/components/ui/scroller'
 import type { ChatFile } from '@/lib/chat'
 import { errorMessage } from '@/lib/error-message'
 import { requestText } from '@/lib/http'
@@ -107,13 +108,15 @@ export function TextPreviewDialog({
 									仅显示前 1 MiB
 								</p>
 							)}
-							<pre
-								tabIndex={0}
-								aria-label="文件内容"
-								className="min-h-0 flex-1 overflow-auto rounded-lg border border-border bg-background p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap select-text"
+							<Scroller
+								className="min-h-0 flex-1 rounded-lg border border-border bg-background"
+								viewportClassName="p-3"
+								viewportProps={{ 'aria-label': '文件内容' }}
 							>
-								{state.text}
-							</pre>
+								<pre className="font-mono text-xs leading-relaxed break-words whitespace-pre-wrap select-text">
+									{state.text}
+								</pre>
+							</Scroller>
 						</div>
 					)}
 				</div>

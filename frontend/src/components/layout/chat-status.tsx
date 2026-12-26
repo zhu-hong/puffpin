@@ -8,6 +8,7 @@ import {
 	PopoverTitle,
 	PopoverTrigger,
 } from '@/components/ui/popover'
+import { Scroller } from '@/components/ui/scroller'
 import { UserAvatar } from '@/components/user'
 import { restartChat } from '@/lib/chat-session'
 import { useChatStore } from '@/lib/chat-store'
@@ -87,20 +88,25 @@ export function ChatStatus() {
 								{others.length}
 							</span>
 						</div>
-						<ul className="flex max-h-48 flex-col gap-1 overflow-auto">
-							{others.map((member) => (
-								<li key={member.id} className="flex items-center gap-2 text-sm">
-									<UserAvatar
-										id={member.id}
-										name={member.name}
-										size={20}
-										className="rounded-sm"
-										decorative
-									/>
-									<span className="truncate">{member.name}</span>
-								</li>
-							))}
-						</ul>
+						<Scroller className="max-h-48">
+							<ul className="flex flex-col gap-1">
+								{others.map((member) => (
+									<li
+										key={member.id}
+										className="flex items-center gap-2 text-sm"
+									>
+										<UserAvatar
+											id={member.id}
+											name={member.name}
+											size={20}
+											className="rounded-sm"
+											decorative
+										/>
+										<span className="truncate">{member.name}</span>
+									</li>
+								))}
+							</ul>
+						</Scroller>
 					</div>
 				)}
 				{state === 'closed' && (
