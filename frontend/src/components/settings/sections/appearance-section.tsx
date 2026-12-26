@@ -10,7 +10,17 @@ import { SettingsGroup } from '@/components/settings/settings-group'
 import { Button } from '@/components/ui/button'
 import { useSidebar } from '@/components/ui/sidebar'
 import { Switch } from '@/components/ui/switch'
-import { usePreferences } from '@/providers/preferences-provider'
+import { type Accent, usePreferences } from '@/providers/preferences-provider'
+
+// 色板预览色与 index.css 里各 data-accent 的 --primary 亮色值一一对应，属配色数据不是样式覆盖。
+const accentOptions: { value: Accent; label: string; color: string }[] = [
+	{ value: 'rose', label: '玫粉', color: 'oklch(0.6811 0.2145 355.52)' },
+	{ value: 'graphite', label: '石墨', color: 'oklch(0.38 0.03 260)' },
+	{ value: 'indigo', label: '靛蓝', color: 'oklch(0.48 0.19 278)' },
+	{ value: 'emerald', label: '墨绿', color: 'oklch(0.5 0.13 160)' },
+	{ value: 'lavender', label: '薰衣草', color: 'oklch(0.52 0.18 300)' },
+	{ value: 'amber', label: '琥珀', color: 'oklch(0.54 0.16 65)' },
+]
 
 const themeOptions = [
 	{ value: 'light', label: '浅色', icon: Sun },
@@ -25,7 +35,8 @@ const radiusOptions = [
 ] as const
 
 export function AppearanceSection() {
-	const { theme, radius, setTheme, setRadius } = usePreferences()
+	const { theme, radius, accent, setTheme, setRadius, setAccent } =
+		usePreferences()
 	const { isMobile, open, setOpen } = useSidebar()
 
 	return (
@@ -42,6 +53,28 @@ export function AppearanceSection() {
 							onClick={() => setTheme(value)}
 						>
 							<Icon />
+							{label}
+						</Button>
+					))}
+				</div>
+			</SettingsGroup>
+
+			<SettingsGroup title="配色">
+				<div className="workspace-options grid grid-cols-3 gap-1 rounded-xl bg-foreground/5 p-1">
+					{accentOptions.map(({ value, label, color }) => (
+						<Button
+							key={value}
+							aria-pressed={accent === value}
+							variant="ghost"
+							size="sm"
+							className="gap-1.5"
+							onClick={() => setAccent(value)}
+						>
+							<span
+								aria-hidden="true"
+								className="size-3.5 shrink-0 rounded-full"
+								style={{ backgroundColor: color }}
+							/>
 							{label}
 						</Button>
 					))}

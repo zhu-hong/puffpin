@@ -214,6 +214,185 @@
 	--qr-foreground: oklch(0.16 0.004 264.5);
 }
 
+/* 配色：只覆盖主色相关变量，背景、卡面、边框、语义色不动。
+   --accent/--sidebar-accent 换成中性灰阶，避免残留玫粉色调；
+   --primary-foreground 逐套给：实底上保证 >=4.5:1。
+   默认玫粉不写覆盖，:root/.dark 即是。 */
+html[data-accent="graphite"] {
+	--primary: oklch(0.38 0.03 260);
+	--primary-foreground: oklch(0.97 0.005 260);
+	--link: oklch(0.38 0.03 260);
+	--ring: oklch(0.38 0.03 260);
+	--chart-1: oklch(0.38 0.03 260);
+	--shine-1: oklch(0.38 0.03 260);
+	--shine-2: oklch(0.45 0.05 280);
+	--shine-3: oklch(0.72 0.15 75);
+	--accent: oklch(0.94 0.005 260);
+	--accent-foreground: oklch(0.3 0.01 260);
+	--sidebar-primary: oklch(0.38 0.03 260);
+	--sidebar-primary-foreground: oklch(0.97 0.005 260);
+	--sidebar-accent: oklch(0.94 0.005 260);
+	--sidebar-accent-foreground: oklch(0.3 0.01 260);
+	--sidebar-ring: oklch(0.38 0.03 260);
+}
+html[data-accent="graphite"].dark {
+	--primary: oklch(0.8 0.01 260);
+	--primary-foreground: oklch(0.23 0.02 260);
+	--link: oklch(0.8 0.01 260);
+	--ring: oklch(0.8 0.01 260);
+	--chart-1: oklch(0.8 0.01 260);
+	--shine-1: oklch(0.8 0.01 260);
+	--shine-2: oklch(0.7 0.06 280);
+	--shine-3: oklch(0.8 0.14 80);
+	--accent: oklch(0.3 0.008 260);
+	--accent-foreground: oklch(0.95 0.005 260);
+	--sidebar-primary: oklch(0.8 0.01 260);
+	--sidebar-primary-foreground: oklch(0.23 0.02 260);
+	--sidebar-accent: oklch(0.3 0.008 260);
+	--sidebar-accent-foreground: oklch(0.95 0.005 260);
+	--sidebar-ring: oklch(0.8 0.01 260);
+}
+
+html[data-accent="indigo"] {
+	--primary: oklch(0.48 0.19 278);
+	--primary-foreground: oklch(0.97 0.005 278);
+	--link: oklch(0.38 0.19 278);
+	--ring: oklch(0.48 0.19 278);
+	--chart-1: oklch(0.48 0.19 278);
+	--shine-1: oklch(0.48 0.19 278);
+	--shine-2: oklch(0.55 0.16 305);
+	--shine-3: oklch(0.72 0.15 75);
+	--accent: oklch(0.94 0.015 278);
+	--accent-foreground: oklch(0.32 0.08 278);
+	--sidebar-primary: oklch(0.48 0.19 278);
+	--sidebar-primary-foreground: oklch(0.97 0.005 278);
+	--sidebar-accent: oklch(0.94 0.015 278);
+	--sidebar-accent-foreground: oklch(0.32 0.08 278);
+	--sidebar-ring: oklch(0.48 0.19 278);
+}
+html[data-accent="indigo"].dark {
+	--primary: oklch(0.72 0.15 278);
+	--primary-foreground: oklch(0.23 0.02 278);
+	--link: oklch(0.72 0.15 278);
+	--ring: oklch(0.72 0.15 278);
+	--chart-1: oklch(0.72 0.15 278);
+	--shine-1: oklch(0.72 0.15 278);
+	--shine-2: oklch(0.68 0.14 305);
+	--shine-3: oklch(0.8 0.14 80);
+	--accent: oklch(0.3 0.04 278);
+	--accent-foreground: oklch(0.95 0.01 278);
+	--sidebar-primary: oklch(0.72 0.15 278);
+	--sidebar-primary-foreground: oklch(0.23 0.02 278);
+	--sidebar-accent: oklch(0.3 0.04 278);
+	--sidebar-accent-foreground: oklch(0.95 0.01 278);
+	--sidebar-ring: oklch(0.72 0.15 278);
+}
+
+html[data-accent="emerald"] {
+	--primary: oklch(0.5 0.13 160);
+	--primary-foreground: oklch(0.97 0.005 160);
+	--link: oklch(0.4 0.13 160);
+	--ring: oklch(0.5 0.13 160);
+	--chart-1: oklch(0.5 0.13 160);
+	--shine-1: oklch(0.5 0.13 160);
+	--shine-2: oklch(0.62 0.14 190);
+	--shine-3: oklch(0.72 0.15 75);
+	--accent: oklch(0.94 0.015 160);
+	--accent-foreground: oklch(0.3 0.05 160);
+	--sidebar-primary: oklch(0.5 0.13 160);
+	--sidebar-primary-foreground: oklch(0.97 0.005 160);
+	--sidebar-accent: oklch(0.94 0.015 160);
+	--sidebar-accent-foreground: oklch(0.3 0.05 160);
+	--sidebar-ring: oklch(0.5 0.13 160);
+}
+html[data-accent="emerald"].dark {
+	--primary: oklch(0.74 0.14 160);
+	--primary-foreground: oklch(0.23 0.02 160);
+	--link: oklch(0.74 0.14 160);
+	--ring: oklch(0.74 0.14 160);
+	--chart-1: oklch(0.74 0.14 160);
+	--shine-1: oklch(0.74 0.14 160);
+	--shine-2: oklch(0.7 0.13 190);
+	--shine-3: oklch(0.8 0.14 80);
+	--accent: oklch(0.3 0.035 160);
+	--accent-foreground: oklch(0.95 0.01 160);
+	--sidebar-primary: oklch(0.74 0.14 160);
+	--sidebar-primary-foreground: oklch(0.23 0.02 160);
+	--sidebar-accent: oklch(0.3 0.035 160);
+	--sidebar-accent-foreground: oklch(0.95 0.01 160);
+	--sidebar-ring: oklch(0.74 0.14 160);
+}
+
+html[data-accent="lavender"] {
+	--primary: oklch(0.52 0.18 300);
+	--primary-foreground: oklch(0.97 0.005 300);
+	--link: oklch(0.42 0.18 300);
+	--ring: oklch(0.52 0.18 300);
+	--chart-1: oklch(0.52 0.18 300);
+	--shine-1: oklch(0.52 0.18 300);
+	--shine-2: oklch(0.6 0.16 325);
+	--shine-3: oklch(0.72 0.15 75);
+	--accent: oklch(0.94 0.02 300);
+	--accent-foreground: oklch(0.33 0.09 300);
+	--sidebar-primary: oklch(0.52 0.18 300);
+	--sidebar-primary-foreground: oklch(0.97 0.005 300);
+	--sidebar-accent: oklch(0.94 0.02 300);
+	--sidebar-accent-foreground: oklch(0.33 0.09 300);
+	--sidebar-ring: oklch(0.52 0.18 300);
+}
+html[data-accent="lavender"].dark {
+	--primary: oklch(0.76 0.12 300);
+	--primary-foreground: oklch(0.23 0.02 300);
+	--link: oklch(0.76 0.12 300);
+	--ring: oklch(0.76 0.12 300);
+	--chart-1: oklch(0.76 0.12 300);
+	--shine-1: oklch(0.76 0.12 300);
+	--shine-2: oklch(0.72 0.11 325);
+	--shine-3: oklch(0.8 0.14 80);
+	--accent: oklch(0.31 0.045 300);
+	--accent-foreground: oklch(0.95 0.01 300);
+	--sidebar-primary: oklch(0.76 0.12 300);
+	--sidebar-primary-foreground: oklch(0.23 0.02 300);
+	--sidebar-accent: oklch(0.31 0.045 300);
+	--sidebar-accent-foreground: oklch(0.95 0.01 300);
+	--sidebar-ring: oklch(0.76 0.12 300);
+}
+
+html[data-accent="amber"] {
+	--primary: oklch(0.54 0.16 65);
+	--primary-foreground: oklch(0.97 0.005 65);
+	--link: oklch(0.5 0.16 65);
+	--ring: oklch(0.54 0.16 65);
+	--chart-1: oklch(0.54 0.16 65);
+	--shine-1: oklch(0.54 0.16 65);
+	--shine-2: oklch(0.62 0.15 45);
+	--shine-3: oklch(0.72 0.15 75);
+	--accent: oklch(0.94 0.03 80);
+	--accent-foreground: oklch(0.36 0.08 70);
+	--sidebar-primary: oklch(0.54 0.16 65);
+	--sidebar-primary-foreground: oklch(0.97 0.005 65);
+	--sidebar-accent: oklch(0.94 0.03 80);
+	--sidebar-accent-foreground: oklch(0.36 0.08 70);
+	--sidebar-ring: oklch(0.54 0.16 65);
+}
+html[data-accent="amber"].dark {
+	--primary: oklch(0.8 0.14 70);
+	--primary-foreground: oklch(0.25 0.03 70);
+	--link: oklch(0.8 0.14 70);
+	--ring: oklch(0.8 0.14 70);
+	--chart-1: oklch(0.8 0.14 70);
+	--shine-1: oklch(0.8 0.14 70);
+	--shine-2: oklch(0.75 0.13 50);
+	--shine-3: oklch(0.8 0.14 80);
+	--accent: oklch(0.32 0.05 75);
+	--accent-foreground: oklch(0.95 0.02 80);
+	--sidebar-primary: oklch(0.8 0.14 70);
+	--sidebar-primary-foreground: oklch(0.25 0.03 70);
+	--sidebar-accent: oklch(0.32 0.05 75);
+	--sidebar-accent-foreground: oklch(0.95 0.02 80);
+	--sidebar-ring: oklch(0.8 0.14 70);
+}
+
 @layer base {
 	* {
 		@apply border-border outline-ring/50;

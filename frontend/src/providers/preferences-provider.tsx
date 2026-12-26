@@ -9,9 +9,12 @@ import {
 
 type Theme = 'light' | 'dark' | 'system'
 type Radius = 'large' | 'small' | 'none'
+export type Accent =
+	'rose' | 'graphite' | 'indigo' | 'emerald' | 'lavender' | 'amber'
 
 const THEME_KEY = 'unfurl-theme'
 const RADIUS_KEY = 'unfurl-radius'
+const ACCENT_KEY = 'unfurl-accent'
 const systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
 
 function subscribeTheme(onChange: () => void) {
@@ -23,8 +26,10 @@ type Preferences = {
 	theme: Theme
 	isDark: boolean
 	radius: Radius
+	accent: Accent
 	setTheme: (theme: Theme) => void
 	setRadius: (radius: Radius) => void
+	setAccent: (accent: Accent) => void
 }
 
 const PreferencesContext = createContext<Preferences | null>(null)
@@ -51,9 +56,29 @@ function readRadius(): Radius {
 	return 'small'
 }
 
+const ACCENTS: readonly Accent[] = [
+	'rose',
+	'graphite',
+	'indigo',
+	'emerald',
+	'lavender',
+	'amber',
+]
+
+function readAccent(): Accent {
+	try {
+		const stored = localStorage.getItem(ACCENT_KEY)
+		if (ACCENTS.includes(stored as Accent)) return stored as Accent
+	} catch (cause) {
+		console.warn('读取配色设置失败，回退到玫粉', cause)
+	}
+	return 'rose'
+}
+
 export function PreferencesProvider({ children }: { children: ReactNode }) {
 	const [theme, setThemeState] = useState<Theme>(readTheme)
 	const [radius, setRadiusState] = useState<Radius>(readRadius)
+	const [accent, setAccentState] = useState<Accent>(readAccent)
 	const isDark = useSyncExternalStore(subscribeTheme, () =>
 		theme === 'system' ? systemTheme.matches : theme === 'dark',
 	)
@@ -63,7 +88,9 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
 		root.classList.toggle('dark', isDark)
 		root.style.colorScheme = isDark ? 'dark' : 'light'
 		root.dataset.radius = radius
-	}, [isDark, radius])
+		if (accent === 'rose') delete root.dataset.accent
+		else root.dataset.accent = accent
+	}, [isDark, radius, accent])
 
 	const setTheme = (next: Theme) => {
 		try {
@@ -83,9 +110,18 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
 		setRadiusState(next)
 	}
 
+	const setAccent = (next: Accent) => {
+		try {
+			localStorage.setItem(ACCENT_KEY, next)
+		} catch (cause) {
+			console.warn('保存配色设置失败', cause)
+		}
+		setAccentState(next)
+	}
+
 	return (
 		<PreferencesContext.Provider
-			value={{ theme, isDark, radius, setTheme, setRadius }}
+			value={{ theme, isDark, radius, accent, setTheme, setRadius, setAccent }}
 		>
 			{children}
 		</PreferencesContext.Provider>
