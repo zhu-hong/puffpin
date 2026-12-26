@@ -449,6 +449,12 @@ html[data-sidebar-resizing="true"] [data-slot="sidebar-container"] {
 		min-height: 2.75rem;
 		min-width: 2.75rem;
 	}
+	/* 标签本身被撑到 44px 触控高度，容器不再固定 32px，避免裁掉选中底板 */
+	.workspace-settings
+		[data-slot="tabs"][data-orientation="horizontal"]
+		[data-slot="tabs-list"] {
+		height: auto;
+	}
 	.chat-composer textarea {
 		font-size: var(--text-base);
 	}

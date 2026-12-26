@@ -44,7 +44,11 @@ export function SettingsDialog({
 		<TabsTrigger
 			key={id}
 			value={id}
-			className={isMobile ? undefined : 'h-auto flex-none justify-start'}
+			className={
+				isMobile
+					? 'flex-none px-3 text-muted-foreground'
+					: 'h-auto flex-none justify-start text-muted-foreground'
+			}
 		>
 			<Icon />
 			{label}
