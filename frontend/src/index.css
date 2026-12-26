@@ -267,6 +267,8 @@ html[data-sidebar-resizing="true"] [data-slot="sidebar-container"] {
 }
 
 :root {
+	/* 顶栏高度（含安全区）：Wails 窗口的交通灯/窗口按钮占这一段，抽屉和遮罩从它下方开始。 */
+	--bar-height: calc(var(--spacing) * 14 + env(safe-area-inset-top));
 	--workspace-paper: color-mix(in oklab, var(--card) 46%, var(--background));
 	--workspace-hover: color-mix(in oklab, var(--foreground) 6%, transparent);
 	--workspace-line: color-mix(in oklab, var(--foreground) 10%, transparent);
@@ -275,7 +277,6 @@ html[data-sidebar-resizing="true"] [data-slot="sidebar-container"] {
 }
 
 .workspace {
-	--bar-height: calc(var(--spacing) * 14 + env(safe-area-inset-top));
 	padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom)
 		env(safe-area-inset-left);
 }

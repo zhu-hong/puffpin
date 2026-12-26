@@ -24,6 +24,7 @@ import {
 	TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { useIsMobile } from '@/hooks/use-mobile'
+import { isWails } from '@/lib/platform'
 
 const SIDEBAR_COOKIE_NAME = 'sidebar_state'
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
@@ -191,8 +192,13 @@ function Sidebar({
 					style={
 						{
 							'--sidebar-width': SIDEBAR_WIDTH_MOBILE,
+							// Wails 桌面窗口顶栏要给交通灯 / Windows 窗口按钮让位，抽屉从顶栏下方开始。
+							...(isWails
+								? { top: 'var(--bar-height)', height: 'auto' }
+								: null),
 						} as React.CSSProperties
 					}
+					overlayStyle={isWails ? { top: 'var(--bar-height)' } : undefined}
 					side={side}
 				>
 					<SheetHeader className="sr-only">

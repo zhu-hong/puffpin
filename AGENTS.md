@@ -80,6 +80,7 @@ wails3 dev                      # 开发窗口 bin/unfurl.dev.app，Vite 端口 
 同时支持三种环境：Windows 的 Wails 窗口（WebView2）、macOS 的 Wails 窗口（WKWebView）、普通浏览器打开的页面。
 
 - 判断环境用 `index.html` 注入的 `hasWails`，不要靠 `window.runtime` 猜；平台判断统一从 `frontend/src/lib/platform.ts` 取 `isMac`、`isWindows`、`isWailsMac`、`isWailsWindows`，不要在组件里自己读 `navigator.userAgent`。新增的平台判断先加进 platform.ts 再复用。
+- Wails 窗口的顶栏为 macOS 交通灯（左上）和 Windows 窗口按钮（右上）保留空间：移动端侧栏抽屉与遮罩在 Wails 里从顶栏下方（`--bar-height`）开始，不遮盖也不被窗口按钮遮挡；普通浏览器保持全高抽屉。新增全屏浮层也要避开这段顶部区域。
 - Wails 运行时 API（Clipboard、原生保存等）必须在 `hasWails` 里动态 import，并给浏览器兜底路径；浏览器里没有桥接，不能抛错或静默失败。
 - 平台独有能力（IINA、mac 交通灯间距、原生保存）只在对应平台出现，其他平台给可用的替代（复制地址、直连下载、常规布局）。
 - 后端平台差异用 build tag 或 `runtime.GOOS`，不把 macOS/Windows 专属调用放进共用文件。

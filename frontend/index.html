@@ -9,7 +9,9 @@
 	<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 	<script>
 		(function (win) {
-			Object.defineProperty(win, 'hasWails', { value: location.protocol === 'wails:' || location.hostname === 'wails.localhost' })
+			const wails = location.protocol === 'wails:' || location.hostname === 'wails.localhost'
+			Object.defineProperty(win, 'hasWails', { value: wails })
+			if (wails) document.documentElement.dataset.wails = ''
 			try {
 				var stored = localStorage.getItem("unfurl-theme");
 				var theme = stored === "light" || stored === "dark" || stored === "system" ? stored : "system";
