@@ -108,86 +108,70 @@ export function AppLogo({
 			ref={ref}
 			type="button"
 			aria-label={compact ? '返回首页' : '和泡芙玩'}
-			aria-description={`同频${connectionLabel[state]}`}
+			aria-description={`传纸条：${connectionLabel[state]}`}
 			className="z-10 grid size-11 shrink-0 cursor-grab touch-none grid-cols-1 grid-rows-1 place-items-center rounded-full select-none [--wails-draggable:no-drag] focus-visible:outline-2 focus-visible:outline-ring active:cursor-grabbing data-[compact=false]:fixed"
 		>
-			<svg
-				aria-hidden="true"
-				className="pointer-events-none size-full overflow-visible in-data-[compact=true]:size-5.5"
-				viewBox="45 42 176 176"
+			<span
+				data-part="drag"
+				className="pointer-events-none grid size-full grid-cols-1 grid-rows-1 place-items-center"
 			>
-				<defs>
-					<radialGradient id="home-snow" cx="42%" cy="32%" r="78%">
-						<stop stopColor="white" />
-						<stop offset=".48" stopColor="#fffefb" />
-						<stop offset=".78" stopColor="#edf7ff" />
-						<stop offset=".93" stopColor="#c1d8ff" />
-						<stop offset="1" stopColor="#94bad8" />
-					</radialGradient>
-					<radialGradient id="home-iris" cx="49%" cy="27%" r="77%">
-						<stop stopColor="#332b40" />
-						<stop offset=".7" stopColor="#231b2b" />
-						<stop offset="1" stopColor="#7b535c" />
-					</radialGradient>
-					<radialGradient id="home-rose">
-						<stop stopColor="#ff697f" stopOpacity=".85" />
-						<stop offset="1" stopColor="#ff697f" stopOpacity="0" />
-					</radialGradient>
-					<linearGradient id="home-gold" x2="0" y2="1">
-						<stop stopColor="#ffe874" />
-						<stop offset=".5" stopColor="#ffbf2b" />
-						<stop offset="1" stopColor="#f58515" />
-					</linearGradient>
-					<path
-						id="home-wire"
-						d="M-8 4V-17A8.5 8.5 0 0 1 9-17V12A14 14 0 0 1-19 12V-13"
-					/>
-					<g id="home-eye">
-						<ellipse rx="10.8" ry="13.4" fill="url(#home-iris)" />
-						<ellipse cx="-2.8" cy="-4.5" rx="3" ry="2.7" fill="white" />
-						<circle cx="3.5" cy="4.8" r="1.45" fill="#c6a5bc" />
-					</g>
-					<g id="home-cheek">
-						<ellipse rx="21" ry="13" fill="url(#home-rose)" />
-						<ellipse rx="10.8" ry="5.6" fill="#fe8a92" opacity=".64" />
-						<ellipse cx="-3" cy="-.8" rx="2.2" ry="1.3" fill="#ffe5de" />
-					</g>
-					<path
-						id="home-swirl"
-						d="M0 0c5-6 10 6 0 6C-12 6-10-10 0-10C16-10 16 13 0 13"
-					/>
-				</defs>
-				<g data-part="float" style={{ transformOrigin: '133px 206px' }}>
-					<g data-part="play" style={{ transformOrigin: '133px 170px' }}>
-						<g data-part="lean" style={{ transformOrigin: '133px 165px' }}>
-							<g data-part="body" style={{ transformOrigin: '133px 206px' }}>
-								<path
-									fill="url(#home-snow)"
-									stroke="#a7cae5"
-									strokeWidth="2.5"
-									d="M51 150C51 110 64 66 109 58C154 50 188 77 198 121C202 137 212 149 216 161C221 178 205 187 185 181C186 204 161 212 142 197C129 217 99 214 93 192C68 204 40 189 51 150Z"
-								/>
-								<g transform="rotate(-8 126 123)">
-									<g
-										data-part="blush"
-										style={{ transformOrigin: '128px 139px' }}
-									>
-										<use
-											data-part="left"
-											href="#home-cheek"
-											x="81"
-											y="139"
-											style={{ transformOrigin: '81px 139px' }}
-										/>
-										<use
-											data-part="right"
-											href="#home-cheek"
-											x="175"
-											y="139"
-											style={{ transformOrigin: '175px 139px' }}
-										/>
-									</g>
-									<g data-part="eyes">
+				<svg
+					aria-hidden="true"
+					className="size-full overflow-visible in-data-[compact=true]:size-5.5"
+					viewBox="45 42 176 176"
+				>
+					<defs>
+						<radialGradient id="home-snow" cx="42%" cy="32%" r="78%">
+							<stop stopColor="white" />
+							<stop offset=".48" stopColor="#fffefb" />
+							<stop offset=".78" stopColor="#edf7ff" />
+							<stop offset=".93" stopColor="#c1d8ff" />
+							<stop offset="1" stopColor="#94bad8" />
+						</radialGradient>
+						<radialGradient id="home-iris" cx="49%" cy="27%" r="77%">
+							<stop stopColor="#332b40" />
+							<stop offset=".7" stopColor="#231b2b" />
+							<stop offset="1" stopColor="#7b535c" />
+						</radialGradient>
+						<radialGradient id="home-rose">
+							<stop stopColor="#ff697f" stopOpacity=".85" />
+							<stop offset="1" stopColor="#ff697f" stopOpacity="0" />
+						</radialGradient>
+						<linearGradient id="home-gold" x2="0" y2="1">
+							<stop stopColor="#ffe874" />
+							<stop offset=".5" stopColor="#ffbf2b" />
+							<stop offset="1" stopColor="#f58515" />
+						</linearGradient>
+						<path
+							id="home-wire"
+							d="M-8 4V-17A8.5 8.5 0 0 1 9-17V12A14 14 0 0 1-19 12V-13"
+						/>
+						<g id="home-eye">
+							<ellipse rx="10.8" ry="13.4" fill="url(#home-iris)" />
+							<ellipse cx="-2.8" cy="-4.5" rx="3" ry="2.7" fill="white" />
+							<circle cx="3.5" cy="4.8" r="1.45" fill="#c6a5bc" />
+						</g>
+						<g id="home-cheek">
+							<ellipse rx="21" ry="13" fill="url(#home-rose)" />
+							<ellipse rx="10.8" ry="5.6" fill="#fe8a92" opacity=".64" />
+							<ellipse cx="-3" cy="-.8" rx="2.2" ry="1.3" fill="#ffe5de" />
+						</g>
+						<path
+							id="home-swirl"
+							d="M0 0c5-6 10 6 0 6C-12 6-10-10 0-10C16-10 16 13 0 13"
+						/>
+					</defs>
+					<g data-part="float" style={{ transformOrigin: '133px 206px' }}>
+						<g data-part="play" style={{ transformOrigin: '133px 170px' }}>
+							<g data-part="lean" style={{ transformOrigin: '133px 165px' }}>
+								<g data-part="body" style={{ transformOrigin: '133px 206px' }}>
+									<path
+										fill="url(#home-snow)"
+										stroke="#a7cae5"
+										strokeWidth="2.5"
+										d="M51 150C51 110 64 66 109 58C154 50 188 77 198 121C202 137 212 149 216 161C221 178 205 187 185 181C186 204 161 212 142 197C129 217 99 214 93 192C68 204 40 189 51 150Z"
+									/>
+									<g transform="rotate(-8 126 123)">
 										<g
 											data-part="blink"
 											style={{ transformOrigin: '128px 122px' }}
@@ -277,6 +261,7 @@ export function AppLogo({
 					</g>
 				</g>
 			</svg>
+			</span>
 		</button>
 	)
 }
