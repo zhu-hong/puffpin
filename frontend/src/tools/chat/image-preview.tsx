@@ -12,7 +12,7 @@ type ChatImagePreviewProps = {
 }
 
 const loadingElement = (
-	<div className="flex items-center justify-center text-primary-foreground/70">
+	<div className="flex items-center justify-center text-overlay-foreground/70">
 		<Loader2
 			aria-hidden="true"
 			className="size-6 animate-spin motion-reduce:animate-none"
@@ -22,7 +22,7 @@ const loadingElement = (
 )
 
 const brokenElement = (
-	<div className="flex flex-col items-center gap-2 px-6 py-8 text-center text-sm text-primary-foreground/80">
+	<div className="flex flex-col items-center gap-2 px-6 py-8 text-center text-sm text-overlay-foreground/80">
 		<ImageOff aria-hidden="true" className="size-6" />
 		图片无法加载
 	</div>
@@ -103,7 +103,7 @@ export function ChatImagePreview({
 				return (
 					<>
 						<span
-							className="max-w-20 truncate px-2 text-xs font-medium text-primary-foreground sm:max-w-40"
+							className="max-w-20 truncate px-2 text-xs font-medium text-overlay-foreground sm:max-w-40"
 							title={item.file.name}
 						>
 							{item.file.name}
@@ -116,7 +116,7 @@ export function ChatImagePreview({
 						<FileDownloadAction
 							file={item.file}
 							own
-							className="shrink-0 text-primary-foreground"
+							className="shrink-0 text-overlay-foreground"
 						/>
 					</>
 				)

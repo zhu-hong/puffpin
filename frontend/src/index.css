@@ -45,6 +45,8 @@
 	--color-secondary: var(--secondary);
 	--color-primary-foreground: var(--primary-foreground);
 	--color-primary: var(--primary);
+	--color-link: var(--link);
+	--color-overlay-foreground: var(--overlay-foreground);
 	--color-popover-foreground: var(--popover-foreground);
 	--color-popover: var(--popover);
 	--color-card-foreground: var(--card-foreground);
@@ -96,7 +98,12 @@
 	--popover: oklch(0.9912 0.0069 88.64);
 	--popover-foreground: oklch(0.2309 0.0218 347.47);
 	--primary: oklch(0.6811 0.2145 355.52);
-	--primary-foreground: oklch(1 0 0);
+	/* 玫粉实底上用深墨字：白字对比只有 3.2:1 */
+	--primary-foreground: oklch(0.2309 0.0218 347.47);
+	/* 作文字/链接的主色：浅色底上比 --primary 深一档 */
+	--link: oklch(0.56 0.19 355.52);
+	/* 深色遮罩（图片预览、进度流光）上的固定浅色，不随主题反转 */
+	--overlay-foreground: oklch(1 0 0);
 	--secondary: oklch(0.9261 0.0185 86.15);
 	--secondary-foreground: oklch(0.299 0.0195 70.27);
 	--muted: oklch(0.9382 0.0144 84.58);
@@ -124,7 +131,7 @@
 	--sidebar: oklch(0.9912 0.0069 88.64);
 	--sidebar-foreground: oklch(0.2309 0.0218 347.47);
 	--sidebar-primary: oklch(0.6811 0.2145 355.52);
-	--sidebar-primary-foreground: oklch(1 0 0);
+	--sidebar-primary-foreground: oklch(0.2309 0.0218 347.47);
 	--sidebar-accent: oklch(0.9348 0.0328 351.16);
 	--sidebar-accent-foreground: oklch(0.3008 0.0502 351.1);
 	--sidebar-border: oklch(0.897 0.0127 75.36);
@@ -156,8 +163,10 @@
 	--card-foreground: oklch(0.9509 0.0025 228.78);
 	--popover: oklch(0.2348 0.0041 264.49);
 	--popover-foreground: oklch(0.9509 0.0025 228.78);
-	--primary: oklch(0.6811 0.2145 355.52);
-	--primary-foreground: oklch(1 0 0);
+	--primary: oklch(0.7193 0.1602 355.77);
+	--primary-foreground: oklch(0.2309 0.0218 347.47);
+	--link: oklch(0.7193 0.1602 355.77);
+	--overlay-foreground: oklch(1 0 0);
 	--secondary: oklch(0.2797 0.0047 247.99);
 	--secondary-foreground: oklch(0.9399 0.0029 264.54);
 	--muted: oklch(0.2848 0.0039 264.5);
@@ -181,8 +190,8 @@
 	--chart-5: oklch(0.4005 0.0043 247.93);
 	--sidebar: oklch(0.2348 0.0041 264.49);
 	--sidebar-foreground: oklch(0.9509 0.0025 228.78);
-	--sidebar-primary: oklch(0.6811 0.2145 355.52);
-	--sidebar-primary-foreground: oklch(1 0 0);
+	--sidebar-primary: oklch(0.7193 0.1602 355.77);
+	--sidebar-primary-foreground: oklch(0.2309 0.0218 347.47);
 	--sidebar-accent: oklch(0.2888 0.0306 343.09);
 	--sidebar-accent-foreground: oklch(0.9505 0.0101 345.42);
 	--sidebar-border: oklch(1 0 0 / 12%);
@@ -622,7 +631,7 @@ html[data-sidebar-resizing="true"] [data-slot="sidebar-container"] {
 	background-image: linear-gradient(
 		90deg,
 		transparent,
-		color-mix(in oklab, var(--primary-foreground) 75%, transparent),
+		color-mix(in oklab, var(--overlay-foreground) 75%, transparent),
 		transparent
 	);
 	animation: chat-progress-sheen 1.6s linear infinite;

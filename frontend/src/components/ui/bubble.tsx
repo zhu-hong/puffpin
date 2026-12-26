@@ -20,7 +20,7 @@ const bubbleVariants = cva(
 		variants: {
 			variant: {
 				default:
-					'*:data-[slot=bubble-content]:bg-primary *:data-[slot=bubble-content]:text-primary-foreground [&>[data-slot=bubble-content]:is(button,a):hover]:bg-primary/80',
+					'*:data-[slot=bubble-content]:bg-primary *:data-[slot=bubble-content]:text-primary-foreground [&>[data-slot=bubble-content]:is(button,a):hover]:bg-primary/90',
 				paper:
 					'*:data-[slot=bubble-content]:border-border *:data-[slot=bubble-content]:bg-card *:data-[slot=bubble-content]:text-card-foreground',
 				ink: '*:data-[slot=bubble-content]:border-foreground *:data-[slot=bubble-content]:bg-foreground *:data-[slot=bubble-content]:text-background',
