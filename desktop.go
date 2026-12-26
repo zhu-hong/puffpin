@@ -10,6 +10,7 @@ import (
 	"local/unfurl/internal/platform/appmenu"
 	"local/unfurl/internal/platform/devtools"
 	"local/unfurl/internal/platform/tray"
+	"local/unfurl/internal/platform/windowtheme"
 )
 
 //go:embed all:frontend/dist
@@ -47,6 +48,13 @@ func newDesktop(web http.Handler) *application.App {
 		// Windows 去掉系统标题栏，拖拽区和最小化/最大化/关闭按钮由前端标题栏
 		// 提供；macOS 继续用 HiddenInset 的交通灯，不需要整窗无边框。
 		Frameless: runtime.GOOS == "windows",
+		// 网页透明背景 + 窗口半透明：WebView 不铺自己的底色，页面可以用透明或
+		// 半透明背景、backdrop-filter 自己控制玻璃效果。macOS 的 WebView 透明
+		// 依赖 private_mac_apis 构建标签（见 build/darwin/Taskfile.yml）。
+		BackgroundType: application.BackgroundTypeTranslucent,
+		Windows: application.WindowsWindow{
+			BackdropType: application.Acrylic,
+		},
 		Mac: application.MacWindow{
 			// 标准 NSWindow：点击窗口会激活应用，交通灯和菜单栏都按普通应用走。
 			InvisibleTitleBarHeight: 50,
@@ -55,6 +63,15 @@ func newDesktop(web http.Handler) *application.App {
 		},
 		BackgroundColour: application.NewRGB(6, 7, 15),
 		URL:              "/",
+	})
+
+	// 原生窗口外观跟随前端主题，避免应用浅色而系统毛玻璃仍是深色时，
+	// 内容区四周露出的背板发黑。
+	app.Event.On("unfurl:theme:dark", func(*application.CustomEvent) {
+		windowtheme.SetDark(mainWindow, true)
+	})
+	app.Event.On("unfurl:theme:light", func(*application.CustomEvent) {
+		windowtheme.SetDark(mainWindow, false)
 	})
 
 	// 尽早打开 WebKit 的 inspector 开关。非 macOS，以及未带 devtools 标签的

@@ -10,6 +10,7 @@ import { SettingsGroup } from '@/components/settings/settings-group'
 import { Button } from '@/components/ui/button'
 import { useSidebar } from '@/components/ui/sidebar'
 import { Switch } from '@/components/ui/switch'
+import { isWails } from '@/lib/platform'
 import { type Accent, usePreferences } from '@/providers/preferences-provider'
 
 // 色板预览色与 index.css 里各 data-accent 的 --primary 亮色值一一对应，属配色数据不是样式覆盖。
@@ -35,8 +36,16 @@ const radiusOptions = [
 ] as const
 
 export function AppearanceSection() {
-	const { theme, radius, accent, setTheme, setRadius, setAccent } =
-		usePreferences()
+	const {
+		theme,
+		radius,
+		accent,
+		glass,
+		setTheme,
+		setRadius,
+		setAccent,
+		setGlass,
+	} = usePreferences()
 	const { isMobile, open, setOpen } = useSidebar()
 
 	return (
@@ -98,6 +107,16 @@ export function AppearanceSection() {
 					))}
 				</div>
 			</SettingsGroup>
+			{isWails && (
+				<label className="flex items-center justify-between gap-3 text-sm font-medium">
+					毛玻璃窗口
+					<Switch
+						name="glass-window"
+						checked={glass}
+						onCheckedChange={(checked) => setGlass(checked)}
+					/>
+				</label>
+			)}
 			{!isMobile && (
 				<label className="flex items-center justify-between gap-3 text-sm font-medium">
 					折叠侧栏

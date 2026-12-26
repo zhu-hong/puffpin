@@ -127,9 +127,13 @@ export function AppShell() {
 						onOpenSettings={openSettings}
 						onResizeStart={startResize}
 					/>
-					<SidebarInset className="workspace-paper min-h-0 min-w-0 overflow-hidden md:m-2 md:rounded-2xl md:shadow-sm">
-						<Outlet />
-					</SidebarInset>
+					{/* 毛玻璃时外层容器铺满含外边距的区域并带圆角，SidebarInset 仍用原来的
+					    m-2 留白，这样四周不会露出一圈直角背景框。 */}
+					<div className="workspace-paper-frame flex min-h-0 min-w-0 flex-1 flex-col">
+						<SidebarInset className="workspace-paper min-h-0 min-w-0 overflow-hidden md:m-2 md:rounded-2xl md:shadow-sm">
+							<Outlet />
+						</SidebarInset>
+					</div>
 				</div>
 				<SettingsDialog
 					open={settingsOpen}

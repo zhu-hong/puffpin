@@ -104,6 +104,8 @@
 	--link: oklch(0.56 0.19 355.52);
 	/* 深色遮罩（图片预览、进度流光）上的固定浅色，不随主题反转 */
 	--overlay-foreground: oklch(1 0 0);
+	/* 弹窗蒙层：浅色用墨色轻压，深色只压黑，不叠白雾，和 Tern 一样保持通透 */
+	--overlay-dim: color-mix(in oklab, var(--foreground) 8%, transparent);
 	--secondary: oklch(0.9261 0.0185 86.15);
 	--secondary-foreground: oklch(0.299 0.0195 70.27);
 	--muted: oklch(0.9382 0.0144 84.58);
@@ -167,6 +169,7 @@
 	--primary-foreground: oklch(0.2309 0.0218 347.47);
 	--link: oklch(0.7193 0.1602 355.77);
 	--overlay-foreground: oklch(1 0 0);
+	--overlay-dim: oklch(0 0 0 / 30%);
 	--secondary: oklch(0.2797 0.0047 247.99);
 	--secondary-foreground: oklch(0.9399 0.0029 264.54);
 	--muted: oklch(0.2848 0.0039 264.5);
@@ -486,6 +489,58 @@ html[data-sidebar-resizing="true"] [data-slot="sidebar-container"] {
 .workspace [data-slot="sidebar-inner"] {
 	background: var(--background);
 }
+/* 毛玻璃窗口（设置里的开关，只在桌面应用窗口生效）：页面让出底色露出系统毛玻璃，
+   顶栏、侧栏和工作面各自用主题色半透明压底，整窗都能透出模糊背景。 */
+html[data-glass] {
+	background: transparent;
+}
+html[data-glass] body {
+	background: color-mix(in oklab, var(--background) 55%, transparent);
+}
+html[data-glass] .workspace-bar {
+	background: transparent;
+}
+html[data-glass] .workspace [data-slot="sidebar-inner"] {
+	background: transparent;
+}
+html[data-glass] .workspace-paper-frame {
+	/* 叠在 body 的 55% 主题底色上，再盖 20% 纸色，合计约 64% 不透明；
+	   外层圆角切掉的四角露出的是同一层主题底色，不会出现亮色空隙。 */
+	background: color-mix(in oklab, var(--workspace-paper) 20%, transparent);
+}
+@media (min-width: 48rem) {
+	html[data-glass] .workspace-paper-frame {
+		/* 外层容器含 sidebar-inset 的 m-2 外边距，圆角跟设置走。 */
+		border-radius: calc(var(--radius) * 1.8);
+	}
+}
+html[data-glass] .workspace-paper {
+	background: transparent;
+	/* 半透明面上原来的 1px 描边和投影会变成一圈灰框，毛玻璃下去掉。 */
+	outline: none;
+	box-shadow: none;
+}
+/* 降低透明度或高对比时退回实色，和悬浮层同一套降级。 */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+	html[data-glass] body {
+		background: var(--background);
+	}
+	html[data-glass] .workspace-bar {
+		background: transparent;
+	}
+	html[data-glass] .workspace [data-slot="sidebar-inner"] {
+		background: var(--background);
+	}
+	html[data-glass] .workspace-paper-frame {
+		background: transparent;
+		border-radius: 0;
+	}
+	html[data-glass] .workspace-paper {
+		background: var(--workspace-paper);
+		outline: 1px solid var(--workspace-hover);
+		box-shadow: var(--shadow-sm);
+	}
+}
 [data-slot="sidebar"][data-mobile] {
 	padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
 }
@@ -581,7 +636,7 @@ html[data-sidebar-resizing="true"] [data-slot="sidebar-container"] {
 /* 工作面不透底，玻璃只给短暂出现的浮层。 */
 [data-slot="dialog-overlay"],
 [data-slot="sheet-overlay"] {
-	background: color-mix(in oklab, var(--background) 18%, var(--workspace-line));
+	background: var(--overlay-dim);
 	backdrop-filter: none;
 }
 .workspace-glass {
@@ -862,6 +917,26 @@ html[data-sidebar-resizing="true"] [data-slot="sidebar-container"] {
 			var(--workspace-paper) calc(50% + 0.5px)
 		),
 		linear-gradient(225deg, var(--fold-from), var(--fold-to));
+}
+
+/* 毛玻璃下工作面是半透明的，折角不能再盖一块实色纸面：直接把气泡右上角切掉，
+   折角只画翻下来的三角，切口露出后面的玻璃。气泡裁切比折角斜边多缩 1px，
+   避免两层抗锯齿边叠出亮线。 */
+html[data-glass] .chat-fold-paper,
+html[data-glass] .chat-fold-ink {
+	background-image: linear-gradient(225deg, var(--fold-from), var(--fold-to));
+	clip-path: polygon(0 0, 100% 100%, 0 100%);
+}
+html[data-glass]
+	[data-slot="bubble"]:has([data-slot="bubble-fold"])
+	[data-slot="bubble-content"] {
+	clip-path: polygon(
+		0 0,
+		calc(100% - var(--spacing) * 5 - 1px) 0,
+		100% calc(var(--spacing) * 5 + 1px),
+		100% 100%,
+		0 100%
+	);
 }
 
 .chat-file-tag {
