@@ -132,10 +132,10 @@ type Conn interface {
 {"type":"keyed","key":"enter"}
 {"type":"pong"}
 {"type":"awake"}
-{"type":"error","code":"trackpad_bad_message","message":"消息格式不对"}
+{"type":"error","code":"trackpad_bad_message","message":"move 的位移超过 4096"}
 ```
 
-校验：只接受文本帧；JSON 拒绝未知字段；`move`/`scroll` 的位移有限且绝对值不超过 4096，不允许同时带按钮、文字或键；`zoom` 只接受有限且绝对值不超过 4096 的 `dy`；`click`/`down`/`up` 只接受 `left`、`right`、`middle`；`text` 非空、不含 NUL、UTF-16 长度不超过 2000；`key` 只接受 `enter`、`backspace`。`ping` 只回 `pong`。无效文本帧只回 `trackpad_bad_message` 错误帧并忽略，非文本帧同样回错误帧后继续读取，连接保持；注入失败回 `trackpad_input_failed` 并关闭（1011）；`ErrSuperseded` 静默结束旧读循环。
+校验：只接受文本帧；JSON 拒绝未知字段；`move`/`scroll` 的位移有限且绝对值不超过 4096，不允许同时带按钮、文字或键；`zoom` 只接受有限且绝对值不超过 4096 的 `dy`；`click`/`down`/`up` 只接受 `left`、`right`、`middle`；`text` 非空、不含 NUL、UTF-16 长度不超过 2000；`key` 只接受 `enter`、`backspace`。`ping` 只回 `pong`。无效文本帧只回 `trackpad_bad_message` 错误帧并忽略，非文本帧同样回错误帧后继续读取，连接保持；错误帧的 `message` 带具体校验原因（字段错误直接给出中文原因，解码失败带「消息格式不对：」前缀和解析错误，过长时截断），没有具体原因时才用「消息格式不对」；注入失败回 `trackpad_input_failed` 并关闭（1011）；`ErrSuperseded` 静默结束旧读循环。
 
 已有控制者时，不带 `takeover=1` 的新连接在握手后立即以 4005 关闭，不替换旧控制者；带 `takeover=1` 的连接直接替换当前控制者，旧连接收到 4003。用户不需要在旧设备上确认。
 

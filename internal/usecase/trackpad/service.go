@@ -21,6 +21,15 @@ var (
 	ErrInvalidCommand = errors.New("invalid trackpad command")
 )
 
+// InvalidCommandError 携带字段校验的具体原因；errors.Is(err, ErrInvalidCommand) 仍为真。
+type InvalidCommandError struct {
+	Reason string
+}
+
+func (e *InvalidCommandError) Error() string { return e.Reason }
+
+func (e *InvalidCommandError) Unwrap() error { return ErrInvalidCommand }
+
 // 关闭码使用 WebSocket 标准范围和私有应用范围。
 const (
 	CloseGoingAway  = 1001
@@ -201,7 +210,7 @@ func (s *Service) Leave(id uint64) error {
 // Handle 校验并执行一条命令；字段校验失败返回 ErrInvalidCommand。
 func (s *Service) Handle(id uint64, command domaintrackpad.Command) (Ack, error) {
 	if err := domaintrackpad.Validate(command); err != nil {
-		return Ack{}, fmt.Errorf("%w: %v", ErrInvalidCommand, err)
+		return Ack{}, &InvalidCommandError{Reason: err.Error()}
 	}
 
 	// inputMu 串行化所有输入注入；s.mu 只有会话检查这一小段，会 sleep 的

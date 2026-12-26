@@ -418,14 +418,28 @@ func TestTrackpadSocketIgnoresBadMessageWithoutClosing(t *testing.T) {
 			write: func(t *testing.T, conn *websocket.Conn) {
 				writeFrame(t, conn, `{"type":"key","key":"escape"}`)
 			},
-			message: "消息格式不对",
+			message: `不支持的键 "escape"`,
 		},
 		{
 			name: "malformed JSON",
 			write: func(t *testing.T, conn *websocket.Conn) {
 				writeFrame(t, conn, "not json")
 			},
-			message: "消息格式不对",
+			message: "消息格式不对：invalid character 'o' in literal null (expecting 'u')",
+		},
+		{
+			name: "unknown field",
+			write: func(t *testing.T, conn *websocket.Conn) {
+				writeFrame(t, conn, `{"type":"move","dx":1,"dy":2,"extra":1}`)
+			},
+			message: `消息格式不对：json: unknown field "extra"`,
+		},
+		{
+			name: "move exceeds max delta",
+			write: func(t *testing.T, conn *websocket.Conn) {
+				writeFrame(t, conn, `{"type":"move","dx":5000,"dy":0}`)
+			},
+			message: "move 的位移超过 4096",
 		},
 		{
 			name: "ping with input fields",

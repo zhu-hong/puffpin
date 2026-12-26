@@ -24,6 +24,8 @@ const (
 	trackpadWriteTimeout = 5 * time.Second
 	trackpadPingInterval = 30 * time.Second
 	trackpadPingTimeout  = 5 * time.Second
+	// trackpadErrorMessageLimit 限制回传给界面的错误说明长度，避免把超长字段值塞进 toast。
+	trackpadErrorMessageLimit = 120
 )
 
 type trackpadStatusDTO struct {
@@ -155,7 +157,7 @@ func readTrackpadMessages(svc *trackpad.Service, conn *websocket.Conn, socket *t
 
 		frame, err := decodeTrackpadFrame(data)
 		if err != nil {
-			if sendTrackpadError(socket, "trackpad_bad_message", "消息格式不对") {
+			if sendTrackpadError(socket, "trackpad_bad_message", "消息格式不对："+trackpadErrorMessage(err.Error())) {
 				continue
 			}
 			return
@@ -179,7 +181,12 @@ func readTrackpadMessages(svc *trackpad.Service, conn *websocket.Conn, socket *t
 			return
 		}
 		if errors.Is(err, trackpad.ErrInvalidCommand) {
-			if sendTrackpadError(socket, "trackpad_bad_message", "消息格式不对") {
+			message := "消息格式不对"
+			var invalid *trackpad.InvalidCommandError
+			if errors.As(err, &invalid) && invalid.Reason != "" {
+				message = trackpadErrorMessage(invalid.Reason)
+			}
+			if sendTrackpadError(socket, "trackpad_bad_message", message) {
 				continue
 			}
 			return
@@ -279,6 +286,14 @@ func sendTrackpadFrame(socket *trackpadSocket, value any) bool {
 
 func sendTrackpadError(socket *trackpadSocket, code, message string) bool {
 	return sendTrackpadFrame(socket, errorFrame{Type: "error", Code: code, Message: message})
+}
+
+func trackpadErrorMessage(detail string) string {
+	runes := []rune(detail)
+	if len(runes) <= trackpadErrorMessageLimit {
+		return detail
+	}
+	return string(runes[:trackpadErrorMessageLimit]) + "…"
 }
 
 type trackpadSocket struct {
