@@ -430,6 +430,98 @@ export function usePuff(
 			}
 			return false
 		}
+		let frame = 0
+		let strained = false
+		// 拖出 32px 硬限位，不拉伸形变，改换眩晕表情。
+		const dragLimit = 32
+		function dragOffset(p: NonNullable<typeof press>) {
+			const distance = Math.hypot(p.dx, p.dy)
+			const ratio = distance > dragLimit ? dragLimit / distance : 1
+			return { x: p.dx * ratio, y: p.dy * ratio, distance }
+		}
+		function setStrained(next: boolean) {
+			if (strained === next) return
+			strained = next
+			if (offline) return
+			if (next) {
+				express('dizzy')
+				swayDizzy()
+			} else {
+				for (const a of play.getAnimations()) a.cancel()
+				express('eyes')
+			}
+		}
+		function drawDrag() {
+			frame = 0
+			if (!press || !press.drag || reduced.matches) return
+			const { x, y } = dragOffset(press)
+			carrier.style.transform = `translate(${x}px,${y}px)`
+			sway.style.rotate = 'none'
+		}
+		function trackDrag(e: PointerEvent, p: NonNullable<typeof press>) {
+			const dx = e.clientX - p.startX,
+				dy = e.clientY - p.startY
+			if (!p.drag && Math.hypot(dx, dy) < 4) return
+			p.drag = true
+			const dt = Math.max(4, e.timeStamp - p.time)
+			p.vx = (dx - p.dx) / dt
+			p.vy = (dy - p.dy) / dt
+			p.dx = dx
+			p.dy = dy
+			p.time = e.timeStamp
+			const distance = Math.hypot(dx, dy)
+			// 阈值间留回差，避免在 32px 附近抖动。
+			if (!strained && distance > dragLimit) setStrained(true)
+			else if (strained && distance < dragLimit - 6) setStrained(false)
+			// 触屏没有悬停，保留绕圈和挠痒，但表情不再中断拖动。
+			if (e.pointerType === 'touch' && !offline && !strained)
+				gesture(p.x + dx * p.units, p.y + dy * p.units)
+			if (!frame && !reduced.matches) frame = requestAnimationFrame(drawDrag)
+		}
+		function endPress(releaseTime?: number) {
+			cancelAnimationFrame(frame)
+			frame = 0
+			const p = press
+			press = undefined
+			if (strained) {
+				strained = false
+				for (const a of play.getAnimations()) a.cancel()
+				if (!offline) express('eyes')
+			}
+			const from = carrier.style.transform
+			carrier.style.transform = 'none'
+			sway.style.rotate = 'none'
+			if (!p || releaseTime === undefined || reduced.matches) return
+			if (!p.drag) {
+				carrier.animate([{ transform: from }, { transform: 'none' }], {
+					duration: 120,
+				})
+				return
+			}
+			const speed =
+				releaseTime - p.time < 70 ? Math.min(1, Math.hypot(p.vx, p.vy) / 2) : 0
+			const { x, y } = dragOffset(p)
+			const impulse = 0.35 + speed * 0.45
+			const bounceX = x * impulse
+			const bounceY = y * impulse
+			carrier.animate(
+				[
+					{ transform: from, easing: 'cubic-bezier(.3,0,.25,1)' },
+					{
+						transform: `translate(${-bounceX}px,${-bounceY}px)`,
+						offset: 0.45,
+						easing: 'ease-in-out',
+					},
+					{
+						transform: `translate(${bounceX * 0.25}px,${bounceY * 0.25}px)`,
+						offset: 0.75,
+						easing: 'ease-out',
+					},
+					{ transform: 'none' },
+				],
+				{ duration: 360 + speed * 100 },
+			)
+		}
 		function move(e: PointerEvent) {
 			if (e.currentTarget === paper && button.dataset.compact === 'true') return
 			if (
@@ -470,8 +562,19 @@ export function usePuff(
 		}
 		function release(e: PointerEvent) {
 			if (press?.id !== e.pointerId) return
-			const { x, y, drag, gesture: played } = press
-			press = undefined
+			if (
+				e.type === 'pointerup' &&
+				(e.clientX !== press.startX + press.dx ||
+					e.clientY !== press.startY + press.dy)
+			) {
+				trackDrag(e, press)
+			}
+			if (frame) {
+				cancelAnimationFrame(frame)
+				drawDrag()
+			}
+			const { x, y, drag, woke } = press
+			endPress(e.timeStamp)
 			lean.style.transform = 'none'
 			rest()
 			if (e.type !== 'pointerup' || drag) return
@@ -542,9 +645,21 @@ export function usePuff(
 				press = {
 					id: e.pointerId,
 					...point(e, box),
-					threshold,
+					startX: clientX,
+					startY: clientY,
+					dx: 0,
+					dy: 0,
+					vx: 0,
+					vy: 0,
+					time: e.timeStamp,
+					units: 176 / box.width,
 					drag: false,
 					woke,
+				}
+				if (!reduced.matches) {
+					const bounds = button.getBoundingClientRect()
+					carrier.style.transformOrigin = `${clientX - bounds.left}px ${clientY - bounds.top}px`
+					carrier.style.transform = 'scale(1.02,.96)'
 				}
 			},
 			{ signal },

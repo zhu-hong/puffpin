@@ -173,94 +173,118 @@ export function AppLogo({
 									/>
 									<g transform="rotate(-8 126 123)">
 										<g
-											data-part="blink"
-											style={{ transformOrigin: '128px 122px' }}
+											data-part="blush"
+											style={{ transformOrigin: '128px 139px' }}
 										>
-											<use href="#home-eye" x="94" y="122" />
-											<use href="#home-eye" x="162" y="122" />
+											<use
+												data-part="left"
+												href="#home-cheek"
+												x="81"
+												y="139"
+												style={{ transformOrigin: '81px 139px' }}
+											/>
+											<use
+												data-part="right"
+												href="#home-cheek"
+												x="175"
+												y="139"
+												style={{ transformOrigin: '175px 139px' }}
+											/>
 										</g>
-									</g>
-									<g
-										fill="none"
-										stroke="#462743"
-										strokeWidth="4"
-										strokeLinecap="round"
-									>
-										<path
-											data-part="happy"
-											visibility="hidden"
-											d="M83 125q11-16 22 0M151 125q11-16 22 0"
-										/>
-										<path
-											data-part="sleep"
-											visibility="hidden"
-											d="M84 123q10 10 20 0M152 123q10 10 20 0M123 138q5 4 10 0"
-										/>
-										<g data-part="dizzy" visibility="hidden">
-											<use href="#home-swirl" x="94" y="122" />
-											<use href="#home-swirl" x="162" y="122" />
-											<g stroke="none">
-												<ellipse
-													cx="128"
-													cy="141"
-													rx="8"
-													ry="9"
-													fill="#462743"
-												/>
-												<path
-													d="M122.5 145Q128 140 133.5 145Q128 152 122.5 145Z"
-													fill="#ff889d"
-												/>
+										<g data-part="eyes">
+											<g
+												data-part="blink"
+												style={{ transformOrigin: '128px 122px' }}
+											>
+												<use href="#home-eye" x="94" y="122" />
+												<use href="#home-eye" x="162" y="122" />
 											</g>
 										</g>
-									</g>
-									<g
-										data-part="mouth"
-										style={{ transformOrigin: '128px 140px' }}
-									>
-										<path
-											d="M116 136C116 133 119 132 122 133Q128 135 134 133C137 132 140 133 140 136C140 156 116 156 116 136Z"
-											fill="#462743"
-										/>
-										<path
-											d="M120 146C123 141 133 141 136 146Q128 154 120 146Z"
-											fill="#ff889d"
-										/>
-									</g>
-								</g>
-								<g data-part="sway" style={{ transformOrigin: '82px 75px' }}>
-									<g data-part="pin" style={{ transformOrigin: '82px 75px' }}>
 										<g
-											transform="translate(86 76) rotate(39)"
 											fill="none"
+											stroke="#462743"
+											strokeWidth="4"
 											strokeLinecap="round"
 										>
-											<use
-												href="#home-wire"
-												y="3"
-												stroke="#7a415f"
-												strokeWidth="9.5"
-												opacity=".22"
-											/>
-											<use href="#home-wire" stroke="#e8811d" strokeWidth="9" />
-											<use
-												href="#home-wire"
-												stroke="url(#home-gold)"
-												strokeWidth="7"
+											<path
+												data-part="happy"
+												visibility="hidden"
+												d="M83 125q11-16 22 0M151 125q11-16 22 0"
 											/>
 											<path
-												d="M-9-11V-18Q-9-23-4-25M-19 6V-8"
-												stroke="#fff4ce"
-												strokeWidth="1.8"
+												data-part="sleep"
+												visibility="hidden"
+												d="M84 123q10 10 20 0M152 123q10 10 20 0M123 138q5 4 10 0"
 											/>
+											<g data-part="dizzy" visibility="hidden">
+												<use href="#home-swirl" x="94" y="122" />
+												<use href="#home-swirl" x="162" y="122" />
+												<g stroke="none">
+													<ellipse
+														cx="128"
+														cy="141"
+														rx="8"
+														ry="9"
+														fill="#462743"
+													/>
+													<path
+														d="M122.5 145Q128 140 133.5 145Q128 152 122.5 145Z"
+														fill="#ff889d"
+													/>
+												</g>
+											</g>
+										</g>
+										<g
+											data-part="mouth"
+											style={{ transformOrigin: '128px 140px' }}
+										>
+											<path
+												d="M116 136C116 133 119 132 122 133Q128 135 134 133C137 132 140 133 140 136C140 156 116 156 116 136Z"
+												fill="#462743"
+											/>
+											<path
+												d="M120 146C123 141 133 141 136 146Q128 154 120 146Z"
+												fill="#ff889d"
+											/>
+										</g>
+									</g>
+									<g data-part="sway" style={{ transformOrigin: '82px 75px' }}>
+										<g data-part="pin" style={{ transformOrigin: '82px 75px' }}>
+											<g
+												transform="translate(86 76) rotate(39)"
+												fill="none"
+												strokeLinecap="round"
+											>
+												<use
+													href="#home-wire"
+													y="3"
+													stroke="#7a415f"
+													strokeWidth="9.5"
+													opacity=".22"
+												/>
+												<use
+													href="#home-wire"
+													stroke="#e8811d"
+													strokeWidth="9"
+												/>
+												<use
+													href="#home-wire"
+													stroke="url(#home-gold)"
+													strokeWidth="7"
+												/>
+												<path
+													d="M-9-11V-18Q-9-23-4-25M-19 6V-8"
+													stroke="#fff4ce"
+													strokeWidth="1.8"
+												/>
+											</g>
 										</g>
 									</g>
 								</g>
 							</g>
 						</g>
 					</g>
-				</g>
-			</svg>
+				</svg>
 			</span>
 		</button>
 	)
