@@ -30,10 +30,12 @@ type Phase =
 
 type Busy = 'check' | 'settings' | null
 
-function entryPhase(status: TrackpadStatus): {
+type EntryState = {
 	phase: Phase
 	error?: string
-} {
+}
+
+function entryPhase(status: TrackpadStatus): EntryState {
 	if (!status.supported) {
 		return { phase: 'unsupported' }
 	}
@@ -46,10 +48,24 @@ function entryPhase(status: TrackpadStatus): {
 	return { phase: 'pad' }
 }
 
+// 切走会卸载本页；记住上次成功检查的结果，重进时先按它渲染，
+// 后台重新检查完成后再纠正权限变化，避免每次都闪一下检查中页面。
+let cachedEntry: EntryState | undefined
+
+function rememberEntry(status: TrackpadStatus): EntryState {
+	const next = entryPhase(status)
+	cachedEntry = next
+	return next
+}
+
 export function TrackpadPage() {
-	const [phase, setPhase] = useState<Phase>('checking')
+	const [phase, setPhase] = useState<Phase>(
+		() => cachedEntry?.phase ?? 'checking',
+	)
 	const [busy, setBusy] = useState<Busy>(null)
-	const [error, setError] = useState<string>()
+	const [error, setError] = useState<string | undefined>(
+		() => cachedEntry?.error,
+	)
 
 	const {
 		data: checkStatus,
@@ -83,7 +99,7 @@ export function TrackpadPage() {
 		if (!checkStatus) {
 			return
 		}
-		const next = entryPhase(checkStatus)
+		const next = rememberEntry(checkStatus)
 		setPhase(next.phase)
 		setError(next.error)
 	}, [checkError, checkStatus, isValidating])
@@ -93,7 +109,7 @@ export function TrackpadPage() {
 		setError(undefined)
 		try {
 			const status = await checkTrackpadPermission()
-			const next = entryPhase(status)
+			const next = rememberEntry(status)
 			setPhase(next.phase)
 			setError(next.error)
 		} catch (cause) {
@@ -123,6 +139,7 @@ export function TrackpadPage() {
 				setError('控制服务没有启动')
 				return
 			}
+			rememberEntry(status)
 			setPhase('authorized')
 		} catch (cause) {
 			console.error('检查触摸板权限失败', cause)
@@ -152,10 +169,12 @@ export function TrackpadPage() {
 		return (
 			<Touchpad
 				onPermissionLost={() => {
+					cachedEntry = { phase: 'denied' }
 					setError('授权已失效，请重新授权')
 					setPhase('denied')
 				}}
 				onUnsupported={() => {
+					cachedEntry = { phase: 'unsupported' }
 					setError(undefined)
 					setPhase('unsupported')
 				}}
