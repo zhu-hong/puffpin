@@ -14,6 +14,7 @@ export function usePuff(
 		const button = ref.current!
 		const header = button.parentElement!
 		const artwork = button.querySelector('svg')!
+		const carrier = button.querySelector<HTMLSpanElement>('[data-part="drag"]')!
 		const part = (name: string) =>
 			button.querySelector<SVGElement>(`[data-part="${name}"]`)!
 		const body = part('body'),
@@ -49,9 +50,16 @@ export function usePuff(
 					id: number
 					x: number
 					y: number
-					threshold: number
+					startX: number
+					startY: number
+					dx: number
+					dy: number
+					vx: number
+					vy: number
+					time: number
+					units: number
 					drag: boolean
-					gesture: boolean
+					woke: boolean
 			  }
 			| undefined
 		let angle = 0,
@@ -431,22 +439,15 @@ export function usePuff(
 			)
 				return
 			if (!e.isPrimary || (press && press.id !== e.pointerId)) return
+			if (press) {
+				trackDrag(e, press)
+				return
+			}
 			const { x, y } = point(e)
 			const near = Math.hypot(x, y) < 105
 			if (mood === 'sleep' && !near) return
 			wake()
-			if (!offline && gesture(x, y) && press) press.gesture = true
-			if (press) {
-				const dx = x - press.x,
-					dy = y - press.y
-				if (Math.hypot(dx, dy) > press.threshold) press.drag = true
-				if (press.drag && !press.gesture && !reduced.matches) {
-					const sx = limit(dx / 100),
-						sy = limit(dy / 100)
-					lean.style.transform = `translate(${sx * 38}px,${sy * 32}px) skewX(${-sx * 12}deg) scale(${1 + Math.abs(sx) * 0.14},${1 - sy * 0.23})`
-				}
-				return
-			}
+			if (!offline) gesture(x, y)
 			if (offline) {
 				blush.style.transform =
 					y < -34 && Math.abs(x) < 65 ? 'scale(1.06,1.45)' : 'none'
@@ -473,22 +474,9 @@ export function usePuff(
 			press = undefined
 			lean.style.transform = 'none'
 			rest()
-			if (e.type !== 'pointerup') return
-			// 顶栏轻点优先返回，唤醒泡芙不应吞掉第一次点击。
-			if (!drag && button.dataset.compact === 'true') {
-				void navigate({ to: '/' })
-				return
-			}
-			if (played) return
-			if (drag) {
-				motion(
-					body,
-					['scale(.94,1.08)', 'scale(1.09,.89)', 'scale(.97,1.04)', 'none'],
-					450,
-				)
-				return
-			}
-			poke(x, y)
+			if (e.type !== 'pointerup' || drag) return
+			if (button.dataset.compact === 'true') void navigate({ to: '/' })
+			else if (!woke) poke(x, y)
 		}
 		function leave() {
 			if (press) return
@@ -505,7 +493,7 @@ export function usePuff(
 			active = false
 			clearTimeout(blinkTimer)
 			clearTimeout(playTimer)
-			press = undefined
+			endPress()
 			leave()
 			clearTimeout(idle)
 			clearTimeout(reset)
@@ -514,6 +502,7 @@ export function usePuff(
 		}
 		function configure() {
 			stop()
+			sway.style.transition = reduced.matches ? 'none' : 'rotate 130ms ease-out'
 			for (const node of [lean, body, pin, blush])
 				node.style.transition = reduced.matches
 					? 'none'
@@ -545,16 +534,17 @@ export function usePuff(
 			(e) => {
 				if (!e.isPrimary || e.button !== 0) return
 				const woke = wake()
+				previous = lastRub = turn = rubs = 0
 				button.setPointerCapture(e.pointerId)
-				// 小图标也允许手指在轻点时偏移几像素。
+				for (const animation of carrier.getAnimations()) animation.cancel()
 				const box = artwork.getBoundingClientRect()
-				const threshold = Math.max(5, (4 * 176) / box.width)
+				const { clientX, clientY } = e
 				press = {
 					id: e.pointerId,
 					...point(e, box),
 					threshold,
 					drag: false,
-					gesture: woke,
+					woke,
 				}
 			},
 			{ signal },

@@ -119,7 +119,7 @@
 	--sidebar-accent-foreground: oklch(0.3008 0.0502 351.1);
 	--sidebar-border: oklch(0.897 0.0127 75.36);
 	--sidebar-ring: oklch(0.5803 0.2001 356.07);
-	/* 聊天气泡的折角和文件类型签，只服务同频。 */
+	/* 传纸条专用的气泡折角和文件类型签。 */
 	--fold: #f7e9ce;
 	--fold-deep: #e8d1a6;
 	--fold-out: #ffe3a0;
