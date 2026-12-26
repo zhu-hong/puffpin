@@ -283,6 +283,47 @@ export function AppLogo({
 								</g>
 							</g>
 						</g>
+						<g
+							data-part="zzz"
+							fill="none"
+							stroke="#7fa8c9"
+							strokeWidth="3"
+							strokeLinecap="round"
+							strokeLinejoin="round"
+							visibility="hidden"
+							opacity="0"
+						>
+							<g transform="translate(192 82)">
+								<path
+									data-part="z1"
+									d="M0 0h10l-10 12h10"
+									style={{
+										transformBox: 'fill-box',
+										transformOrigin: 'center',
+									}}
+								/>
+							</g>
+							<g transform="translate(205 66)">
+								<path
+									data-part="z2"
+									d="M0 0h8l-8 9.6h8"
+									style={{
+										transformBox: 'fill-box',
+										transformOrigin: 'center',
+									}}
+								/>
+							</g>
+							<g transform="translate(215 51)">
+								<path
+									data-part="z3"
+									d="M0 0h6l-6 7.2h6"
+									style={{
+										transformBox: 'fill-box',
+										transformOrigin: 'center',
+									}}
+								/>
+							</g>
+						</g>
 					</g>
 				</svg>
 			</span>

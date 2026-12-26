@@ -32,6 +32,42 @@ export function usePuff(
 		const float = part('float')
 		const sway = part('sway')
 		const play = part('play')
+		const zzz = part('zzz')
+		const zs = [...zzz.querySelectorAll('path')]
+		let zzzOn = false
+		function sleepZzz(on: boolean) {
+			if (zzzOn === on) return
+			zzzOn = on
+			for (const z of zs) for (const a of z.getAnimations()) a.cancel()
+			zzz.style.visibility = on ? 'visible' : 'hidden'
+			zzz.style.opacity = on ? '1' : '0'
+			if (!on || reduced.matches) return
+			// 三枚 z 错峰上升，边升边淡出。
+			zs.forEach((z, i) =>
+				z.animate(
+					[
+						{ transform: 'translateY(6px) scale(.6)', opacity: 0 },
+						{
+							transform: 'translateY(0) scale(.85)',
+							opacity: 1,
+							offset: 0.28,
+						},
+						{
+							transform: 'translateY(-8px) scale(1)',
+							opacity: 1,
+							offset: 0.68,
+						},
+						{ transform: 'translateY(-16px) scale(1.08)', opacity: 0 },
+					],
+					{
+						duration: 3000,
+						delay: i * 700,
+						iterations: Infinity,
+						easing: 'ease-out',
+					},
+				),
+			)
+		}
 		let blinkTimer = 0
 		let playTimer = 0
 		let active = false
@@ -165,6 +201,7 @@ export function usePuff(
 						: 'none'
 			blush.style.transform =
 				next === 'shy' || next === 'happy' ? 'scale(1.06,1.45)' : 'none'
+			sleepZzz(next === 'sleep')
 			if (ms) reset = window.setTimeout(() => express('eyes'), ms)
 		}
 		function rest() {
@@ -614,6 +651,9 @@ export function usePuff(
 				node.style.transition = reduced.matches
 					? 'none'
 					: 'opacity 180ms, visibility 180ms, transform 110ms ease-out'
+			zzz.style.transition = reduced.matches
+				? 'none'
+				: 'opacity 450ms ease, visibility 450ms'
 			if (!document.hidden) {
 				active = true
 				if (offline) swayDizzy()
