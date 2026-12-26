@@ -1,6 +1,6 @@
 package service
 
-import "local/unfurl/internal/platform/input"
+import "local/puffpin/internal/platform/input"
 
 // TrackpadService 是触摸板的 Wails 边界。打开系统设置不暴露成 HTTP 接口。
 type TrackpadService struct {

@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	domain "local/unfurl/internal/domain/chatfile"
+	domain "local/puffpin/internal/domain/chatfile"
 )
 
 // Re-exported domain rules for the HTTP and Wails boundaries.

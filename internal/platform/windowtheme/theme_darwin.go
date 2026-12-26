@@ -10,7 +10,7 @@ package windowtheme
 #import <Cocoa/Cocoa.h>
 #include <stdbool.h>
 
-static void unfurlSetWindowAppearance(void *window, bool dark) {
+static void puffpinSetWindowAppearance(void *window, bool dark) {
 	NSWindow *nsWindow = (NSWindow *)window;
 	NSString *name = dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua;
 	[nsWindow setAppearance:[NSAppearance appearanceNamed:name]];
@@ -18,7 +18,7 @@ static void unfurlSetWindowAppearance(void *window, bool dark) {
 
 // 把 Wails 添加的半透明背板换成系统推荐的全窗口毛玻璃材质，
 // 默认的 appearance-based 材质在深色/浅色下都偏弱。
-static void unfurlConfigureBackdrop(void *window) {
+static void puffpinConfigureBackdrop(void *window) {
 	NSWindow *nsWindow = (NSWindow *)window;
 	if (@available(macOS 10.14, *)) {
 		for (NSView *sub in [[nsWindow contentView] subviews]) {
@@ -40,7 +40,7 @@ import "github.com/wailsapp/wails/v3/pkg/application"
 func ConfigureBackdrop(window *application.WebviewWindow) {
 	application.InvokeSync(func() {
 		if nsWindow := window.NativeWindow(); nsWindow != nil {
-			C.unfurlConfigureBackdrop(nsWindow)
+			C.puffpinConfigureBackdrop(nsWindow)
 		}
 	})
 }
@@ -49,7 +49,7 @@ func ConfigureBackdrop(window *application.WebviewWindow) {
 func SetDark(window *application.WebviewWindow, dark bool) {
 	application.InvokeSync(func() {
 		if nsWindow := window.NativeWindow(); nsWindow != nil {
-			C.unfurlSetWindowAppearance(nsWindow, C.bool(dark))
+			C.puffpinSetWindowAppearance(nsWindow, C.bool(dark))
 		}
 	})
 }

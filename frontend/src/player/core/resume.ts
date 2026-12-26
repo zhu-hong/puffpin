@@ -1,4 +1,4 @@
-const LAST_EPISODE_PREFIX = 'unfurl.player.last:'
+const LAST_EPISODE_PREFIX = 'puffpin.player.last:'
 
 export interface SavedEpisode {
 	url: string

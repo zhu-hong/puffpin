@@ -13,7 +13,7 @@ package input
 #include <stdint.h>
 
 // 读取在线显示器和其中处于睡眠状态的数量。
-static int unfurlReadDisplaySleepState(int *online, int *asleep) {
+static int puffpinReadDisplaySleepState(int *online, int *asleep) {
 	CGDirectDisplayID ids[32];
 	uint32_t count = 0;
 	CGError result = CGGetOnlineDisplayList(32, ids, &count);
@@ -31,16 +31,16 @@ static int unfurlReadDisplaySleepState(int *online, int *asleep) {
 	return 0;
 }
 
-static IOPMAssertionID unfurlUserActivityAssertionID = 0;
+static IOPMAssertionID puffpinUserActivityAssertionID = 0;
 
 // 声明远程用户活动，让显示器重新通电并重新开始正常的睡眠计时；
 // 它不会解锁屏幕。
-static int unfurlDeclareUserActivity(void) {
-	IOPMAssertionID id = unfurlUserActivityAssertionID;
+static int puffpinDeclareUserActivity(void) {
+	IOPMAssertionID id = puffpinUserActivityAssertionID;
 	IOReturn result = IOPMAssertionDeclareUserActivity(
-		CFSTR("Unfurl trackpad remote input"), kIOPMUserActiveRemote, &id);
+		CFSTR("Puffpin trackpad remote input"), kIOPMUserActiveRemote, &id);
 	if (result == kIOReturnSuccess) {
-		unfurlUserActivityAssertionID = id;
+		puffpinUserActivityAssertionID = id;
 	}
 	return (int)result;
 }
@@ -52,7 +52,7 @@ import "fmt"
 // AllDisplaysAsleep 判断所有在线显示器是否都处于睡眠状态。
 func (*System) AllDisplaysAsleep() (bool, error) {
 	var online, asleep C.int
-	if result := C.unfurlReadDisplaySleepState(&online, &asleep); result != 0 {
+	if result := C.puffpinReadDisplaySleepState(&online, &asleep); result != 0 {
 		return false, fmt.Errorf("CGGetOnlineDisplayList returned CGError %d", int(result))
 	}
 	return allOnlineDisplaysAsleep(int(online), int(asleep)), nil
@@ -60,7 +60,7 @@ func (*System) AllDisplaysAsleep() (bool, error) {
 
 // DeclareUserActivity 让系统把远程输入当成用户活动并唤醒显示器。
 func (*System) DeclareUserActivity() error {
-	if result := C.unfurlDeclareUserActivity(); result != 0 {
+	if result := C.puffpinDeclareUserActivity(); result != 0 {
 		return fmt.Errorf("IOPMAssertionDeclareUserActivity returned 0x%x", uint32(result))
 	}
 	return nil

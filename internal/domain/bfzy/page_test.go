@@ -6,7 +6,7 @@ import (
 	"os"
 	"testing"
 
-	"local/unfurl/internal/domain/bfzy"
+	"local/puffpin/internal/domain/bfzy"
 )
 
 func mustURL(t *testing.T, raw string) *url.URL {

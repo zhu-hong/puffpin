@@ -17,9 +17,6 @@
 	--color-sidebar-accent: var(--sidebar-accent);
 	--color-sidebar-foreground: var(--sidebar-foreground);
 	--color-sidebar: var(--sidebar);
-	--color-logo-rib: var(--logo-rib);
-	--color-logo-stem: var(--logo-stem);
-	--color-logo-core: var(--logo-core);
 	--color-ring: var(--ring);
 	--color-input: var(--input);
 	--color-border: var(--border);
@@ -122,10 +119,6 @@
 	--sidebar-accent-foreground: oklch(0.3008 0.0502 351.1);
 	--sidebar-border: oklch(0.897 0.0127 75.36);
 	--sidebar-ring: oklch(0.5803 0.2001 356.07);
-	/* 首页 logo：无底板，扇面跟 --foreground 走，线色按亮暗单独给 */
-	--logo-rib: oklch(0.68 0.09 65);
-	--logo-stem: oklch(0.86 0.06 75);
-	--logo-core: oklch(0.66 0.17 30);
 	/* 聊天气泡的折角和文件类型签，只服务同频。 */
 	--fold: #f7e9ce;
 	--fold-deep: #e8d1a6;
@@ -182,9 +175,6 @@
 	--sidebar-accent-foreground: oklch(0.9505 0.0101 345.42);
 	--sidebar-border: oklch(1 0 0 / 12%);
 	--sidebar-ring: oklch(0.7193 0.1602 355.77);
-	--logo-rib: oklch(0.58 0.09 55);
-	--logo-stem: oklch(0.42 0.08 50);
-	--logo-core: oklch(0.58 0.17 32);
 	--fold: #3f372b;
 	--fold-deep: #2c2720;
 	--fold-out: #f7e6ba;

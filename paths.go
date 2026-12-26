@@ -15,7 +15,7 @@ func fileStoreRoot() string {
 		log.Printf("cannot locate config dir, shared files fall back to temp: %v", err)
 		dir = os.TempDir()
 	}
-	return filepath.Join(dir, "Unfurl", "files")
+	return filepath.Join(dir, "Puffpin", "files")
 }
 
 // subscriptionStorePath 返回订阅 JSON 的固定位置。配置目录取不到时退回临时
@@ -26,7 +26,7 @@ func subscriptionStorePath() string {
 		log.Printf("cannot locate config dir, subscriptions fall back to temp: %v", err)
 		dir = os.TempDir()
 	}
-	return filepath.Join(dir, "Unfurl", "subscriptions.json")
+	return filepath.Join(dir, "Puffpin", "subscriptions.json")
 }
 
 // httpsCertDir 返回本地 CA 和服务器证书的目录；证书必须跨重启保留，
@@ -36,5 +36,5 @@ func httpsCertDir() string {
 	if err != nil {
 		log.Fatalf("cannot locate config dir for https certificates: %v", err)
 	}
-	return filepath.Join(dir, "Unfurl", "https")
+	return filepath.Join(dir, "Puffpin", "https")
 }

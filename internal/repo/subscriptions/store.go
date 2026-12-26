@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"local/unfurl/internal/domain/bfzy"
-	"local/unfurl/internal/usecase/subscription"
+	"local/puffpin/internal/domain/bfzy"
+	"local/puffpin/internal/usecase/subscription"
 )
 
 const fileVersion = 2

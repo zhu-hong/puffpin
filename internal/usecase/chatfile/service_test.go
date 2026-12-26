@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	domain "local/unfurl/internal/domain/chatfile"
+	domain "local/puffpin/internal/domain/chatfile"
 )
 
 // memStore is an in-memory BlobStore for usecase tests.
@@ -1165,7 +1165,7 @@ func TestSampledHashLargeUpload(t *testing.T) {
 	for i := range content {
 		content[i] = byte(i % 251)
 	}
-	const sampled = "d96a174efa9eebade3a2689a24eb5808050ce74893023cb18ed325219a439a06"
+	const sampled = "c948f51245f23797ce39a4e0f95a3b220c876c2e7092a7ed099d8ab02c87cf99"
 	digest, err := hashStagedFile(bytes.NewReader(content), size)
 	if err != nil || digest != sampled {
 		t.Fatalf("hashStagedFile sampled digest = (%s, %v), want %s", digest, err, sampled)

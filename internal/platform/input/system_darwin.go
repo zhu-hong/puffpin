@@ -17,105 +17,105 @@ package input
 // macOS 27 的辅助功能缩放只接受显式标记的缩放事件；普通的合成
 // Control+滚轮不会触发。55 和 28 是 CGEventTypes.h 里的私有字段
 // kCGSEventTypeField 和 kCGSEventZoom，与 WebKit 的 CoreGraphicsTestSPI.h 一致。
-#define UNFURL_CGEVENT_TYPE_FIELD 55
-#define UNFURL_CGEVENT_ZOOM 28
+#define PUFFPIN_CGEVENT_TYPE_FIELD 55
+#define PUFFPIN_CGEVENT_ZOOM 28
 
 // 缩放视口边缘保留的余量，避免光标正好贴在边缘被裁掉。
-#define UNFURL_ZOOM_VIEWPORT_MARGIN 8.0
+#define PUFFPIN_ZOOM_VIEWPORT_MARGIN 8.0
 
 // 光标移动事件频率很高，每个事件都创建/释放 CGEventSource 是纯开销。
 // 共享源只初始化一次，调用方仍拿到一份 CFRetain，保持原有的 CFRelease 配对。
-static CGEventSourceRef unfurlSharedInputSource = NULL;
+static CGEventSourceRef puffpinSharedInputSource = NULL;
 
-static void unfurlInitSharedInputSource(void) {
+static void puffpinInitSharedInputSource(void) {
 	CGEventSourceRef source = CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
 	if (source != NULL) {
 		CGEventSourceSetLocalEventsSuppressionInterval(source, 0.0);
 	}
-	unfurlSharedInputSource = source;
+	puffpinSharedInputSource = source;
 }
 
-static CGEventSourceRef unfurlInputSource(void) {
+static CGEventSourceRef puffpinInputSource(void) {
 	static pthread_once_t once = PTHREAD_ONCE_INIT;
-	pthread_once(&once, unfurlInitSharedInputSource);
-	if (unfurlSharedInputSource == NULL) {
+	pthread_once(&once, puffpinInitSharedInputSource);
+	if (puffpinSharedInputSource == NULL) {
 		return NULL;
 	}
-	CFRetain(unfurlSharedInputSource);
-	return unfurlSharedInputSource;
+	CFRetain(puffpinSharedInputSource);
+	return puffpinSharedInputSource;
 }
 
 // macOS 的辅助功能缩放只会跟着真实指针设备移动视口，合成的鼠标事件
 // 不会触发边缘跟随。下面通过 SkyLight 的私有缩放接口在发送鼠标事件前
 // 主动平移视口；接口在运行时解析，未来系统移除时只失去跟随能力。
-typedef int UnfurlCGSConnectionID;
-typedef UnfurlCGSConnectionID (*UnfurlSLSMainConnectionIDFn)(void);
-typedef CGError (*UnfurlSLSGetZoomParametersForDisplayFn)(
-	UnfurlCGSConnectionID, CGDirectDisplayID, CGPoint *, double *, bool *);
-typedef CGError (*UnfurlSLSSetZoomParametersForDisplayFn)(
-	UnfurlCGSConnectionID, CGDirectDisplayID, CGPoint *, int, int, double, double);
+typedef int PuffpinCGSConnectionID;
+typedef PuffpinCGSConnectionID (*PuffpinSLSMainConnectionIDFn)(void);
+typedef CGError (*PuffpinSLSGetZoomParametersForDisplayFn)(
+	PuffpinCGSConnectionID, CGDirectDisplayID, CGPoint *, double *, bool *);
+typedef CGError (*PuffpinSLSSetZoomParametersForDisplayFn)(
+	PuffpinCGSConnectionID, CGDirectDisplayID, CGPoint *, int, int, double, double);
 
-static UnfurlCGSConnectionID unfurlZoomConnection = 0;
-static UnfurlSLSGetZoomParametersForDisplayFn unfurlGetZoomParametersForDisplay = NULL;
-static UnfurlSLSSetZoomParametersForDisplayFn unfurlSetZoomParametersForDisplay = NULL;
+static PuffpinCGSConnectionID puffpinZoomConnection = 0;
+static PuffpinSLSGetZoomParametersForDisplayFn puffpinGetZoomParametersForDisplay = NULL;
+static PuffpinSLSSetZoomParametersForDisplayFn puffpinSetZoomParametersForDisplay = NULL;
 
-typedef unsigned int (*UnfurlGetDblTimeFn)(void);
+typedef unsigned int (*PuffpinGetDblTimeFn)(void);
 
-static UnfurlGetDblTimeFn unfurlGetDblTime = NULL;
+static PuffpinGetDblTimeFn puffpinGetDblTime = NULL;
 
 // 读取系统双击间隔（tick，1/60 秒）。Carbon 已弃用，运行时解析，
 // 解析不到时退回系统默认的 0.5 秒。
-static void unfurlLoadCarbonSPI(void) {
+static void puffpinLoadCarbonSPI(void) {
 	void *carbon = dlopen(
 		"/System/Library/Frameworks/Carbon.framework/Carbon", RTLD_LAZY);
 	if (carbon == NULL) {
 		return;
 	}
-	unfurlGetDblTime = (UnfurlGetDblTimeFn)dlsym(carbon, "GetDblTime");
+	puffpinGetDblTime = (PuffpinGetDblTimeFn)dlsym(carbon, "GetDblTime");
 }
 
-static double unfurlInputDoubleClickIntervalSeconds(void) {
+static double puffpinInputDoubleClickIntervalSeconds(void) {
 	static pthread_once_t once = PTHREAD_ONCE_INIT;
-	pthread_once(&once, unfurlLoadCarbonSPI);
-	if (unfurlGetDblTime == NULL) {
+	pthread_once(&once, puffpinLoadCarbonSPI);
+	if (puffpinGetDblTime == NULL) {
 		return 0.5;
 	}
-	unsigned int ticks = unfurlGetDblTime();
+	unsigned int ticks = puffpinGetDblTime();
 	if (ticks == 0) {
 		return 0.5;
 	}
 	return (double)ticks / 60.0;
 }
 
-static void unfurlLoadZoomSPI(void) {
+static void puffpinLoadZoomSPI(void) {
 	void *skyLight = dlopen(
 		"/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY);
 	if (skyLight == NULL) {
 		return;
 	}
-	UnfurlSLSMainConnectionIDFn mainConnectionID =
-		(UnfurlSLSMainConnectionIDFn)dlsym(skyLight, "SLSMainConnectionID");
-	UnfurlSLSGetZoomParametersForDisplayFn getZoom =
-		(UnfurlSLSGetZoomParametersForDisplayFn)dlsym(
+	PuffpinSLSMainConnectionIDFn mainConnectionID =
+		(PuffpinSLSMainConnectionIDFn)dlsym(skyLight, "SLSMainConnectionID");
+	PuffpinSLSGetZoomParametersForDisplayFn getZoom =
+		(PuffpinSLSGetZoomParametersForDisplayFn)dlsym(
 			skyLight, "SLSGetZoomParametersForDisplay");
-	UnfurlSLSSetZoomParametersForDisplayFn setZoom =
-		(UnfurlSLSSetZoomParametersForDisplayFn)dlsym(
+	PuffpinSLSSetZoomParametersForDisplayFn setZoom =
+		(PuffpinSLSSetZoomParametersForDisplayFn)dlsym(
 			skyLight, "SLSSetZoomParametersForDisplay");
 	if (mainConnectionID == NULL || getZoom == NULL || setZoom == NULL) {
 		return;
 	}
-	unfurlZoomConnection = mainConnectionID();
-	unfurlGetZoomParametersForDisplay = getZoom;
-	unfurlSetZoomParametersForDisplay = setZoom;
+	puffpinZoomConnection = mainConnectionID();
+	puffpinGetZoomParametersForDisplay = getZoom;
+	puffpinSetZoomParametersForDisplay = setZoom;
 }
 
 // 目标点超出放大视口时，按能露出目标点的最小距离平移视口。
 // 必须在发送鼠标位置之前调用，因为平移视口会带着光标一起移动。
-static void unfurlEnsureZoomViewportContainsPoint(CGPoint target) {
+static void puffpinEnsureZoomViewportContainsPoint(CGPoint target) {
 	static pthread_once_t once = PTHREAD_ONCE_INIT;
-	pthread_once(&once, unfurlLoadZoomSPI);
-	if (unfurlGetZoomParametersForDisplay == NULL ||
-		unfurlSetZoomParametersForDisplay == NULL || !UAZoomEnabled()) {
+	pthread_once(&once, puffpinLoadZoomSPI);
+	if (puffpinGetZoomParametersForDisplay == NULL ||
+		puffpinSetZoomParametersForDisplay == NULL || !UAZoomEnabled()) {
 		return;
 	}
 
@@ -129,7 +129,7 @@ static void unfurlEnsureZoomViewportContainsPoint(CGPoint target) {
 	CGPoint origin = CGPointZero;
 	double factor = 0.0;
 	bool smoothing = false;
-	if (unfurlGetZoomParametersForDisplay(unfurlZoomConnection, display, &origin,
+	if (puffpinGetZoomParametersForDisplay(puffpinZoomConnection, display, &origin,
 			&factor, &smoothing) != kCGErrorSuccess || factor <= 1.0) {
 		return;
 	}
@@ -137,8 +137,8 @@ static void unfurlEnsureZoomViewportContainsPoint(CGPoint target) {
 	CGRect bounds = CGDisplayBounds(display);
 	CGFloat halfWidth = bounds.size.width / (2.0 * factor);
 	CGFloat halfHeight = bounds.size.height / (2.0 * factor);
-	CGFloat marginX = fmin(UNFURL_ZOOM_VIEWPORT_MARGIN, halfWidth / 2.0);
-	CGFloat marginY = fmin(UNFURL_ZOOM_VIEWPORT_MARGIN, halfHeight / 2.0);
+	CGFloat marginX = fmin(PUFFPIN_ZOOM_VIEWPORT_MARGIN, halfWidth / 2.0);
+	CGFloat marginY = fmin(PUFFPIN_ZOOM_VIEWPORT_MARGIN, halfHeight / 2.0);
 	CGFloat insetWidth = halfWidth - marginX;
 	CGFloat insetHeight = halfHeight - marginY;
 
@@ -162,11 +162,11 @@ static void unfurlEnsureZoomViewportContainsPoint(CGPoint target) {
 		return;
 	}
 
-	unfurlSetZoomParametersForDisplay(unfurlZoomConnection, display, &wanted,
+	puffpinSetZoomParametersForDisplay(puffpinZoomConnection, display, &wanted,
 		smoothing ? 1 : 0, 0, factor, 0.0);
 }
 
-static int unfurlInputCursorLocation(double *x, double *y) {
+static int puffpinInputCursorLocation(double *x, double *y) {
 	CGEventRef event = CGEventCreate(NULL);
 	if (event == NULL) {
 		return -1;
@@ -178,7 +178,7 @@ static int unfurlInputCursorLocation(double *x, double *y) {
 	return 0;
 }
 
-static int unfurlInputDisplayRects(double *out, int capacity) {
+static int puffpinInputDisplayRects(double *out, int capacity) {
 	if (capacity > 32) {
 		capacity = 32;
 	}
@@ -197,11 +197,11 @@ static int unfurlInputDisplayRects(double *out, int capacity) {
 	return (int)count;
 }
 
-static int unfurlInputTrusted(void) {
+static int puffpinInputTrusted(void) {
 	return AXIsProcessTrusted() ? 1 : 0;
 }
 
-static void unfurlInputRequestTrust(void) {
+static void puffpinInputRequestTrust(void) {
 	const void *keys[] = { kAXTrustedCheckOptionPrompt };
 	const void *values[] = { kCFBooleanTrue };
 	CFDictionaryRef options = CFDictionaryCreate(kCFAllocatorDefault,
@@ -212,9 +212,9 @@ static void unfurlInputRequestTrust(void) {
 	}
 }
 
-static int unfurlInputPostMouse(CGEventType type, double x, double y, CGMouseButton button,
+static int puffpinInputPostMouse(CGEventType type, double x, double y, CGMouseButton button,
 								long long eventNumber, long long clickState) {
-	CGEventSourceRef source = unfurlInputSource();
+	CGEventSourceRef source = puffpinInputSource();
 	CGEventRef event = CGEventCreateMouseEvent(source, type, CGPointMake(x, y), button);
 	if (event == NULL) {
 		if (source != NULL) {
@@ -227,7 +227,7 @@ static int unfurlInputPostMouse(CGEventType type, double x, double y, CGMouseBut
 	// 辅助功能缩放开启时，window server 会重写从 HID tap 进入的鼠标位置；
 	// 从 session tap 投递可绕过这层变换，否则光标会落在错误位置并来回跑。
 	// 视口也不会自动跟着合成事件移动，所以先把目标点带进可见区域。
-	unfurlEnsureZoomViewportContainsPoint(CGPointMake(x, y));
+	puffpinEnsureZoomViewportContainsPoint(CGPointMake(x, y));
 	CGEventPost(kCGSessionEventTap, event);
 	CFRelease(event);
 	if (source != NULL) {
@@ -236,13 +236,13 @@ static int unfurlInputPostMouse(CGEventType type, double x, double y, CGMouseBut
 	return 0;
 }
 
-static int unfurlInputPostMoved(double x, double y) {
-	return unfurlInputPostMouse(kCGEventMouseMoved, x, y, kCGMouseButtonLeft, 0, 0);
+static int puffpinInputPostMoved(double x, double y) {
+	return puffpinInputPostMouse(kCGEventMouseMoved, x, y, kCGMouseButtonLeft, 0, 0);
 }
 
 // buttonCode: 0 = left, 1 = right, 2 = other/middle.
 // phase: 0 = down, 1 = dragged, 2 = up.
-static int unfurlInputPostButton(int buttonCode, int phase, double x, double y,
+static int puffpinInputPostButton(int buttonCode, int phase, double x, double y,
 								 long long eventNumber, long long clickState) {
 	CGEventType type;
 	CGMouseButton button;
@@ -259,11 +259,11 @@ static int unfurlInputPostButton(int buttonCode, int phase, double x, double y,
 		type = phase == 0 ? kCGEventLeftMouseDown
 			: (phase == 1 ? kCGEventLeftMouseDragged : kCGEventLeftMouseUp);
 	}
-	return unfurlInputPostMouse(type, x, y, button, eventNumber, clickState);
+	return puffpinInputPostMouse(type, x, y, button, eventNumber, clickState);
 }
 
-static int unfurlInputPostScroll(int dx, int dy) {
-	CGEventSourceRef source = unfurlInputSource();
+static int puffpinInputPostScroll(int dx, int dy) {
+	CGEventSourceRef source = puffpinInputSource();
 	CGEventRef event = CGEventCreateScrollWheelEvent(source,
 		kCGScrollEventUnitPixel, 2, (int32_t)dy, (int32_t)dx);
 	if (event == NULL) {
@@ -280,8 +280,8 @@ static int unfurlInputPostScroll(int dx, int dy) {
 	return 0;
 }
 
-static int unfurlInputPostZoom(int dy) {
-	CGEventSourceRef source = unfurlInputSource();
+static int puffpinInputPostZoom(int dy) {
+	CGEventSourceRef source = puffpinInputSource();
 	CGEventRef event = CGEventCreateScrollWheelEvent(source,
 		kCGScrollEventUnitPixel, 1, (int32_t)dy);
 	if (event == NULL) {
@@ -293,8 +293,8 @@ static int unfurlInputPostZoom(int dy) {
 	// 系统辅助功能里的“使用滚动手势和修饰键缩放”，当前要求 Control。
 	CGEventSetFlags(event, kCGEventFlagMaskControl);
 	// 把滚轮事件标成缩放事件，否则系统只会把它当普通滚动。
-	CGEventSetIntegerValueField(event, (CGEventField)UNFURL_CGEVENT_TYPE_FIELD,
-		UNFURL_CGEVENT_ZOOM);
+	CGEventSetIntegerValueField(event, (CGEventField)PUFFPIN_CGEVENT_TYPE_FIELD,
+		PUFFPIN_CGEVENT_ZOOM);
 	CGEventPost(kCGHIDEventTap, event);
 	CFRelease(event);
 	if (source != NULL) {
@@ -303,11 +303,11 @@ static int unfurlInputPostZoom(int dy) {
 	return 0;
 }
 
-static int unfurlInputPostUnicode(const uint16_t *units, int length) {
+static int puffpinInputPostUnicode(const uint16_t *units, int length) {
 	if (length <= 0) {
 		return 0;
 	}
-	CGEventSourceRef source = unfurlInputSource();
+	CGEventSourceRef source = puffpinInputSource();
 	for (int down = 1; down >= 0; down--) {
 		CGEventRef event = CGEventCreateKeyboardEvent(source, 0, down == 1);
 		if (event == NULL) {
@@ -329,8 +329,8 @@ static int unfurlInputPostUnicode(const uint16_t *units, int length) {
 	return 0;
 }
 
-static int unfurlInputPostKeyCode(int keyCode) {
-	CGEventSourceRef source = unfurlInputSource();
+static int puffpinInputPostKeyCode(int keyCode) {
+	CGEventSourceRef source = puffpinInputSource();
 	for (int down = 1; down >= 0; down--) {
 		CGEventRef event = CGEventCreateKeyboardEvent(source, (CGKeyCode)keyCode, down == 1);
 		if (event == NULL) {
@@ -405,11 +405,11 @@ func New() *System {
 
 func (*System) Supported() bool { return true }
 
-func (*System) Trusted() bool { return C.unfurlInputTrusted() != 0 }
+func (*System) Trusted() bool { return C.puffpinInputTrusted() != 0 }
 
 // OpenAccessibilitySettings 请求一次系统授权提示并打开对应设置页。
 func (*System) OpenAccessibilitySettings() error {
-	C.unfurlInputRequestTrust()
+	C.puffpinInputRequestTrust()
 
 	version, err := unix.Sysctl("kern.osproductversion")
 	if err != nil {
@@ -449,7 +449,7 @@ func (s *System) MoveRelative(dx, dy int) error {
 func (s *System) Scroll(dx, dy int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if C.unfurlInputPostScroll(C.int(dx), C.int(dy)) != 0 {
+	if C.puffpinInputPostScroll(C.int(dx), C.int(dy)) != 0 {
 		return errors.New("无法发送滚动事件")
 	}
 	return nil
@@ -458,7 +458,7 @@ func (s *System) Scroll(dx, dy int) error {
 func (s *System) Zoom(dy int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if C.unfurlInputPostZoom(C.int(dy)) != 0 {
+	if C.puffpinInputPostZoom(C.int(dy)) != 0 {
 		return errors.New("无法发送缩放事件")
 	}
 	return nil
@@ -542,7 +542,7 @@ func (s *System) TypeText(chunks [][]uint16) error {
 		if len(chunk) == 0 {
 			continue
 		}
-		if C.unfurlInputPostUnicode((*C.uint16_t)(unsafe.Pointer(&chunk[0])), C.int(len(chunk))) != 0 {
+		if C.puffpinInputPostUnicode((*C.uint16_t)(unsafe.Pointer(&chunk[0])), C.int(len(chunk))) != 0 {
 			return errors.New("无法发送文字输入事件")
 		}
 		if i < len(chunks)-1 {
@@ -564,7 +564,7 @@ func (s *System) KeyTap(key string) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if C.unfurlInputPostKeyCode(C.int(keyCode)) != 0 {
+	if C.puffpinInputPostKeyCode(C.int(keyCode)) != 0 {
 		return fmt.Errorf("无法发送按键 %q", key)
 	}
 	return nil
@@ -585,14 +585,14 @@ func buttonCode(button string) (int, bool) {
 
 func cursorPosition() (float64, float64, error) {
 	var x, y C.double
-	if C.unfurlInputCursorLocation(&x, &y) != 0 {
+	if C.puffpinInputCursorLocation(&x, &y) != 0 {
 		return 0, 0, errors.New("无法读取光标位置")
 	}
 	return float64(x), float64(y), nil
 }
 
 func doubleClickInterval() time.Duration {
-	return time.Duration(float64(C.unfurlInputDoubleClickIntervalSeconds()) * float64(time.Second))
+	return time.Duration(float64(C.puffpinInputDoubleClickIntervalSeconds()) * float64(time.Second))
 }
 
 // 显示器矩形在移动事件的高频路径上会被反复查询。CGGetActiveDisplayList
@@ -616,7 +616,7 @@ func activeDisplayRects() []displayRect {
 	displayRectCache.mu.Unlock()
 
 	var buffer [maxDisplays * 4]C.double
-	count := int(C.unfurlInputDisplayRects(&buffer[0], C.int(maxDisplays)))
+	count := int(C.puffpinInputDisplayRects(&buffer[0], C.int(maxDisplays)))
 	if count < 0 {
 		count = 0
 	}
@@ -643,14 +643,14 @@ func activeDisplayRects() []displayRect {
 }
 
 func postMoved(x, y float64) error {
-	if C.unfurlInputPostMoved(C.double(x), C.double(y)) != 0 {
+	if C.puffpinInputPostMoved(C.double(x), C.double(y)) != 0 {
 		return errors.New("无法发送光标移动事件")
 	}
 	return nil
 }
 
 func postButton(buttonCode, phase int, x, y float64, eventNumber, clickState int64) error {
-	if C.unfurlInputPostButton(C.int(buttonCode), C.int(phase), C.double(x), C.double(y),
+	if C.puffpinInputPostButton(C.int(buttonCode), C.int(phase), C.double(x), C.double(y),
 		C.longlong(eventNumber), C.longlong(clickState)) != 0 {
 		return errors.New("无法发送鼠标按键事件")
 	}

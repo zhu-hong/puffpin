@@ -42,7 +42,7 @@ vi.mock('./chat-hash-plan', async (importOriginal) => {
 vi.mock('@/components/ui/toast', () => ({
 	toast: { add: (...args: unknown[]) => toastAddMock(...args) },
 }))
-vi.mock('../../bindings/local/unfurl/internal/service/fileservice', () => ({
+vi.mock('../../bindings/local/puffpin/internal/service/fileservice', () => ({
 	PickFiles: (...args: unknown[]) => pickFilesMock(...args),
 }))
 

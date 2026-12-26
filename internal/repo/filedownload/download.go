@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"local/unfurl/internal/usecase/chatfile"
+	"local/puffpin/internal/usecase/chatfile"
 )
 
 // Source performs ranged GET requests with a client that has no total

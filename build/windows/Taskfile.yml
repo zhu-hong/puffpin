@@ -62,7 +62,7 @@ tasks:
 
   package:
     summary: Builds the portable Windows executable (this project ships no installer)
-    # 发布产物只有 bin/unfurl.exe。下面的 installer 任务保留给显式调用，
+    # 发布产物只有 bin/puffpin.exe。下面的 installer 任务保留给显式调用，
     # 不接入 package，也不作为发布路径。
     cmds:
       - task: build

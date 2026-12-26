@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"local/unfurl/internal/repo/localcert"
+	"local/puffpin/internal/repo/localcert"
 )
 
 func TestServerServesAndShutsDown(t *testing.T) {

@@ -22,11 +22,11 @@ Wails 窗口固定用 `http://127.0.0.1:12138` 调本机接口；局域网浏览
 
 ## 证书
 
-证书文件放在 `os.UserConfigDir()/Unfurl/https/`，和订阅文件同属 `Unfurl` 配置根。目录权限 0700，两个私钥文件（`ca.key`、`server.key`）权限 0600，证书文件（`ca.crt`、`server.crt`）0644。
+证书文件放在 `os.UserConfigDir()/Puffpin/https/`，和订阅文件同属 `Puffpin` 配置根。目录权限 0700，两个私钥文件（`ca.key`、`server.key`）权限 0600，证书文件（`ca.crt`、`server.crt`）0644。
 
 - 证书算法用 ECDSA P-256。
-- CA 有效期 10 年，`IsCA`、`KeyUsageCertSign`、`BasicConstraintsValid` 都设置，CN 为 `Unfurl Local CA`。只有 `ca.crt` 和 `ca.key` 都不存在时才生成新 CA；只缺一个、解析失败、证书和私钥不匹配都返回错误，启动失败。删掉整个 `https` 目录再启动可以重建 CA，这时设备要重新安装证书。
-- 服务器证书有效期 365 天，CN 为 `Unfurl`，`ExtKeyUsageServerAuth`，SAN 来自 `localnet.TLSHosts()`。启动时复用现有服务器证书的条件是：能解析、与 `server.key` 匹配、由当前 CA 签发、距过期超过 30 天、SAN 包含当前主机集合里的每一项。否则用同一个 CA 重新签发并写盘。服务器证书或私钥损坏不阻止启动，重建即可。
+- CA 有效期 10 年，`IsCA`、`KeyUsageCertSign`、`BasicConstraintsValid` 都设置，CN 为 `Puffpin Local CA`。只有 `ca.crt` 和 `ca.key` 都不存在时才生成新 CA；只缺一个、解析失败、证书和私钥不匹配都返回错误，启动失败。删掉整个 `https` 目录再启动可以重建 CA，这时设备要重新安装证书。
+- 服务器证书有效期 365 天，CN 为 `Puffpin`，`ExtKeyUsageServerAuth`，SAN 来自 `localnet.TLSHosts()`。启动时复用现有服务器证书的条件是：能解析、与 `server.key` 匹配、由当前 CA 签发、距过期超过 30 天、SAN 包含当前主机集合里的每一项。否则用同一个 CA 重新签发并写盘。服务器证书或私钥损坏不阻止启动，重建即可。
 
 `internal/platform/localnet` 新增 `TLSHosts() []string`：返回 `localhost`、`127.0.0.1`、`::1`，以及所有处于 Up 状态、非回环接口上的非链路本地地址，去重并排序。证书管理器 `internal/repo/localcert` 的 `LoadOrCreate(dir string) (*Authority, error)` 负责 CA；`Authority.CACertPEM() []byte` 给出下载用的 PEM；`Authority.ServerCertificate(hosts []string) (tls.Certificate, error)` 检查并签发服务器证书。
 
@@ -38,7 +38,7 @@ Wails 窗口固定用 `http://127.0.0.1:12138` 调本机接口；局域网浏览
 - `main.go` 只保留一个监听端口常量 `listenPort = 12138`。只创建一个 `server.NewTLS(":"+strconv.Itoa(listenPort), handler, tlsConfig)`，HTTPS 和 HTTP 共用这个 Server，绑定失败终止启动，退出时调用一次 `Shutdown`。`Deps` 增加 `HTTPSPort int`（传 `listenPort`）和 `CACertPEM []byte`。
 - `api/request.go` 提取 `requestScheme(c)`（`Request.TLS != nil` 时为 https），`requestBaseURL` 用它。聊天文件消息只发相对路径，前端按当前 `API_BASE` 拼完整地址；HTTPS 页面里得到的是 `https://<主机>:<HTTPS 端口>`，不会被 Mixed Content 拦截。
 - 新增 `GET /api/https`，返回 `{"url":"https://192.168.1.10:12138","caUrl":"/api/https/ca.crt"}`。`url` 用 `LANHost` 加 HTTPS 端口拼，取不到局域网地址时为空字符串；`caUrl` 是相对当前服务的路径。
-- 新增 `GET /api/https/ca.crt`，返回 CA 证书 PEM，`Content-Type: application/x-x509-ca-cert`，`Content-Disposition: attachment; filename="unfurl-ca.crt"`。HTTP 和 HTTPS 入口都能访问。这两个路由都要登记进 `api/protocol_test.go` 的 `apiEndpoints`。
+- 新增 `GET /api/https/ca.crt`，返回 CA 证书 PEM，`Content-Type: application/x-x509-ca-cert`，`Content-Disposition: attachment; filename="puffpin-ca.crt"`。HTTP 和 HTTPS 入口都能访问。这两个路由都要登记进 `api/protocol_test.go` 的 `apiEndpoints`。
 
 ## 前端
 

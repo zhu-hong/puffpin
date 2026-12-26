@@ -7,7 +7,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	domaintrackpad "local/unfurl/internal/domain/trackpad"
+	domaintrackpad "local/puffpin/internal/domain/trackpad"
 )
 
 var (

@@ -12,14 +12,14 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"local/unfurl/api"
-	"local/unfurl/internal/platform/filesaver"
-	"local/unfurl/internal/platform/player"
-	"local/unfurl/internal/repo/remotehttp"
-	"local/unfurl/internal/repo/subscriptions"
-	"local/unfurl/internal/server"
-	"local/unfurl/internal/usecase/adblock"
-	"local/unfurl/internal/usecase/subscription"
+	"local/puffpin/api"
+	"local/puffpin/internal/platform/filesaver"
+	"local/puffpin/internal/platform/player"
+	"local/puffpin/internal/repo/remotehttp"
+	"local/puffpin/internal/repo/subscriptions"
+	"local/puffpin/internal/server"
+	"local/puffpin/internal/usecase/adblock"
+	"local/puffpin/internal/usecase/subscription"
 )
 
 // TestHTTPServiceServesFrontendAtRoot exercises the real composition: the same

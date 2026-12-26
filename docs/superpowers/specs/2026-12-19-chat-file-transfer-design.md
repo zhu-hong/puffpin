@@ -44,12 +44,12 @@
 决定秒传和上传会话的 `hash` 是 64 位小写十六进制摘要：
 
 - **大小 ≤ 32 MiB**：全文件 SHA-256，和旧版一致；已有小文件 blob 继续命中。
-- **大小 > 32 MiB**：抽样 SHA-256。采样使用固定的 16 MiB 块（`HashSampleBlockSize`，与上传分片同值）。计算 `SHA-256("unfurl-sampled-sha256\n" || uint64_be(size) || data)`，其中 `data` 按文件顺序拼接：
+- **大小 > 32 MiB**：抽样 SHA-256。采样使用固定的 16 MiB 块（`HashSampleBlockSize`，与上传分片同值）。计算 `SHA-256("puffpin-sampled-sha256\n" || uint64_be(size) || data)`，其中 `data` 按文件顺序拼接：
   1. 第一个采样块完整的 16 MiB；
   2. 每个中间采样块（`blocks = ceil(size / 16 MiB)`，索引 1 到 `blocks-2`）的头部 4 KiB、正中间 4 KiB、尾部 4 KiB（区间起点是 `i*16MiB`、`i*16MiB + 8MiB - 2KiB`、`i*16MiB + 16MiB - 4KiB`）；
   3. 最后一个采样块的完整字节（整块 16 MiB，或不足 16 MiB 的尾块）。
 - 以 8 GiB 文件为例，只读 39,821,312 字节（约 38 MiB，不到全量的 0.5%）。32 MiB 边界本身仍用全量 hash，33,554,433 字节开始的抽样向量见两端测试。
-- Go 规则在 `internal/domain/chatfile/hash.go`（`UsesSampledHash`、`SampleHashRanges`、`SampledHashPreamble`），前端规则在 `frontend/src/lib/chat-hash-plan.ts`；两边用同一个固定向量 `d96a174efa9eebade3a2689a24eb5808050ce74893023cb18ed325219a439a06`（内容 `byte(i % 251)`，大小 33,554,433）校验。
+- Go 规则在 `internal/domain/chatfile/hash.go`（`UsesSampledHash`、`SampleHashRanges`、`SampledHashPreamble`），前端规则在 `frontend/src/lib/chat-hash-plan.ts`；两边用同一个固定向量 `c948f51245f23797ce39a4e0f95a3b220c876c2e7092a7ed099d8ab02c87cf99`（内容 `byte(i % 251)`，大小 33,554,433）校验。
 - 前端在算哈希前按 16 MiB 把文件 `slice` 一次，得到 `FileChunks {size, chunks}` 并存入任务 runtime；哈希 Worker 从对应分片读取采样区间，上传和重试直接发送同一组 `Blob`，不再按分片大小重新切。中间块仍只读该块内头、中、尾各 4 KiB，不读整块 16 MiB。
 - **误判风险**：抽样 hash 不是逐字节的精确内容身份。大小相同、未采样位置不同但抽样位置相同的两个文件会被视为同一内容并秒传。接受这个概率性去重来换取大文件速度；它不用于加密或完整性保证。
 - 此前按全量 SHA-256 或 4 MiB 采样块存放的 >32 MiB blob 不会命中新摘要，会重新上传；≤32 MiB 缓存不受影响。
@@ -66,7 +66,7 @@
 - **上传会话**（内存）：内部 32 位十六进制 `uploadId`，包含 `hash`、`size`、分片位图、`receivedCount`、`completing`、`done` 通道和引用它的记录集合。同一个 `hash + size` 同时只有一个上传会话；后到的 `Create` 新建自己的记录并共享该会话与位图。任一记录 complete 成功后，会话里所有记录一起变 ready，各自保留自己的名字/mime。
 - 记录和会话只在内存；blob 与 staging 分片写盘。
 
-目录：`os.UserConfigDir()/Unfurl/files/`（macOS `~/Library/Application Support/Unfurl/files/`，Windows `%AppData%\Unfurl\files\`）。不用 `UserCacheDir`：macOS `cache_delete` 会清 `~/Library/Caches`，运行中进程的 staging 目录被删后所有上传稳定 500 `file_storage_failed`，重启才恢复（2026-12-24 实际踩到）。
+目录：`os.UserConfigDir()/Puffpin/files/`（macOS `~/Library/Application Support/Puffpin/files/`，Windows `%AppData%\Puffpin\files\`）。不用 `UserCacheDir`：macOS `cache_delete` 会清 `~/Library/Caches`，运行中进程的 staging 目录被删后所有上传稳定 500 `file_storage_failed`，重启才恢复（2026-12-24 实际踩到）。
 
 ```
 files/
@@ -74,7 +74,7 @@ files/
   staging/<监听端口>/<32 位 instanceId>/<uploadId>  本进程上传中的文件，退出删除
 ```
 
-每次启动生成新的实例 ID 并在 `staging/<监听端口>/` 下创建自己的目录；HTTP 端口固定 `:12138`，绑定成功证明同端口上一实例已退出，然后只清掉同端口作用域内的其它实例目录（绝不动 `blobs` 或其它端口作用域）。按端口分作用域是因为 app 副本或本地验证脚本可能改监听端口但共用 `os.UserConfigDir()/Unfurl/files`；之前多端口副本启动时会把运行中实例的 staging 目录删掉，后续分片写入就稳定 500。退出时只删除本实例 staging，保留全部 blob。崩溃残留的 staging 由下次同端口启动清掉。启动时用 `BlobUsage()` 扫 `blobs` 目录恢复已用缓存字节数。
+每次启动生成新的实例 ID 并在 `staging/<监听端口>/` 下创建自己的目录；HTTP 端口固定 `:12138`，绑定成功证明同端口上一实例已退出，然后只清掉同端口作用域内的其它实例目录（绝不动 `blobs` 或其它端口作用域）。按端口分作用域是因为 app 副本或本地验证脚本可能改监听端口但共用 `os.UserConfigDir()/Puffpin/files`；之前多端口副本启动时会把运行中实例的 staging 目录删掉，后续分片写入就稳定 500。退出时只删除本实例 staging，保留全部 blob。崩溃残留的 staging 由下次同端口启动清掉。启动时用 `BlobUsage()` 扫 `blobs` 目录恢复已用缓存字节数。
 
 ### 创建与秒传
 
@@ -218,7 +218,7 @@ files/
 
 ### 计算哈希
 
-- `chat-hash-plan.ts` 决定读取区间：≤32 MiB 按 16 MiB 分片读完整文件；>32 MiB 按固定 16 MiB 采样块读第一块完整 16 MiB、每个中间块的头/中/尾 4 KiB、最后一块完整字节，并先 update 固定抽样域 `unfurl-sampled-sha256\n` 和 size。`sliceFileChunks` 把文件按 16 MiB 切一次并存入任务 runtime，哈希和上传共用这组分片。`chat-hash-worker.ts` 在 Web Worker 里接收 `{chunks, size}`，用 `createSHA256()` 按区间从对应分片 `slice(...).arrayBuffer()`（中间块子区间从该 16 MiB 分片里再切出来，只读 4 KiB），用 `hash-wasm` 流式 update，最后 `digest('hex')` 回传 64 位 hash；出错回 `{type:"error", message}`。
+- `chat-hash-plan.ts` 决定读取区间：≤32 MiB 按 16 MiB 分片读完整文件；>32 MiB 按固定 16 MiB 采样块读第一块完整 16 MiB、每个中间块的头/中/尾 4 KiB、最后一块完整字节，并先 update 固定抽样域 `puffpin-sampled-sha256\n` 和 size。`sliceFileChunks` 把文件按 16 MiB 切一次并存入任务 runtime，哈希和上传共用这组分片。`chat-hash-worker.ts` 在 Web Worker 里接收 `{chunks, size}`，用 `createSHA256()` 按区间从对应分片 `slice(...).arrayBuffer()`（中间块子区间从该 16 MiB 分片里再切出来，只读 4 KiB），用 `hash-wasm` 流式 update，最后 `digest('hex')` 回传 64 位 hash；出错回 `{type:"error", message}`。
 - `hashFileSha256(fileChunks, {signal, onProgress})` 在主页创建 `new Worker(new URL(...), {type:'module'})`；外部 signal abort 时 `worker.terminate()` 并抛 `ApiError('aborted')`。`worker.onerror`、`postMessage` 失败和 worker 返回的 error 都 reject，调用方统一进入 failed 状态，不吞错。
 - 上传分片直接取 `runtime.slices.chunks[index]`，不重新 `file.slice`。Create 返回的 `chunkSize` 必须等于 `HASH_SAMPLE_BLOCK_SIZE`（16 MiB），`chunks` 必须等于本地分片数，否则任务失败并提示「文件分片参数不一致」。
 - 进度按「已处理抽样字节 / 抽样总字节」映射回 `file.size` 上报 `{type:"progress", loaded, total}`，这样大文件只读 0.4% 时百分比也能从 0 走到 100；Worker 每 100ms 或读完时上报一次。
@@ -317,7 +317,7 @@ ClearFileCache(): number                     // 返回释放的字节数；失�
 
 ### 设置：存储（仅 Wails）
 
-- 设置注册 `存储` 分区（`HardDrive` 图标），`cache-section.tsx`，并标记 `wailsOnly: true`；`settingsSections` 在 `hasWails` 为假时把它过滤掉，所以浏览器页面没有这个分类，也没有「缓存由运行 Unfurl 的设备管理」占位文案。
+- 设置注册 `存储` 分区（`HardDrive` 图标），`cache-section.tsx`，并标记 `wailsOnly: true`；`settingsSections` 在 `hasWails` 为假时把它过滤掉，所以浏览器页面没有这个分类，也没有「缓存由运行 Puffpin 的设备管理」占位文案。
 - Wails 窗口显示 `已用 formatBytes(Used)`（加载时 skeleton）和等宽字体的缓存目录路径 `Dir`；提供「打开文件夹」（调 `OpenFileCacheDir`，调起系统文件管理器；调起中按钮转圈禁用）和「清空缓存」。
 - 清空缓存时先内联确认（文案「清空后，已分享的文件将无法下载。」）与「取消」/「确认清空」，清空中按钮转圈禁用；完成后刷新用量。错误 toast 用 `errorMessage`。
 

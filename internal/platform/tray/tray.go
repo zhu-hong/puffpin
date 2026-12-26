@@ -1,5 +1,5 @@
 // Package tray owns the status bar item and the window lifecycle that keeps
-// Unfurl running after its window closes: the close button hides the window,
+// Puffpin running after its window closes: the close button hides the window,
 // the process stays alive, and the Dock icon or a left click on the tray icon
 // brings it back. Quitting goes through the tray menu or the application menu.
 package tray
@@ -20,7 +20,7 @@ import (
 // Windows has no template support, so it keeps the colour app icon.
 func Setup(app *application.App, window *application.WebviewWindow, icon, templateIcon []byte) {
 	statusItem := app.SystemTray.New()
-	statusItem.SetTooltip("Unfurl")
+	statusItem.SetTooltip("Puffpin")
 	if runtime.GOOS == "darwin" {
 		statusItem.SetTemplateIcon(templateIcon)
 	} else {
@@ -37,7 +37,7 @@ func Setup(app *application.App, window *application.WebviewWindow, icon, templa
 
 	menu := app.NewMenu()
 	menu.Add("版本 " + appVersion()).SetEnabled(false)
-	menu.Add("退出 Unfurl").OnClick(func(*application.Context) {
+	menu.Add("退出 Puffpin").OnClick(func(*application.Context) {
 		app.Quit()
 	})
 	statusItem.SetMenu(menu)

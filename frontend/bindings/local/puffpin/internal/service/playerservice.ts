@@ -15,7 +15,7 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
  * OpenInIINA hands an http(s) URL to the platform player.
  */
 export function OpenInIINA(rawURL: string): $CancellablePromise<void> {
-    return $Call.ByID(1815421185, rawURL);
+    return $Call.ByID(3232009381, rawURL);
 }
 
 /**
@@ -24,5 +24,5 @@ export function OpenInIINA(rawURL: string): $CancellablePromise<void> {
  * video once metadata is available.
  */
 export function OpenPlayerWindow(rawURL: string): $CancellablePromise<void> {
-    return $Call.ByID(2405031208, rawURL);
+    return $Call.ByID(4290972932, rawURL);
 }

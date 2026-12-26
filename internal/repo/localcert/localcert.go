@@ -1,4 +1,4 @@
-// Package localcert 负责 Unfurl 的本地 CA 与 HTTPS 服务器证书。
+// Package localcert 负责 Puffpin 的本地 CA 与 HTTPS 服务器证书。
 package localcert
 
 import (
@@ -138,7 +138,7 @@ func (a *Authority) createServerCertificate(hosts []string, now time.Time) (tls.
 	}
 	template := &x509.Certificate{
 		SerialNumber:          serial,
-		Subject:               pkix.Name{CommonName: "Unfurl"},
+		Subject:               pkix.Name{CommonName: "Puffpin"},
 		NotBefore:             now.Add(-clockSkew),
 		NotAfter:              now.Add(serverLifetime),
 		KeyUsage:              x509.KeyUsageDigitalSignature,
@@ -190,7 +190,7 @@ func createAuthority(dir string) (*Authority, error) {
 	now := time.Now()
 	template := &x509.Certificate{
 		SerialNumber:          serial,
-		Subject:               pkix.Name{CommonName: "Unfurl Local CA"},
+		Subject:               pkix.Name{CommonName: "Puffpin Local CA"},
 		NotBefore:             now.Add(-clockSkew),
 		NotAfter:              now.AddDate(10, 0, 0),
 		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,

@@ -12,8 +12,8 @@ import (
 
 	"github.com/coder/websocket"
 
-	"local/unfurl/internal/usecase/chat"
-	"local/unfurl/internal/usecase/chatfile"
+	"local/puffpin/internal/usecase/chat"
+	"local/puffpin/internal/usecase/chatfile"
 )
 
 // chatServer starts the real router on a real port: upgrading needs an

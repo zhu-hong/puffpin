@@ -6,7 +6,7 @@ package player
 import (
 	"fmt"
 
-	"local/unfurl/internal/usecase/adblock"
+	"local/puffpin/internal/usecase/adblock"
 )
 
 // Launcher is a placeholder on platforms without IINA.

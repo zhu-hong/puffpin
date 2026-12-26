@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"local/unfurl/internal/domain/bfzy"
-	"local/unfurl/internal/usecase/subscription"
+	"local/puffpin/internal/domain/bfzy"
+	"local/puffpin/internal/usecase/subscription"
 )
 
 const testBaseURL = "http://127.0.0.1:12138"

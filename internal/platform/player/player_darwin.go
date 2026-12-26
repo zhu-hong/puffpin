@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"os/exec"
 
-	"local/unfurl/internal/usecase/adblock"
+	"local/puffpin/internal/usecase/adblock"
 )
 
 // Launcher starts IINA, the player this app targets.

@@ -9,7 +9,7 @@
 
 新工具解决这一段：贴**暴风资源详情页链接**，把它整理成一份 m3u。一条一集，名字照抄页面（`第01集`、`20260905第1期`……），地址指向本机过滤接口，播放时自动去广告。订阅存在本机，之后可以更新（追新集，名称随页面标题同步）、删除、下载 m3u。
 
-已确认：页面链接由用户提供，工具负责解析；一集一个条目；不要 logo；下载的 m3u 指向本机过滤接口，播放时 Unfurl 要开着。
+已确认：页面链接由用户提供，工具负责解析；一集一个条目；不要 logo；下载的 m3u 指向本机过滤接口，播放时 Puffpin 要开着。
 
 ## 2. 目标 / 非目标 / 反目标
 
@@ -49,7 +49,7 @@
 | 输入 | 暴风资源详情页（`/index.php/vod/detail/id/<id>.html`），不是 m3u | 用户 |
 | 条目 | 一集一条，名字照抄页面 | 用户 |
 | logo | 不要 | 用户 |
-| 下载内容 | 每条指向本机过滤接口，播放时 Unfurl 要开着 | 用户 |
+| 下载内容 | 每条指向本机过滤接口，播放时 Puffpin 要开着 | 用户 |
 | 存储 | 本机 JSON 文件 | 用户（评审时确认保持 JSON） |
 | 更新 | 手动按钮，重新抓页面 | 我方提案 |
 | 下载方式 | Wails 弹原生保存框；浏览器直接打开下载链接 | 用户 |
@@ -120,10 +120,10 @@ type Subscription struct {
 
 文件位置：
 
-- macOS：`~/Library/Application Support/Unfurl/subscriptions.json`
-- Windows：`%AppData%\Unfurl\subscriptions.json`
+- macOS：`~/Library/Application Support/Puffpin/subscriptions.json`
+- Windows：`%AppData%\Puffpin\subscriptions.json`
 
-即 `os.UserConfigDir()` + `Unfurl` + `subscriptions.json`。首次写入时建目录。
+即 `os.UserConfigDir()` + `Puffpin` + `subscriptions.json`。首次写入时建目录。
 
 ```json
 {
@@ -274,7 +274,7 @@ DTO：
 │ 上次抓取 3 分钟前 [↻]                         │
 └──────────────────────────────────────────────┘
 
-Wails 里下载会弹系统保存对话框；浏览器里直接打开下载链接。播放时 Unfurl 需要保持运行。
+Wails 里下载会弹系统保存对话框；浏览器里直接打开下载链接。播放时 Puffpin 需要保持运行。
 ```
 
 - 数据走 SWR：key `/api/bf/subscriptions`，fetcher 用 `silent: true`，失败在页面里显示错误和「重试」。
@@ -295,7 +295,7 @@ Wails 里下载会弹系统保存对话框；浏览器里直接打开下载链�
 `main.go`：
 
 - 同一个 `remotehttp.Fetcher` 给 adblock 和 subscription 用。
-- 存储路径 `os.UserConfigDir()` + `Unfurl/subscriptions.json`；取不到配置目录时退回 `os.TempDir()` 并打日志。
+- 存储路径 `os.UserConfigDir()` + `Puffpin/subscriptions.json`；取不到配置目录时退回 `os.TempDir()` 并打日志。
 - `filesaver.New()`。
 - `subscription.New(source, store, filesaver.New())`；生成绝对地址的 baseURL 由每次请求的 `requestBaseURL(c)` 传入。
 - `api.Deps` 加 `Subscriptions`。
@@ -308,10 +308,10 @@ Wails 里下载会弹系统保存对话框；浏览器里直接打开下载链�
 - 页面反爬：目前浏览器 UA + Referer 直接 200；以后要 cookie/验证码不处理。
 - 名称从 `<title>` 截取，刷新时会跟着页面标题变；页面标题为空时保留旧名。标题只用于默认名称和下载文件名。
 - 页面不是 UTF-8 时标题/集名会乱码；当前只按 UTF-8。
-- 下载的 m3u 只在本机有效，播放时必须开着 Unfurl；关掉应用就播不了。
+- 下载的 m3u 只在本机有效，播放时必须开着 Puffpin；关掉应用就播不了。
 - 分片直连源站；源站要求 Referer 以外的鉴权时仍会失败（沿用现有工具的限制）。
 - 更新是手动的；不点更新就下载，拿到的是上次的集数。
-- 浏览器下载链接由本机服务提供，必须开着 Unfurl；Wails 保存对话框打开期间请求一直挂着，超过 5 分钟会超时，对话框本身不会自动关。
+- 浏览器下载链接由本机服务提供，必须开着 Puffpin；Wails 保存对话框打开期间请求一直挂着，超过 5 分钟会超时，对话框本身不会自动关。
 - 前端用 `index.html` 注入的 `hasWails` 判断环境；Wails 运行时 API 必须在 `hasWails` 里动态 import，并给浏览器兜底。
 - 存储文件损坏时工具不可用，需要手动修；这是为了不覆盖用户数据。
 - 现有去广告规则不变；误删/漏删的风险沿用现有设计。

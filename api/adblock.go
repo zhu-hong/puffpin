@@ -6,12 +6,12 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"local/unfurl/internal/domain/hls"
-	"local/unfurl/internal/usecase/adblock"
-	"local/unfurl/internal/usecase/chat"
-	"local/unfurl/internal/usecase/chatfile"
-	"local/unfurl/internal/usecase/subscription"
-	"local/unfurl/internal/usecase/trackpad"
+	"local/puffpin/internal/domain/hls"
+	"local/puffpin/internal/usecase/adblock"
+	"local/puffpin/internal/usecase/chat"
+	"local/puffpin/internal/usecase/chatfile"
+	"local/puffpin/internal/usecase/subscription"
+	"local/puffpin/internal/usecase/trackpad"
 )
 
 // Deps are the usecases the HTTP routes call. The composition root fills them.

@@ -9,10 +9,10 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/events"
 
-	"local/unfurl/internal/platform/appmenu"
-	"local/unfurl/internal/platform/devtools"
-	"local/unfurl/internal/platform/tray"
-	"local/unfurl/internal/platform/windowtheme"
+	"local/puffpin/internal/platform/appmenu"
+	"local/puffpin/internal/platform/devtools"
+	"local/puffpin/internal/platform/tray"
+	"local/puffpin/internal/platform/windowtheme"
 )
 
 //go:embed all:frontend/dist
@@ -28,7 +28,7 @@ var trayTemplateIcon []byte
 
 func newDesktop(web http.Handler) *application.App {
 	app := application.New(application.Options{
-		Name:        "Unfurl",
+		Name:        "Puffpin",
 		Description: "桌面小工具集",
 		Assets: application.AssetOptions{
 			Handler: web,
@@ -42,7 +42,7 @@ func newDesktop(web http.Handler) *application.App {
 	})
 
 	mainWindow := app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:     "Unfurl",
+		Title:     "Puffpin",
 		Width:     1000,
 		Height:    618,
 		MinWidth:  375,
@@ -74,10 +74,10 @@ func newDesktop(web http.Handler) *application.App {
 
 	// 原生窗口外观跟随前端主题，避免应用浅色而系统毛玻璃仍是深色时，
 	// 内容区四周露出的背板发黑。
-	app.Event.On("unfurl:theme:dark", func(*application.CustomEvent) {
+	app.Event.On("puffpin:theme:dark", func(*application.CustomEvent) {
 		windowtheme.SetDark(mainWindow, true)
 	})
-	app.Event.On("unfurl:theme:light", func(*application.CustomEvent) {
+	app.Event.On("puffpin:theme:light", func(*application.CustomEvent) {
 		windowtheme.SetDark(mainWindow, false)
 	})
 

@@ -17,8 +17,8 @@ import (
 	"github.com/coder/websocket"
 	"github.com/gin-gonic/gin"
 
-	"local/unfurl/internal/usecase/chat"
-	"local/unfurl/internal/usecase/chatfile"
+	"local/puffpin/internal/usecase/chat"
+	"local/puffpin/internal/usecase/chatfile"
 )
 
 // Chat socket limits. The ping keeps a half-open WiFi connection from

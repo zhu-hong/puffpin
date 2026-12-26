@@ -12,7 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"local/unfurl/internal/usecase/chatfile"
+	"local/puffpin/internal/usecase/chatfile"
 )
 
 // registerChatFileRoutes mounts the chunked upload and download endpoints

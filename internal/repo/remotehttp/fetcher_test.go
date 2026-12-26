@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"local/unfurl/internal/repo/remotehttp"
+	"local/puffpin/internal/repo/remotehttp"
 )
 
 func TestFetchSendsBrowserHeadersAndReturnsFinalURL(t *testing.T) {

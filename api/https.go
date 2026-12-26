@@ -37,7 +37,7 @@ func httpsInfo(deps Deps) gin.HandlerFunc {
 
 func downloadCACertificate(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		c.Header("Content-Disposition", `attachment; filename="unfurl-ca.crt"`)
+		c.Header("Content-Disposition", `attachment; filename="puffpin-ca.crt"`)
 		c.Data(http.StatusOK, "application/x-x509-ca-cert", deps.CACertPEM)
 	}
 }

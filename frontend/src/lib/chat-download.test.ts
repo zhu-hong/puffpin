@@ -11,7 +11,7 @@ const { cancelDownloadMock, openFileLocationMock, toastAddMock } = vi.hoisted(
 vi.mock('@/components/ui/toast', () => ({
 	toast: { add: (...args: unknown[]) => toastAddMock(...args) },
 }))
-vi.mock('../../bindings/local/unfurl/internal/service/fileservice', () => ({
+vi.mock('../../bindings/local/puffpin/internal/service/fileservice', () => ({
 	CancelDownload: (...args: unknown[]) => cancelDownloadMock(...args),
 	OpenFileLocation: (...args: unknown[]) => openFileLocationMock(...args),
 	StartDownload: vi.fn(),

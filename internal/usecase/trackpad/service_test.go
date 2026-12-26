@@ -8,7 +8,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
-	domaintrackpad "local/unfurl/internal/domain/trackpad"
+	domaintrackpad "local/puffpin/internal/domain/trackpad"
 )
 
 type fakeInput struct {

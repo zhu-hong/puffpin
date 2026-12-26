@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"local/unfurl/internal/usecase/adblock"
+	"local/puffpin/internal/usecase/adblock"
 )
 
 func playlistURL() string { return "https://example.com/v/index.m3u8" }

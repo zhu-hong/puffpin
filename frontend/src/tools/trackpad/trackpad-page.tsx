@@ -264,7 +264,7 @@ export function TrackpadPage() {
 				<EmptyTitle>需要辅助功能权限</EmptyTitle>
 				<EmptyDescription>
 					在“系统设置 → 隐私与安全性 → 辅助功能”（macOS 27
-					为“设备控制和数据访问”）中允许 Unfurl。
+					为“设备控制和数据访问”）中允许 Puffpin。
 				</EmptyDescription>
 			</EmptyHeader>
 			<EmptyContent>

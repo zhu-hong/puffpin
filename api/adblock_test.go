@@ -11,9 +11,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"local/unfurl/internal/repo/remotehttp"
-	"local/unfurl/internal/usecase/adblock"
-	"local/unfurl/internal/usecase/chat"
+	"local/puffpin/internal/repo/remotehttp"
+	"local/puffpin/internal/usecase/adblock"
+	"local/puffpin/internal/usecase/chat"
 )
 
 type stubLauncher struct{ err error }

@@ -86,10 +86,10 @@ func TestSampleHashRangesAreOrderedAndInsideFile(t *testing.T) {
 func TestSampledHashPreamble(t *testing.T) {
 	const size = int64(33_554_433)
 	header := SampledHashPreamble(size)
-	if len(header) != len("unfurl-sampled-sha256\n")+8 {
+	if len(header) != len("puffpin-sampled-sha256\n")+8 {
 		t.Fatalf("preamble length = %d", len(header))
 	}
-	if string(header[:len(header)-8]) != "unfurl-sampled-sha256\n" {
+	if string(header[:len(header)-8]) != "puffpin-sampled-sha256\n" {
 		t.Fatalf("preamble prefix = %q", header[:len(header)-8])
 	}
 	want := []byte{0, 0, 0, 0, 2, 0, 0, 1}
@@ -101,7 +101,7 @@ func TestSampledHashPreamble(t *testing.T) {
 // TestSampledHashVector fixes one cross-language vector. The same pattern
 // content and expected digest are asserted by frontend/src/lib/chat-hash-plan.test.ts.
 func TestSampledHashVector(t *testing.T) {
-	const want = "d96a174efa9eebade3a2689a24eb5808050ce74893023cb18ed325219a439a06"
+	const want = "c948f51245f23797ce39a4e0f95a3b220c876c2e7092a7ed099d8ab02c87cf99"
 	size := SampledHashThreshold + 1
 	data := make([]byte, size)
 	for i := range data {

@@ -1,45 +1,90 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1024" height="1024" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">Puffpin，戴着金色回形针发卡的小纸灵</title>
+  <style>
+    /* 缩到列表图标时，留出笑脸和发卡的轮廓，去掉亚像素高光。 */
+    @media (max-width: 32px) {
+      .glint { display: none; }
+      .pupil { stroke: #2C2336; stroke-width: 5; }
+      .smile { stroke: #462743; stroke-width: 3; }
+      .wire { stroke-width: 11; }
+    }
+  </style>
   <defs>
-    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#26363E"/>
-      <stop offset="1" stop-color="#0C151A"/>
+    <radialGradient id="enamel" cx="34%" cy="10%" r="110%">
+      <stop stop-color="#8FF4DA"/>
+      <stop offset=".65" stop-color="#38CCCC"/>
+      <stop offset="1" stop-color="#137CAE"/>
+    </radialGradient>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#FFFEF6"/>
+      <stop offset=".5" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="1" stop-color="#112345" stop-opacity=".15"/>
     </linearGradient>
+    <radialGradient id="snow" cx="42%" cy="32%" r="78%">
+      <stop stop-color="#FFFFFF"/>
+      <stop offset=".48" stop-color="#FFFEFB"/>
+      <stop offset=".78" stop-color="#EDF7FF"/>
+      <stop offset=".93" stop-color="#C1D8FF"/>
+      <stop offset="1" stop-color="#94BAD8"/>
+    </radialGradient>
+    <radialGradient id="iris" cx="49%" cy="27%" r="77%">
+      <stop stop-color="#332B40"/>
+      <stop offset=".7" stop-color="#231B2B"/>
+      <stop offset="1" stop-color="#7B535C"/>
+    </radialGradient>
+    <radialGradient id="blush">
+      <stop stop-color="#FF697F" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#FF697F" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="floor">
+      <stop stop-color="#311C4D" stop-opacity=".25"/>
+      <stop offset="1" stop-color="#311C4D" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#FFE874"/>
+      <stop offset=".5" stop-color="#FFBF2B"/>
+      <stop offset="1" stop-color="#F58515"/>
+    </linearGradient>
+    <path id="tile" d="M93 25H163C188 25 204 27 216 39C228 51 231 66 231 93V163C231 190 228 205 216 217C204 229 188 231 163 231H93C68 231 52 229 40 217C28 205 25 190 25 163V93C25 66 28 51 40 39C52 27 68 25 93 25Z"/>
+    <path id="spirit" d="M51 150C51 110 64 66 109 58C154 50 188 77 198 121C202 137 212 149 216 161C221 178 205 187 185 181C186 204 161 212 142 197C129 217 99 214 93 192C68 204 40 189 51 150Z"/>
+    <path id="star" d="M0-11C2-3 3-2 9 0C3 2 2 3 0 11C-2 3-3 2-9 0C-3-2-2-3 0-11Z"/>
+    <path id="clip" d="M-8 4V-17A8.5 8.5 0 0 1 9-17V12A14 14 0 0 1-19 12V-13"/>
+    <g id="cheek">
+      <ellipse rx="20" ry="13" fill="url(#blush)"/>
+      <ellipse cy=".5" rx="10.8" ry="5.6" fill="#FE8A92" opacity=".64"/>
+      <ellipse class="glint" cx="-3" cy="-.8" rx="2.2" ry="1.3" fill="#FFE5DE"/>
+    </g>
+    <g id="eye">
+      <ellipse cy=".7" rx="11.8" ry="14.5" fill="#FFFFFF" opacity=".6"/>
+      <ellipse class="pupil" rx="10.8" ry="13.4" fill="url(#iris)"/>
+      <ellipse cx="-2.8" cy="-4.5" rx="3" ry="2.7" fill="#FFFFFF"/>
+      <circle class="glint" cx="3.5" cy="4.8" r="1.45" fill="#C6A5BC"/>
+    </g>
   </defs>
-  <rect width="64" height="64" rx="14.4" fill="url(#tile)"/>
-<path d="M32 43.5 L8.436 32.512 A26 26 0 0 1 12.452 26.357 Z" fill="#F8EED9"/>
-<path d="M32 43.5 L12.452 26.357 A26 26 0 0 1 18.03 21.572 Z" fill="#EAD6B0"/>
-<path d="M32 43.5 L18.03 21.572 A26 26 0 0 1 24.724 18.539 Z" fill="#F8EED9"/>
-<path d="M32 43.5 L24.724 18.539 A26 26 0 0 1 32 17.5 Z" fill="#EAD6B0"/>
-<path d="M32 43.5 L32 17.5 A26 26 0 0 1 39.276 18.539 Z" fill="#F8EED9"/>
-<path d="M32 43.5 L39.276 18.539 A26 26 0 0 1 45.97 21.572 Z" fill="#EAD6B0"/>
-<path d="M32 43.5 L45.97 21.572 A26 26 0 0 1 51.548 26.357 Z" fill="#F8EED9"/>
-<path d="M32 43.5 L51.548 26.357 A26 26 0 0 1 55.564 32.512 Z" fill="#EAD6B0"/>
-  <g stroke="#B07B3F" stroke-width="1.5" stroke-linecap="round">
-<line x1="12.452" y1="26.357" x2="32" y2="43.5"/>
-<line x1="18.03" y1="21.572" x2="32" y2="43.5"/>
-<line x1="24.724" y1="18.539" x2="32" y2="43.5"/>
-<line x1="32" y1="17.5" x2="32" y2="43.5"/>
-<line x1="39.276" y1="18.539" x2="32" y2="43.5"/>
-<line x1="45.97" y1="21.572" x2="32" y2="43.5"/>
-<line x1="51.548" y1="26.357" x2="32" y2="43.5"/>
+  <use xlink:href="#tile" y="3" fill="#221444" opacity=".11"/>
+  <use xlink:href="#tile" fill="url(#enamel)"/>
+  <use xlink:href="#tile" fill="none" stroke="url(#rim)" stroke-width="1.8" opacity=".65"/>
+  <ellipse cx="130" cy="209" rx="73" ry="11" fill="url(#floor)"/>
+  <g class="glint" fill="#FFFEF7">
+    <use xlink:href="#star" x="184" y="69"/>
+    <circle cx="201" cy="87" r="3" fill="#E0FFFA"/>
+    <use xlink:href="#star" transform="translate(44 141) scale(.63)"/>
   </g>
-  <g stroke="#7A4A22" stroke-width="2.4" stroke-linecap="round">
-<line x1="8.436" y1="32.512" x2="32" y2="43.5"/>
-<line x1="55.564" y1="32.512" x2="32" y2="43.5"/>
+  <use xlink:href="#spirit" y="5" fill="#163A67" opacity=".1"/>
+  <use xlink:href="#spirit" fill="url(#snow)"/>
+  <g transform="rotate(-8 126 123)">
+    <use xlink:href="#cheek" x="81" y="139"/>
+    <use xlink:href="#cheek" x="175" y="139"/>
+    <use xlink:href="#eye" x="94" y="122"/>
+    <use xlink:href="#eye" x="162" y="122"/>
+    <path class="smile" d="M116 136C116 133 119 132 122 133Q128 135 134 133C137 132 140 133 140 136C140 156 116 156 116 136Z" fill="#462743"/>
+    <path d="M120 146C123 141 133 141 136 146Q128 154 120 146Z" fill="#FF889D"/>
   </g>
-  <g stroke="#B07B3F" stroke-width="0.9" stroke-linecap="round">
-<line x1="32" y1="43.5" x2="34.256" y2="45.478"/>
-<line x1="32" y1="43.5" x2="33.612" y2="46.03"/>
-<line x1="32" y1="43.5" x2="32.839" y2="46.38"/>
-<line x1="32" y1="43.5" x2="32" y2="46.5"/>
-<line x1="32" y1="43.5" x2="31.161" y2="46.38"/>
-<line x1="32" y1="43.5" x2="30.388" y2="46.03"/>
-<line x1="32" y1="43.5" x2="29.744" y2="45.478"/>
+  <g transform="translate(86 76) rotate(39)" fill="none" stroke-linecap="round">
+    <use xlink:href="#clip" y="3" stroke="#7A415F" stroke-width="9.5" opacity=".22"/>
+    <use xlink:href="#clip" class="wire" stroke="#E8811D" stroke-width="9"/>
+    <use xlink:href="#clip" stroke="url(#gold)" stroke-width="7"/>
+    <path class="glint" d="M-9-11V-18Q-9-23-4-25M-19 6V-8" stroke="#FFF4CE" stroke-width="1.8"/>
   </g>
-  <g stroke="#7A4A22" stroke-width="1.4" stroke-linecap="round">
-<line x1="32" y1="43.5" x2="35.202" y2="44.993"/>
-<line x1="32" y1="43.5" x2="28.798" y2="44.993"/>
-  </g>
-  <circle cx="32" cy="43.5" r="2.1" fill="#7A4A22"/>
-  <circle cx="32" cy="43.5" r="0.85" fill="#C2452F"/>
 </svg>

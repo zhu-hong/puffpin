@@ -13,7 +13,7 @@ const (
 	// HashSampleSize is the head/middle/tail block sampled from each middle window.
 	HashSampleSize int64 = 4 << 10
 
-	sampledHashDomain = "unfurl-sampled-sha256\n"
+	sampledHashDomain = "puffpin-sampled-sha256\n"
 )
 
 // HashRange is one byte range of a file that contributes to its sampled digest.

@@ -21,7 +21,7 @@ import * as $models from "./models.js";
  * finished, or already committing task ids are a no-op.
  */
 export function CancelDownload(taskID: string): $CancellablePromise<boolean> {
-    return $Call.ByID(257868900, taskID);
+    return $Call.ByID(1686960344, taskID);
 }
 
 /**
@@ -29,7 +29,7 @@ export function CancelDownload(taskID: string): $CancellablePromise<boolean> {
  * to those files stop working; the settings UI asks for confirmation first.
  */
 export function ClearFileCache(): $CancellablePromise<number> {
-    return $Call.ByID(125669753);
+    return $Call.ByID(771895773);
 }
 
 /**
@@ -37,21 +37,21 @@ export function ClearFileCache(): $CancellablePromise<number> {
  * directory shown in the Wails-only storage settings.
  */
 export function FileCacheInfo(): $CancellablePromise<$models.FileCacheInfo> {
-    return $Call.ByID(2626258690);
+    return $Call.ByID(893496134);
 }
 
 /**
  * OpenFileCacheDir reveals the upload cache directory in Finder or Explorer.
  */
 export function OpenFileCacheDir(): $CancellablePromise<void> {
-    return $Call.ByID(2211843105);
+    return $Call.ByID(316686293);
 }
 
 /**
  * OpenFileLocation 打开已保存文件所在目录。
  */
 export function OpenFileLocation(path: string): $CancellablePromise<void> {
-    return $Call.ByID(243879495, path);
+    return $Call.ByID(1126262835, path);
 }
 
 /**
@@ -59,7 +59,7 @@ export function OpenFileLocation(path: string): $CancellablePromise<void> {
  * 用户取消时返回空列表和 nil 错误。
  */
 export function PickFiles(): $CancellablePromise<$models.PickedFile[] | null> {
-    return $Call.ByID(659935102);
+    return $Call.ByID(3785899490);
 }
 
 /**
@@ -68,5 +68,5 @@ export function PickFiles(): $CancellablePromise<$models.PickedFile[] | null> {
  * chat:download Wails event.
  */
 export function StartDownload(rawURL: string, name: string): $CancellablePromise<$models.DownloadStart> {
-    return $Call.ByID(1158308270, rawURL, name);
+    return $Call.ByID(2408391986, rawURL, name);
 }

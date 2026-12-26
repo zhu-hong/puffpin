@@ -12,7 +12,7 @@ import (
 
 	"github.com/coder/websocket"
 
-	"local/unfurl/internal/usecase/trackpad"
+	"local/puffpin/internal/usecase/trackpad"
 )
 
 type stubTrackpadInput struct {

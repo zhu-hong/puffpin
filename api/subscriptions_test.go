@@ -15,9 +15,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"local/unfurl/internal/domain/bfzy"
-	"local/unfurl/internal/repo/remotehttp"
-	"local/unfurl/internal/usecase/subscription"
+	"local/puffpin/internal/domain/bfzy"
+	"local/puffpin/internal/repo/remotehttp"
+	"local/puffpin/internal/usecase/subscription"
 )
 
 type saveBody struct {

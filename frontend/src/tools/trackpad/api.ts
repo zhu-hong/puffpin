@@ -23,10 +23,10 @@ export function trackpadWebSocketURL(): string {
 
 export async function openAccessibilitySettings(): Promise<void> {
 	if (!isWailsMac) {
-		throw new Error('只在 Unfurl 窗口可用')
+		throw new Error('只在 Puffpin 窗口可用')
 	}
 	const { OpenAccessibilitySettings } = await import(
-		'../../../bindings/local/unfurl/internal/service/trackpadservice'
+		'../../../bindings/local/puffpin/internal/service/trackpadservice'
 	)
 	await OpenAccessibilitySettings()
 }

@@ -8,8 +8,8 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"local/unfurl/internal/platform/openfolder"
-	"local/unfurl/internal/usecase/chatfile"
+	"local/puffpin/internal/platform/openfolder"
+	"local/puffpin/internal/usecase/chatfile"
 )
 
 // FileService is the Wails boundary for file sharing: native file dialogs and

@@ -5,11 +5,11 @@ version: '3'
 
 # This information is used to generate the build assets.
 info:
-  companyName: "Unfurl" # The name of the company
-  productName: "Unfurl" # The name of the application
-  productIdentifier: "local.unfurl" # The unique product identifier
+  companyName: "Puffpin" # The name of the company
+  productName: "Puffpin" # The name of the application
+  productIdentifier: "local.puffpin" # The unique product identifier
   description: "桌面小工具集" # The application description
-  copyright: "© 2026 Unfurl" # Copyright text
+  copyright: "© 2026 Puffpin" # Copyright text
   comments: "轻量桌面工具集" # Comments
   version: "0.1.0" # The application version
   # cfBundleIconName: "appicon" # The macOS icon name in Assets.car icon bundles (optional)

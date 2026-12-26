@@ -76,7 +76,7 @@ describe('chat-hash-plan', () => {
 	it('抽样哈希 preamble 与 Go 端一致', () => {
 		const preamble = hashPreamble(33_554_433)
 		expect(new TextDecoder().decode(preamble.slice(0, -8))).toBe(
-			'unfurl-sampled-sha256\n',
+			'puffpin-sampled-sha256\n',
 		)
 		expect(
 			new DataView(preamble.buffer).getBigUint64(preamble.length - 8, false),
@@ -96,7 +96,7 @@ describe('chat-hash-plan', () => {
 			hasher.update(data.subarray(range.start, range.end))
 		}
 		expect(hasher.digest('hex')).toBe(
-			'd96a174efa9eebade3a2689a24eb5808050ce74893023cb18ed325219a439a06',
+			'c948f51245f23797ce39a4e0f95a3b220c876c2e7092a7ed099d8ab02c87cf99',
 		)
 	}, 10_000)
 

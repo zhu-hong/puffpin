@@ -1,5 +1,5 @@
 /* 播放列表菜单挂在 Neutral 皮肤的 shadow root 内，沿用皮肤的 CSS 变量。 */
-.unfurl-source-trigger {
+.puffpin-source-trigger {
 	display: flex;
 	flex: none;
 	align-items: center;
@@ -17,22 +17,22 @@
 	appearance: none;
 }
 
-.unfurl-source-trigger:hover,
-.unfurl-source-trigger[aria-expanded="true"] {
+.puffpin-source-trigger:hover,
+.puffpin-source-trigger[aria-expanded="true"] {
 	background-color: var(--media-button-highlight, rgba(255, 255, 255, 0.15));
 }
 
-.unfurl-source-trigger:focus-visible {
+.puffpin-source-trigger:focus-visible {
 	outline-color: var(--media-ring, #fff);
 }
 
-.unfurl-source-trigger svg {
+.puffpin-source-trigger svg {
 	display: block;
 	width: calc(var(--media-spacing, 4px) * 5);
 	height: calc(var(--media-spacing, 4px) * 5);
 }
 
-.unfurl-source-menu {
+.puffpin-source-menu {
 	/* v10 会把算好的宽度写进内联 --media-menu-width，这里必须盖掉。 */
 	--media-menu-width: min(
 		calc(var(--media-spacing, 4px) * 88),
@@ -53,20 +53,20 @@
 	) !important;
 }
 
-.unfurl-source-menu .media-menu-content.unfurl-source-content {
+.puffpin-source-menu .media-menu-content.puffpin-source-content {
 	overflow: hidden !important;
 	/* 皮肤把菜单内容限在 56×spacing 内，这里放开，让内容跟着弹层一起变高。 */
 	max-height: none !important;
 }
 
-.unfurl-source-content {
+.puffpin-source-content {
 	display: flex;
 	height: calc(100% - var(--media-spacing, 4px) * 2);
 	flex-direction: column;
 	min-height: 0;
 }
 
-.unfurl-source-body {
+.puffpin-source-body {
 	display: flex;
 	flex: 1 1 auto;
 	flex-direction: column;
@@ -75,7 +75,7 @@
 	overflow: hidden;
 }
 
-.unfurl-source-filter {
+.puffpin-source-filter {
 	flex: none;
 	width: calc(100% - calc(var(--media-spacing, 4px) * 3));
 	height: calc(var(--media-spacing, 4px) * 8);
@@ -93,19 +93,19 @@
 	appearance: none;
 }
 
-.unfurl-source-filter[hidden] {
+.puffpin-source-filter[hidden] {
 	display: none;
 }
 
-.unfurl-source-filter:focus-visible {
+.puffpin-source-filter:focus-visible {
 	outline-color: var(--media-ring, #fff);
 }
 
-.unfurl-source-filter::-webkit-search-cancel-button {
+.puffpin-source-filter::-webkit-search-cancel-button {
 	appearance: none;
 }
 
-.unfurl-source-status {
+.puffpin-source-status {
 	display: flex;
 	flex: none;
 	align-items: center;
@@ -117,17 +117,17 @@
 	line-height: 1.4;
 }
 
-.unfurl-source-status[hidden] {
+.puffpin-source-status[hidden] {
 	display: none;
 }
 
-.unfurl-source-status-text {
+.puffpin-source-status-text {
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
 
-.unfurl-source-retry {
+.puffpin-source-retry {
 	flex: none;
 	padding: 0;
 	color: var(--media-foreground, #fff);
@@ -140,11 +140,11 @@
 	cursor: pointer;
 }
 
-.unfurl-source-retry[hidden] {
+.puffpin-source-retry[hidden] {
 	display: none;
 }
 
-.unfurl-source-list {
+.puffpin-source-list {
 	display: flex;
 	flex: 1 1 0;
 	flex-direction: column;
@@ -155,7 +155,7 @@
 	overscroll-behavior: contain;
 }
 
-.unfurl-source-item {
+.puffpin-source-item {
 	display: flex;
 	flex: none;
 	align-items: center;
@@ -176,25 +176,25 @@
 	appearance: none;
 }
 
-.unfurl-source-item:hover {
+.puffpin-source-item:hover {
 	background-color: var(--media-button-highlight, rgba(255, 255, 255, 0.15));
 }
 
-.unfurl-source-item:focus-visible {
+.puffpin-source-item:focus-visible {
 	outline: 2px solid var(--media-ring, #fff);
 	outline-offset: -2px;
 }
 
-.unfurl-source-item[aria-current="true"] {
+.puffpin-source-item[aria-current="true"] {
 	background-color: var(--media-muted, rgba(255, 255, 255, 0.15));
 }
 
-.unfurl-source-item:disabled {
+.puffpin-source-item:disabled {
 	cursor: default;
 	opacity: 0.55;
 }
 
-.unfurl-source-name {
+.puffpin-source-name {
 	flex: 1 1 auto;
 	min-width: 0;
 	overflow: hidden;
@@ -202,25 +202,25 @@
 	white-space: nowrap;
 }
 
-.unfurl-source-check {
+.puffpin-source-check {
 	flex: none;
 	margin-inline-start: auto;
 	color: currentColor;
 	opacity: 0;
 }
 
-.unfurl-source-count {
+.puffpin-source-count {
 	flex: none;
 	color: var(--media-muted-foreground, rgba(255, 255, 255, 0.65));
 	font-size: calc(var(--media-spacing, 4px) * 2.75);
 	font-variant-numeric: tabular-nums;
 }
 
-.unfurl-source-item[aria-current="true"] .unfurl-source-check {
+.puffpin-source-item[aria-current="true"] .puffpin-source-check {
 	opacity: 1;
 }
 
-.unfurl-source-manual {
+.puffpin-source-manual {
 	display: flex;
 	flex: none;
 	gap: calc(var(--media-spacing, 4px) * 1.5);
@@ -228,7 +228,7 @@
 	border-top: 1px solid var(--media-muted, rgba(255, 255, 255, 0.15));
 }
 
-.unfurl-source-input {
+.puffpin-source-input {
 	flex: 1 1 auto;
 	min-width: 0;
 	height: calc(var(--media-spacing, 4px) * 8);
@@ -245,19 +245,19 @@
 	appearance: none;
 }
 
-.unfurl-source-input::placeholder {
+.puffpin-source-input::placeholder {
 	color: var(--media-muted-foreground, rgba(255, 255, 255, 0.65));
 }
 
-.unfurl-source-input:focus-visible {
+.puffpin-source-input:focus-visible {
 	outline-color: var(--media-ring, #fff);
 }
 
-.unfurl-source-input:disabled {
+.puffpin-source-input:disabled {
 	opacity: 0.55;
 }
 
-.unfurl-source-load {
+.puffpin-source-load {
 	flex: none;
 	height: calc(var(--media-spacing, 4px) * 8);
 	padding-inline: calc(var(--media-spacing, 4px) * 2);
@@ -273,21 +273,21 @@
 	appearance: none;
 }
 
-.unfurl-source-load:hover:not(:disabled) {
+.puffpin-source-load:hover:not(:disabled) {
 	background-color: var(--media-button-highlight, rgba(255, 255, 255, 0.15));
 }
 
-.unfurl-source-load:focus-visible {
+.puffpin-source-load:focus-visible {
 	outline: 2px solid var(--media-ring, #fff);
 	outline-offset: -2px;
 }
 
-.unfurl-source-load:disabled {
+.puffpin-source-load:disabled {
 	cursor: default;
 	opacity: 0.55;
 }
 
-.unfurl-source-error {
+.puffpin-source-error {
 	flex: none;
 	margin: 0;
 	padding: 0 calc(var(--media-spacing, 4px) * 2)
@@ -299,17 +299,17 @@
 	text-align: start;
 }
 
-.unfurl-source-error[hidden] {
+.puffpin-source-error[hidden] {
 	display: none;
 }
 
 /* 设置里的「播放列表」入口。图标用内联 svg，尺寸和颜色沿用 v10 的
  * .media-menu-trigger-item-icon；右侧 hint 显示当前来源。 */
-.unfurl-source-settings-item .unfurl-source-settings-icon {
+.puffpin-source-settings-item .puffpin-source-settings-icon {
 	display: block;
 }
 
-.unfurl-source-settings-label {
+.puffpin-source-settings-label {
 	flex: 1 1 auto;
 	min-width: 0;
 	overflow: hidden;
@@ -317,7 +317,7 @@
 }
 
 /* 设置里的订阅源二级菜单：内容撑满弹层，列表自己滚动，底部保留手输地址。 */
-.unfurl-source-submenu {
+.puffpin-source-submenu {
 	box-sizing: border-box;
 	display: flex !important;
 	height: 100% !important;
@@ -326,7 +326,7 @@
 	overflow: hidden !important;
 }
 
-.unfurl-source-submenu .unfurl-source-body {
+.puffpin-source-submenu .puffpin-source-body {
 	flex: 1 1 auto;
 	min-height: 0;
 }
@@ -334,11 +334,11 @@
 /* 打开订阅源子菜单时，v10 默认只给设置菜单 56×spacing 的尺寸；这里加宽
  * 到和独立播放列表菜单一致，并把高度放到 75×spacing。返回上一级后 :has
  * 不再命中，设置菜单恢复原尺寸。 */
-media-menu:has(> .unfurl-source-submenu:not([hidden])) {
+media-menu:has(> .puffpin-source-submenu:not([hidden])) {
 	/* 播放列表子菜单比普通设置菜单宽，宽度变化不做动画，否则测量溢出时会
 	 * 拿到中间值，弹层最终还是会跑出视口。 */
 	transition-property: opacity, filter, transform, scale !important;
-	margin-left: var(--unfurl-source-shift, 0px) !important;
+	margin-left: var(--puffpin-source-shift, 0px) !important;
 	--media-menu-width: min(
 		calc(var(--media-spacing, 4px) * 88),
 		calc(100vw - 2rem)
@@ -358,22 +358,22 @@ media-menu:has(> .unfurl-source-submenu:not([hidden])) {
 }
 
 /* 源列表沿用播放器深色菜单，滚动条与主应用的细滚动条一致。 */
-.unfurl-source-list::-webkit-scrollbar {
+.puffpin-source-list::-webkit-scrollbar {
 	width: 10px;
 	height: 10px;
 }
-.unfurl-source-list::-webkit-scrollbar-track {
+.puffpin-source-list::-webkit-scrollbar-track {
 	background: transparent;
 }
-.unfurl-source-list::-webkit-scrollbar-thumb {
+.puffpin-source-list::-webkit-scrollbar-thumb {
 	border: 3px solid transparent;
 	border-radius: 9999px;
 	background-clip: content-box;
 	background-color: rgba(255, 255, 255, 0.25);
 }
-.unfurl-source-list::-webkit-scrollbar-thumb:hover {
+.puffpin-source-list::-webkit-scrollbar-thumb:hover {
 	background-color: rgba(255, 255, 255, 0.4);
 }
-.unfurl-source-list::-webkit-scrollbar-corner {
+.puffpin-source-list::-webkit-scrollbar-corner {
 	background: transparent;
 }

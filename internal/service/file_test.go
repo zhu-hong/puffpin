@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"local/unfurl/internal/repo/filestore"
-	"local/unfurl/internal/usecase/chatfile"
+	"local/puffpin/internal/repo/filestore"
+	"local/puffpin/internal/usecase/chatfile"
 )
 
 func newPickFilesService(t *testing.T) *FileService {

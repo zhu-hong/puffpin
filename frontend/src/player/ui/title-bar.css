@@ -1,5 +1,5 @@
 /* 播放器窗口的自建标题栏，放在 light DOM 里，Wails 才能命中 --wails-draggable。 */
-unfurl-player-titlebar {
+puffpin-player-titlebar {
 	position: fixed;
 	inset: 0 0 auto;
 	z-index: 300;
@@ -8,11 +8,11 @@ unfurl-player-titlebar {
 	pointer-events: none;
 }
 
-unfurl-player-titlebar[hidden] {
+puffpin-player-titlebar[hidden] {
 	display: none;
 }
 
-.unfurl-titlebar {
+.puffpin-titlebar {
 	display: flex;
 	align-items: center;
 	height: 100%;
@@ -34,13 +34,13 @@ unfurl-player-titlebar[hidden] {
 		opacity 180ms ease;
 }
 
-.unfurl-titlebar[data-hidden] {
+.puffpin-titlebar[data-hidden] {
 	translate: 0 -100%;
 	opacity: 0;
 	pointer-events: none;
 }
 
-.unfurl-titlebar-buttons {
+.puffpin-titlebar-buttons {
 	display: flex;
 	align-items: stretch;
 	align-self: stretch;
@@ -48,7 +48,7 @@ unfurl-player-titlebar[hidden] {
 	--wails-draggable: no-drag;
 }
 
-.unfurl-titlebar-button {
+.puffpin-titlebar-button {
 	display: grid;
 	place-items: center;
 	width: 32px;
@@ -66,48 +66,48 @@ unfurl-player-titlebar[hidden] {
 		color 120ms ease;
 }
 
-.unfurl-titlebar-button svg {
+.puffpin-titlebar-button svg {
 	display: block;
 	width: 12px;
 	height: 12px;
 }
 
-.unfurl-titlebar-button:hover {
+.puffpin-titlebar-button:hover {
 	color: #fff;
 	background-color: rgba(255, 255, 255, 0.12);
 }
 
-.unfurl-titlebar-button:focus-visible {
+.puffpin-titlebar-button:focus-visible {
 	outline-color: rgba(255, 255, 255, 0.65);
 }
 
-.unfurl-titlebar-button[disabled] {
+.puffpin-titlebar-button[disabled] {
 	opacity: 0.35;
 	pointer-events: none;
 }
 
-.unfurl-titlebar-close:hover {
+.puffpin-titlebar-close:hover {
 	color: #fff;
 	background-color: #e5484d;
 }
 
-.unfurl-titlebar-pin[aria-pressed="true"] {
+.puffpin-titlebar-pin[aria-pressed="true"] {
 	color: #fff;
 	background-color: rgba(255, 255, 255, 0.16);
 }
 
-.unfurl-titlebar-max .unfurl-titlebar-max-icon {
+.puffpin-titlebar-max .puffpin-titlebar-max-icon {
 	display: block;
 }
 
-.unfurl-titlebar-max .unfurl-titlebar-restore-icon {
+.puffpin-titlebar-max .puffpin-titlebar-restore-icon {
 	display: none;
 }
 
-.unfurl-titlebar-max[data-maximised="true"] .unfurl-titlebar-max-icon {
+.puffpin-titlebar-max[data-maximised="true"] .puffpin-titlebar-max-icon {
 	display: none;
 }
 
-.unfurl-titlebar-max[data-maximised="true"] .unfurl-titlebar-restore-icon {
+.puffpin-titlebar-max[data-maximised="true"] .puffpin-titlebar-restore-icon {
 	display: block;
 }

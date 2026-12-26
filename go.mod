@@ -1,4 +1,4 @@
-module local/unfurl
+module local/puffpin
 
 go 1.26.10
 

@@ -1,7 +1,6 @@
 import { useRouterState } from '@tanstack/react-router'
 import { cn } from 'cn'
 import { Moon, Sun } from 'lucide-react'
-import appIcon from '@/assets/app-icon-small.svg'
 import { ChatStatus } from '@/components/layout/chat-status'
 import { WindowControls } from '@/components/layout/window-controls'
 import { Button } from '@/components/ui/button'
@@ -47,7 +46,7 @@ export function AppHeader() {
 				<TooltipContent side="bottom">{sidebarLabel}</TooltipContent>
 			</Tooltip>
 			<img
-				src={appIcon}
+				src="/favicon.svg"
 				alt=""
 				width={28}
 				height={28}

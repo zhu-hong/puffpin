@@ -29,10 +29,10 @@ export interface SourceMenuHandle {
 	setMode(mode: SourceMenuMode): void
 }
 
-const CONTROLS_TRIGGER_ID = 'unfurl-source-trigger'
-const CONTROLS_MENU_ID = 'unfurl-source-menu'
-const SETTINGS_ITEM_ID = 'unfurl-source-settings-item'
-const SETTINGS_SUBMENU_ID = 'unfurl-source-submenu'
+const CONTROLS_TRIGGER_ID = 'puffpin-source-trigger'
+const CONTROLS_MENU_ID = 'puffpin-source-menu'
+const SETTINGS_ITEM_ID = 'puffpin-source-settings-item'
+const SETTINGS_SUBMENU_ID = 'puffpin-source-submenu'
 const IPTV_NAME = 'IPTV'
 /** 超过这个订阅数才显示过滤框；固定 IPTV 不算订阅。 */
 const FILTER_MIN_SUBSCRIPTIONS = 50
@@ -78,55 +78,55 @@ export function mountSourceMenu(
 
 	const filter = document.createElement('input')
 	filter.type = 'search'
-	filter.id = 'unfurl-source-filter'
+	filter.id = 'puffpin-source-filter'
 	filter.name = 'source-filter'
-	filter.className = 'unfurl-source-filter'
+	filter.className = 'puffpin-source-filter'
 	filter.setAttribute('aria-label', '过滤订阅')
 	filter.autocomplete = 'off'
 	filter.spellcheck = false
 	filter.hidden = true
 
 	const status = document.createElement('div')
-	status.className = 'unfurl-source-status'
+	status.className = 'puffpin-source-status'
 	status.hidden = true
 	const statusText = document.createElement('span')
-	statusText.className = 'unfurl-source-status-text'
+	statusText.className = 'puffpin-source-status-text'
 	const statusRetry = document.createElement('button')
 	statusRetry.type = 'button'
-	statusRetry.className = 'unfurl-source-retry'
+	statusRetry.className = 'puffpin-source-retry'
 	statusRetry.textContent = '重试'
 	statusRetry.hidden = true
 	status.append(statusText, statusRetry)
 
 	const list = document.createElement('div')
-	list.className = 'unfurl-source-list'
+	list.className = 'puffpin-source-list'
 
 	const form = document.createElement('form')
-	form.className = 'unfurl-source-manual'
+	form.className = 'puffpin-source-manual'
 	const manualInput = document.createElement('input')
 	manualInput.type = 'text'
 	manualInput.inputMode = 'url'
-	manualInput.id = 'unfurl-source-url'
+	manualInput.id = 'puffpin-source-url'
 	manualInput.name = 'source-url'
-	manualInput.className = 'unfurl-source-input'
+	manualInput.className = 'puffpin-source-input'
 	manualInput.placeholder = '播放地址'
 	manualInput.setAttribute('aria-label', '播放地址')
 	manualInput.autocomplete = 'off'
 	manualInput.spellcheck = false
 	const loadButton = document.createElement('button')
 	loadButton.type = 'submit'
-	loadButton.className = 'unfurl-source-load'
+	loadButton.className = 'puffpin-source-load'
 	loadButton.textContent = '加载'
 	form.append(manualInput, loadButton)
 
 	const error = document.createElement('p')
-	error.className = 'unfurl-source-error'
+	error.className = 'puffpin-source-error'
 	error.hidden = true
 
 	// v10 的 media-menu-content 会被它自己的 flex/overflow 规则接管，列表和
 	// 输入框放直接子级里会被压住。这里再包一层，由 body 控制可滚动列表和底部输入。
 	const body = document.createElement('div')
-	body.className = 'unfurl-source-body'
+	body.className = 'puffpin-source-body'
 	body.append(filter, status, list, form, error)
 
 	const rows = new Map<string, HTMLButtonElement>()
@@ -194,24 +194,24 @@ export function mountSourceMenu(
 	function createRow(item: SourceItem): HTMLButtonElement {
 		const row = document.createElement('button')
 		row.type = 'button'
-		row.className = 'unfurl-source-item'
+		row.className = 'puffpin-source-item'
 		row.dataset.sourceKey = item.key
 		row.dataset.sourceUrl = item.url
 		row.title = item.name
 
 		const name = document.createElement('span')
-		name.className = 'unfurl-source-name'
+		name.className = 'puffpin-source-name'
 		name.textContent = item.name
 
 		const check = document.createElement('media-icon')
 		check.setAttribute('family', 'neutral')
 		check.setAttribute('name', 'check')
-		check.className = 'unfurl-source-check'
+		check.className = 'puffpin-source-check'
 
 		row.append(name)
 		if (item.episodeCount) {
 			const count = document.createElement('span')
-			count.className = 'unfurl-source-count'
+			count.className = 'puffpin-source-count'
 			count.textContent = `${item.episodeCount} 集`
 			row.append(count)
 		}
@@ -267,7 +267,7 @@ export function mountSourceMenu(
 	function visibleRows(): HTMLButtonElement[] {
 		return [
 			...list.querySelectorAll<HTMLButtonElement>(
-				'.unfurl-source-item:not([hidden]):not(:disabled)',
+				'.puffpin-source-item:not([hidden]):not(:disabled)',
 			),
 		]
 	}
@@ -337,7 +337,7 @@ export function mountSourceMenu(
 		// 重建会丢焦点；焦点原本在列表里就放回当前项，别打断正在输入的过滤框。
 		if (isOpen() && restoreFocus) {
 			const current = list.querySelector<HTMLButtonElement>(
-				'.unfurl-source-item[aria-current="true"]',
+				'.puffpin-source-item[aria-current="true"]',
 			)
 			const target = current && !current.hidden ? current : visibleRows()[0]
 			target?.focus({ preventScroll: true })
@@ -438,7 +438,7 @@ export function mountSourceMenu(
 			attempts += 1
 			if (isOpen()) {
 				const current = list.querySelector<HTMLButtonElement>(
-					'.unfurl-source-item[aria-current="true"]',
+					'.puffpin-source-item[aria-current="true"]',
 				)
 				const target = current && !current.hidden ? current : visibleRows()[0]
 				if (!target) return
@@ -498,11 +498,11 @@ export function mountSourceMenu(
 				return
 			}
 			const popup = settings.popup
-			popup.style.removeProperty('--unfurl-source-shift')
+			popup.style.removeProperty('--puffpin-source-shift')
 			const rect = popup.getBoundingClientRect()
 			const overflow = window.innerWidth - 8 - rect.right
 			if (overflow < 0) {
-				popup.style.setProperty('--unfurl-source-shift', `${overflow}px`)
+				popup.style.setProperty('--puffpin-source-shift', `${overflow}px`)
 			}
 		}
 		window.requestAnimationFrame(attempt)
@@ -512,7 +512,7 @@ export function mountSourceMenu(
 		const trigger = document.createElement('button')
 		trigger.type = 'button'
 		trigger.id = CONTROLS_TRIGGER_ID
-		trigger.className = 'media-button unfurl-source-trigger'
+		trigger.className = 'media-button puffpin-source-trigger'
 		trigger.setAttribute('commandfor', CONTROLS_MENU_ID)
 		trigger.setAttribute('aria-haspopup', 'menu')
 		trigger.setAttribute('aria-label', '切换播放列表')
@@ -522,12 +522,12 @@ export function mountSourceMenu(
 		const menu = document.createElement('media-menu') as MediaMenuElement
 		menu.id = CONTROLS_MENU_ID
 		menu.className =
-			'media-popup media-popup-surface media-menu-popup media-menu-resizable-popup unfurl-source-menu'
+			'media-popup media-popup-surface media-menu-popup media-menu-resizable-popup puffpin-source-menu'
 		menu.setAttribute('side', 'top')
 		menu.setAttribute('align', 'end')
 
 		const content = document.createElement('media-menu-content')
-		content.className = 'media-menu-content unfurl-source-content'
+		content.className = 'media-menu-content puffpin-source-content'
 		content.append(body)
 		menu.append(content)
 		controlsBar.prepend(menu)
@@ -566,7 +566,7 @@ export function mountSourceMenu(
 
 		const submenu = document.createElement('media-menu-content')
 		submenu.id = SETTINGS_SUBMENU_ID
-		submenu.className = 'media-menu-content unfurl-source-submenu'
+		submenu.className = 'media-menu-content puffpin-source-submenu'
 
 		const back = document.createElement('media-menu-item')
 		back.className = 'media-menu-back-item'
@@ -580,7 +580,7 @@ export function mountSourceMenu(
 
 		const item = document.createElement('media-menu-item')
 		item.id = SETTINGS_ITEM_ID
-		item.className = 'media-menu-trigger-item unfurl-source-settings-item'
+		item.className = 'media-menu-trigger-item puffpin-source-settings-item'
 		item.setAttribute('commandfor', SETTINGS_SUBMENU_ID)
 
 		const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
@@ -595,7 +595,7 @@ export function mountSourceMenu(
 		icon.innerHTML = '<path d="M4 6h16M4 12h10M4 18h15" />'
 
 		const label = document.createElement('span')
-		label.className = 'unfurl-source-settings-label'
+		label.className = 'puffpin-source-settings-label'
 		label.textContent = '播放列表'
 
 		const hint = document.createElement('span')

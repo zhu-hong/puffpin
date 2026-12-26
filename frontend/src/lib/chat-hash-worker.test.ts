@@ -65,7 +65,7 @@ describe('chat-hash-worker', () => {
 		}
 		await expect(hashChunks(new Blob([data]), size)).resolves.toEqual({
 			type: 'done',
-			hash: 'd96a174efa9eebade3a2689a24eb5808050ce74893023cb18ed325219a439a06',
+			hash: 'c948f51245f23797ce39a4e0f95a3b220c876c2e7092a7ed099d8ab02c87cf99',
 		})
 	}, 20_000)
 })

@@ -7,7 +7,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"local/unfurl/internal/usecase/adblock"
+	"local/puffpin/internal/usecase/adblock"
 )
 
 // playerWindowName 是内置播放器窗口的固定名字：再次播放只换地址并聚焦，

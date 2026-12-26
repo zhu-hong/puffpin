@@ -15,7 +15,7 @@ export { ApiError }
 
 const APP_MESSAGES = {
 	timeout: '请求超时',
-	network: '无法连接本机服务，请确认 Unfurl 正在运行',
+	network: '无法连接本机服务，请确认 Puffpin 正在运行',
 }
 
 // RequestOptions 只控制 request 的附带行为，不影响响应本身的解析。

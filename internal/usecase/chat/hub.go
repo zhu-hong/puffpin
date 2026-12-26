@@ -5,7 +5,7 @@ import (
 	"sort"
 	"sync"
 
-	domainchat "local/unfurl/internal/domain/chat"
+	domainchat "local/puffpin/internal/domain/chat"
 )
 
 // Member is one participant of the room. It is re-exported so the HTTP layer

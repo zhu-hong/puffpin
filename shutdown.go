@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"local/unfurl/internal/server"
+	"local/puffpin/internal/server"
 )
 
 // Wails 退出钩子和 Run 返回后的兜底路径共用同一次清理。

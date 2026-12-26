@@ -1,6 +1,6 @@
 ---
 name: wails-mcp
-description: 当需要驱动或测试运行中的 Unfurl（Wails v3）时使用：带 mcp 构建标签启动应用、连接 127.0.0.1:9099/mcp、用 DOM 查询/点击/输入/JS 求值/调用绑定方法/等待事件等工具做 UI 验证；也用于配置 MCP 客户端、排查连不上或点击无效。
+description: 当需要驱动或测试运行中的 Puffpin（Wails v3）时使用：带 mcp 构建标签启动应用、连接 127.0.0.1:9099/mcp、用 DOM 查询/点击/输入/JS 求值/调用绑定方法/等待事件等工具做 UI 验证；也用于配置 MCP 客户端、排查连不上或点击无效。
 ---
 
 # Wails MCP
@@ -24,18 +24,18 @@ WAILS_MCP=1 wails3 dev -config ./build/config.yml -port 9245
 WAILS_MCP=1 wails3 build
 ```
 
-macOS 上产出的是 `bin/unfurl` 裸二进制，不是 `bin/unfurl.app`（app 包走 `wails3 package`）。production 构建会丢弃日志，确认服务只能靠 `curl http://127.0.0.1:9099/` 或已连上的 `app_info`。这个产物只用于测试，**不要当发布包分发给用户**。
+macOS 上产出的是 `bin/puffpin` 裸二进制，不是 `bin/puffpin.app`（app 包走 `wails3 package`）。production 构建会丢弃日志，确认服务只能靠 `curl http://127.0.0.1:9099/` 或已连上的 `app_info`。这个产物只用于测试，**不要当发布包分发给用户**。
 
 ## 连接
 
-- Claude Code：`claude mcp add --transport http unfurl http://127.0.0.1:9099/mcp`
+- Claude Code：`claude mcp add --transport http puffpin http://127.0.0.1:9099/mcp`
 - 任意 MCP 客户端：transport 选 streamable HTTP，URL 同上。loopback 且没设 token 时无需认证。
-- 需要写配置文件时，把 `unfurl` 配成 streamable HTTP server；设了 token 时加 `Authorization: Bearer <token>` 请求头：
+- 需要写配置文件时，把 `puffpin` 配成 streamable HTTP server；设了 token 时加 `Authorization: Bearer <token>` 请求头：
 
 ```json
 {
   "mcpServers": {
-    "unfurl": {
+    "puffpin": {
       "type": "http",
       "url": "http://127.0.0.1:9099/mcp",
       "headers": { "Authorization": "Bearer <token>" }
@@ -46,7 +46,7 @@ macOS 上产出的是 `bin/unfurl` 裸二进制，不是 `bin/unfurl.app`（app 
 
 先启动应用，再让客户端连接。不同客户端的配置字段名略有差异，按各自文档调整。
 
-工具名带命名空间前缀：多数客户端会显示成 `mcp__<serverName>__<tool>`，示例配置下是 `mcp__unfurl__app_info`、`mcp__unfurl__dom_query`。裸名 `app_info` 只是 MCP 协议层的名字，具体以客户端工具列表为准。
+工具名带命名空间前缀：多数客户端会显示成 `mcp__<serverName>__<tool>`，示例配置下是 `mcp__puffpin__app_info`、`mcp__puffpin__dom_query`。裸名 `app_info` 只是 MCP 协议层的名字，具体以客户端工具列表为准。
 
 ## 工具
 
@@ -114,7 +114,7 @@ const r = el.getBoundingClientRect();
 return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
 ```
 
-绑定方法：`internal/` 下的 service 目前只有占位，`main.go` 没有注册绑定服务，`call_bound_method` 暂时不可用。加服务后跑 `wails3 generate bindings`，方法名是「包导入路径.类型.方法」：服务放在 `internal/service` 就是 `local/unfurl/internal/service.GreetService.Greet`，放在 `package main` 才是 `main.GreetService.Greet`。以生成文件里 `$Call.ByName("...")` 的字符串为准。
+绑定方法：`internal/` 下的 service 目前只有占位，`main.go` 没有注册绑定服务，`call_bound_method` 暂时不可用。加服务后跑 `wails3 generate bindings`，方法名是「包导入路径.类型.方法」：服务放在 `internal/service` 就是 `local/puffpin/internal/service.GreetService.Greet`，放在 `package main` 才是 `main.GreetService.Greet`。以生成文件里 `$Call.ByName("...")` 的字符串为准。
 
 dev 时前端由 Vite 提供（9245），MCP 是 9099，两者不冲突。改 Go 代码触发应用重启，MCP 连接会断，重连即可；前端改动走 HMR，连接不断。
 
@@ -150,7 +150,7 @@ return { text: el?.textContent, visible: !!el && el.offsetParent !== null };
 - 日志没有 `MCP server started`：确认 `WAILS_MCP=1` 传给了 `wails3` 进程，并看应用日志而不是 Vite 日志。production 构建本来就不打日志，改用 `curl http://127.0.0.1:9099/`。
 - 应用启动失败，报 `mcp: failed to listen`：9099 被占用。换 `WAILS_MCP_PORT=9200`，或设 `WAILS_MCP_PORT=0` 用随机端口。
 - 连不上：先 `curl http://127.0.0.1:9099/` 看状态 JSON，再检查客户端 transport 是不是 streamable HTTP。
-- 客户端里没有 `mcp__unfurl__*` 工具：确认应用先启动、MCP 配置已生效，连接失败时看应用日志里的 MCP 错误。
+- 客户端里没有 `mcp__puffpin__*` 工具：确认应用先启动、MCP 配置已生效，连接失败时看应用日志里的 MCP 错误。
 - 页面空白或元素找不到：dev 前端可能还没编译完，等 Vite 就绪再操作，确认 URL 是 `/`。
 - 点击无反应：元素可能被遮挡或不在视口。用 `selector` 让工具滚入视口，或用 `screenshot_dom` 看实际布局。
 - 工具名不存在：确认连的是应用内 9099，不是 `wails3 mcp` CLI，那是项目生命周期的另一套工具。

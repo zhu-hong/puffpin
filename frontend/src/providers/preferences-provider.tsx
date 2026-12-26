@@ -14,10 +14,10 @@ type Radius = 'large' | 'small' | 'none'
 export type Accent =
 	'rose' | 'graphite' | 'indigo' | 'emerald' | 'lavender' | 'amber'
 
-const THEME_KEY = 'unfurl-theme'
-const RADIUS_KEY = 'unfurl-radius'
-const ACCENT_KEY = 'unfurl-accent'
-const GLASS_KEY = 'unfurl-glass'
+const THEME_KEY = 'puffpin-theme'
+const RADIUS_KEY = 'puffpin-radius'
+const ACCENT_KEY = 'puffpin-accent'
+const GLASS_KEY = 'puffpin-glass'
 const systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
 
 function subscribeTheme(onChange: () => void) {
@@ -115,7 +115,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
 		if (!isWails) return
 		void import('@wailsio/runtime')
 			.then(({ Events }) =>
-				Events.Emit(isDark ? 'unfurl:theme:dark' : 'unfurl:theme:light'),
+				Events.Emit(isDark ? 'puffpin:theme:dark' : 'puffpin:theme:light'),
 			)
 			.catch((cause) => {
 				console.error('同步桌面窗口外观失败', cause)

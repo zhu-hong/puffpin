@@ -103,7 +103,7 @@ body 的 Content-Type 不是 `application/json` 的端点属于例外：`GET /ap
 | 阶段 | 行为 |
 | --- | --- |
 | 失败且未传 `silent` | 弹 `type: 'error'` 的 toast（title 用 message），再抛出 `ApiError`；`silent: true` 或 `code === 'aborted'` 时不弹 |
-| fetch 被拒（连不上） | 抛 `ApiError('network_error', '无法连接本机服务，请确认 Unfurl 正在运行')` |
+| fetch 被拒（连不上） | 抛 `ApiError('network_error', '无法连接本机服务，请确认 Puffpin 正在运行')` |
 | 超过 35 秒（或 `timeoutMs`） | `AbortController` + `setTimeout` 中止，抛 `ApiError('timeout', '请求超时')` |
 | 外部 `signal` 取消 | 抛 `ApiError('aborted', '请求已取消')`，不弹 toast |
 | 非 2xx + 可解析错误信封 | 抛 `ApiError(code, message, status)`；信封缺字段时用 `unknown_error` 和 `请求失败（HTTP n）` |

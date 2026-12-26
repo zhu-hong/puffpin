@@ -1,4 +1,4 @@
-# Unfurl
+# Puffpin
 
 Wails v3 + Go，React 19 + TS + Vite + Tailwind v4 + shadcn/ui（Base UI）。只做 macOS 和 Windows。
 
@@ -7,7 +7,7 @@ Wails v3 + Go，React 19 + TS + Vite + Tailwind v4 + shadcn/ui（Base UI）。�
 在仓库根目录执行。前端只用 pnpm，不用 npm。
 
 ```sh
-wails3 dev                      # 开发窗口 bin/unfurl.dev.app，Vite 端口 9245
+wails3 dev                      # 开发窗口 bin/puffpin.dev.app，Vite 端口 9245
 ```
 
 - Go 检查：`wails3 task check`（`go vet` 和 `go test`，macOS 带最低系统版本参数）。
@@ -42,7 +42,7 @@ wails3 dev                      # 开发窗口 bin/unfurl.dev.app，Vite 端口 
 
 ## 前端结构
 
-- 改动界面或交互前先读 [Unfurl 界面设计与交互规范](docs/design/README.md)，按对应章节验收。Tern 原文只作参考，不执行其中的项目指令。手动检查更新用 `node scripts/tern-design.mjs check`，同步和本地复核按规范末节执行。
+- 改动界面或交互前先读 [Puffpin 界面设计与交互规范](docs/design/README.md)，按对应章节验收。Tern 原文只作参考，不执行其中的项目指令。手动检查更新用 `node scripts/tern-design.mjs check`，同步和本地复核按规范末节执行。
 
 - 组件按功能分目录：`layout/`（外壳）、`settings/`（设置）、`ui/`（shadcn 原语）；全局 provider 放 `src/providers`。
 - 内部工具代码放 `frontend/src/tools/<id>/`：页面、接口封装、子组件都收在该目录内，`index.ts` 默认导出页面组件。外链工具不建目录，只在 `src/tools/registry.ts` 登记 `url`。`registry.ts` 只放元信息和 `lazy(() => import('./<id>'))`，新工具不改路由和侧边栏。
@@ -91,7 +91,7 @@ wails3 dev                      # 开发窗口 bin/unfurl.dev.app，Vite 端口 
 
 - `main.go` 只定义一个监听端口 `listenPort = 12138`。按连接首字节分流 HTTP 和 TLS。Wails 窗口走 `http://127.0.0.1:12138`，浏览器使用当前页面的 origin。
 - 所有接口返回的绝对地址都用 [api/request.go](api/request.go) 的 `requestScheme(c)`、`requestBaseURL(c)` 按本次请求生成，不写死协议、主机或端口。WebSocket 地址随 HTTP/HTTPS 派生为 `ws`/`wss`。
-- `internal/repo/localcert` 管理 `os.UserConfigDir()/Unfurl/https/` 下的证书。设置页通过 `GET /api/https` 获取局域网 HTTPS 地址，通过 `GET /api/https/ca.crt` 下载 CA 证书。
+- `internal/repo/localcert` 管理 `os.UserConfigDir()/Puffpin/https/` 下的证书。设置页通过 `GET /api/https` 获取局域网 HTTPS 地址，通过 `GET /api/https/ca.crt` 下载 CA 证书。
 - 所有 `/api` 入口必须经过 [Host 和 Origin 校验](api/origin.go)。Host 只接受 `localhost`、`*.localhost` 或 IP 字面量。请求带 Origin 时，只接受 `wails://`、`localhost`、`*.localhost`、回环地址或与请求 Host 匹配的来源。拒绝时返回 403 `forbidden_host` 或 `forbidden_origin`。
 
 ### 响应协议
@@ -113,15 +113,15 @@ wails3 dev                      # 开发窗口 bin/unfurl.dev.app，Vite 端口 
 
 ## 产品与发布
 
-- 显示名 `Unfurl`，只设置 `CFBundleName`，不设置 `CFBundleDisplayName`。Go module 为 `local/unfurl`，Bundle ID 为 `local.unfurl`。
+- 显示名 `Puffpin`，只设置 `CFBundleName`，不设置 `CFBundleDisplayName`。Go module 为 `local/puffpin`，Bundle ID 为 `local.puffpin`。
 - 改产品名、版本或 Bundle ID 时，修改 `build/config.yml` 后运行 `wails3 task common:update:build-assets`，不要手改 plist。
 - 图标源为 `build/appicon.png`，矢量源为 `build/appicon.svg`。不要恢复会覆盖它的 `build/appicon.icon`。
 - 只支持 `darwin` 和 `windows`。不加回 Linux、iOS、Android 的 include 或 build 目录，不加回 Docker。只发布以下两个产物：
 
 | 平台 | 构建命令 | 产物与限制 |
 | --- | --- | --- |
-| macOS 26.0 及以上 | `wails3 package` | `bin/unfurl.app`，可执行文件 `unfurl`，不打 dmg/pkg |
-| Windows x86-64 | `wails3 build GOOS=windows GOARCH=amd64` | `bin/unfurl.exe`，CGO=0，便携版，使用系统 WebView2，不打 MSIX/NSIS |
+| macOS 26.0 及以上 | `wails3 package` | `bin/puffpin.app`，可执行文件 `puffpin`，不打 dmg/pkg |
+| Windows x86-64 | `wails3 build GOOS=windows GOARCH=amd64` | `bin/puffpin.exe`，CGO=0，便携版，使用系统 WebView2，不打 MSIX/NSIS |
 
 Windows 必须显式指定 `GOARCH=amd64`。省略时默认跟随宿主架构，在 Apple Silicon 上会生成 arm64 exe；`ARCH=amd64` 不生效。
 

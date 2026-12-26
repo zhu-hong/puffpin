@@ -79,7 +79,7 @@ func TestCACertificateDownload(t *testing.T) {
 		if ct := rec.Header().Get("Content-Type"); ct != "application/x-x509-ca-cert" {
 			t.Fatalf("secure=%v content-type = %q", secure, ct)
 		}
-		if cd := rec.Header().Get("Content-Disposition"); cd != `attachment; filename="unfurl-ca.crt"` {
+		if cd := rec.Header().Get("Content-Disposition"); cd != `attachment; filename="puffpin-ca.crt"` {
 			t.Fatalf("secure=%v content-disposition = %q", secure, cd)
 		}
 		if !reflect.DeepEqual(rec.Body.Bytes(), caPEM) {

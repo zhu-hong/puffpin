@@ -18,7 +18,7 @@ const FILE_CACHE_INFO_KEY = 'wails:file-cache-info'
 // loadFileService 只在 Wails 窗口里调用原生绑定。
 function loadFileService() {
 	return import(
-		'../../../../bindings/local/unfurl/internal/service/fileservice'
+		'../../../../bindings/local/puffpin/internal/service/fileservice'
 	)
 }
 

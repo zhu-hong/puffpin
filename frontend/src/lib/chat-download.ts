@@ -92,7 +92,7 @@ export async function startChatDownload(file: ChatFile): Promise<void> {
 	})
 	try {
 		const { StartDownload } = await import(
-			'../../bindings/local/unfurl/internal/service/fileservice'
+			'../../bindings/local/puffpin/internal/service/fileservice'
 		)
 		const started = await StartDownload(file.url, file.name)
 		if (!started.TaskID) {
@@ -131,7 +131,7 @@ export async function cancelChatDownload(file: ChatFile): Promise<void> {
 	}
 	try {
 		const { CancelDownload } = await import(
-			'../../bindings/local/unfurl/internal/service/fileservice'
+			'../../bindings/local/puffpin/internal/service/fileservice'
 		)
 		await CancelDownload(taskId)
 	} catch (cause) {
@@ -147,7 +147,7 @@ export async function openChatDownloadLocation(path: string): Promise<void> {
 	}
 	try {
 		const { OpenFileLocation } = await import(
-			'../../bindings/local/unfurl/internal/service/fileservice'
+			'../../bindings/local/puffpin/internal/service/fileservice'
 		)
 		await OpenFileLocation(path)
 	} catch (cause) {

@@ -17,8 +17,8 @@ import (
 	"github.com/coder/websocket"
 	"github.com/gin-gonic/gin"
 
-	"local/unfurl/internal/usecase/chatfile"
-	"local/unfurl/internal/usecase/subscription"
+	"local/puffpin/internal/usecase/chatfile"
+	"local/puffpin/internal/usecase/subscription"
 )
 
 // decodeError requires a protocol-shaped error body and returns it.

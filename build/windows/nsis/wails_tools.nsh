@@ -5,19 +5,19 @@
 !include "FileFunc.nsh"
 
 !ifndef INFO_PROJECTNAME
-    !define INFO_PROJECTNAME "unfurl"
+    !define INFO_PROJECTNAME "puffpin"
 !endif
 !ifndef INFO_COMPANYNAME
-    !define INFO_COMPANYNAME "Unfurl"
+    !define INFO_COMPANYNAME "Puffpin"
 !endif
 !ifndef INFO_PRODUCTNAME
-    !define INFO_PRODUCTNAME "Unfurl"
+    !define INFO_PRODUCTNAME "Puffpin"
 !endif
 !ifndef INFO_PRODUCTVERSION
     !define INFO_PRODUCTVERSION "0.1.0"
 !endif
 !ifndef INFO_COPYRIGHT
-    !define INFO_COPYRIGHT "© 2026 Unfurl"
+    !define INFO_COPYRIGHT "© 2026 Puffpin"
 !endif
 !ifndef PRODUCT_EXECUTABLE
     !define PRODUCT_EXECUTABLE "${INFO_PROJECTNAME}.exe"

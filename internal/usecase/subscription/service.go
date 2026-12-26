@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"local/unfurl/internal/domain/bfzy"
+	"local/puffpin/internal/domain/bfzy"
 )
 
 var (

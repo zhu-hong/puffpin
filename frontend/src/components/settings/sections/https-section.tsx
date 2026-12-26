@@ -58,7 +58,7 @@ export function HttpsSection() {
 									render={
 										<a
 											href={httpsCaDownloadURL(API_BASE, data.caUrl)}
-											download="unfurl-ca.crt"
+											download="puffpin-ca.crt"
 										/>
 									}
 								>

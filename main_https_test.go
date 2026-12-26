@@ -13,10 +13,10 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"local/unfurl/api"
-	"local/unfurl/internal/platform/localnet"
-	"local/unfurl/internal/repo/localcert"
-	"local/unfurl/internal/server"
+	"local/puffpin/api"
+	"local/puffpin/internal/platform/localnet"
+	"local/puffpin/internal/repo/localcert"
+	"local/puffpin/internal/server"
 )
 
 // TestHTTPSListenerServesTheAppWithLocalCA 用同一套 handler 和本地 CA 起一个

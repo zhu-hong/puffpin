@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"local/unfurl/internal/domain/hls"
+	"local/puffpin/internal/domain/hls"
 )
 
 var (

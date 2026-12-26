@@ -30,8 +30,7 @@ declare module '@tanstack/react-router' {
 // 首屏挂载后通知开屏动画退出，逻辑见 index.html 里 #splash 的脚本。
 function SplashGate() {
 	useEffect(() => {
-		window.__unfurlReady = true
-		window.dispatchEvent(new Event('unfurl:ready'))
+		window.dispatchEvent(new Event('puffpin:ready'))
 	}, [])
 
 	return null

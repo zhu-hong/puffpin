@@ -337,7 +337,7 @@ export async function pickAndSendFiles(): Promise<void> {
 	}
 	try {
 		const { PickFiles } = await import(
-			'../../../bindings/local/unfurl/internal/service/fileservice'
+			'../../../bindings/local/puffpin/internal/service/fileservice'
 		)
 		const picked = await PickFiles()
 		for (const file of picked ?? []) {

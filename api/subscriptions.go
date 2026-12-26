@@ -9,7 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"local/unfurl/internal/usecase/subscription"
+	"local/puffpin/internal/usecase/subscription"
 )
 
 type createSubscriptionRequest struct {

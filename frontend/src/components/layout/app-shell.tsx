@@ -11,8 +11,8 @@ import { Toaster } from '@/components/ui/toast'
 const MIN_SIDEBAR_WIDTH = 220
 const MAX_SIDEBAR_WIDTH = 380
 const DEFAULT_SIDEBAR_WIDTH = 224
-const SIDEBAR_WIDTH_KEY = 'unfurl-sidebar-width'
-const SIDEBAR_OPEN_KEY = 'unfurl-sidebar-open'
+const SIDEBAR_WIDTH_KEY = 'puffpin-sidebar-width'
+const SIDEBAR_OPEN_KEY = 'puffpin-sidebar-open'
 
 function readSidebarWidth(): number {
 	try {

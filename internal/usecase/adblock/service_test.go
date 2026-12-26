@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"local/unfurl/internal/usecase/adblock"
+	"local/puffpin/internal/usecase/adblock"
 )
 
 type fakeSource struct {

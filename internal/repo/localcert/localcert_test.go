@@ -81,7 +81,7 @@ func testContainsIP(values []net.IP, want net.IP) bool {
 }
 
 func TestLoadOrCreateCreatesAPersistentCA(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "Unfurl", "https")
+	dir := filepath.Join(t.TempDir(), "Puffpin", "https")
 	first := mustAuthority(t, dir)
 	second := mustAuthority(t, dir)
 	if !bytes.Equal(first.CACertPEM(), second.CACertPEM()) {
@@ -114,8 +114,8 @@ func TestServerCertificateIsSignedAndCoversHosts(t *testing.T) {
 	if err := leaf.CheckSignatureFrom(parseCA(t, authority.CACertPEM())); err != nil {
 		t.Fatalf("server certificate is not signed by the CA: %v", err)
 	}
-	if leaf.Subject.CommonName != "Unfurl" {
-		t.Fatalf("server cert CN = %q, want Unfurl", leaf.Subject.CommonName)
+	if leaf.Subject.CommonName != "Puffpin" {
+		t.Fatalf("server cert CN = %q, want Puffpin", leaf.Subject.CommonName)
 	}
 	if !containsString(leaf.DNSNames, "localhost") {
 		t.Fatalf("DNSNames = %v, want localhost", leaf.DNSNames)

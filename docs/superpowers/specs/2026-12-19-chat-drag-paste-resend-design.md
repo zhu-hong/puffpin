@@ -27,7 +27,7 @@
 ## 消息拖动重发
 
 - 每条自己发送的消息都有一个独立拖柄；不是整条气泡可拖，也不是按消息组拖。拖柄只在悬停或聚焦时出现，触屏/粗指针下保持可见，带 `aria-label` 和 `title`。拖柄一律紧贴气泡左侧：文字消息在复制按钮右侧（更靠近气泡），文件消息在气泡或画面左侧；悬停消息时显隐。
-- 拖柄使用原生 `draggable`，`dragstart` 时只把消息 id 写入自定义 MIME（例如 `application/x-unfurl-chat-message`），不改 `text/plain`。整条消息仍可正常划词、点预览/播放/下载按钮。
+- 拖柄使用原生 `draggable`，`dragstart` 时只把消息 id 写入自定义 MIME（例如 `application/x-puffpin-chat-message`），不改 `text/plain`。整条消息仍可正常划词、点预览/播放/下载按钮。
 - 拖柄同时是按钮：点击或按 Enter/Space 也会触发同样的重发；`aria-label` 带消息文字或文件名的摘要。
 - 拖动消息时显示全窗口提示层「松开重新发送」，不要误显示成文件上传提示；拖柄的 `dragend`、窗口的 `drop` 和离开窗口都要清理提示层。
 - 窗口的 `drop` 按消息 id 在当前 `entries` 中查找，只有 `from.id === selfId` 的消息才能重发；找不到或不是自己的消息直接忽略。每次拖回都发一条新消息，允许重复，不覆盖原消息。

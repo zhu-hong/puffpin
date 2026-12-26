@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	domain "local/unfurl/internal/domain/chatfile"
+	domain "local/puffpin/internal/domain/chatfile"
 )
 
 // UploadStatus is the state of one upload record. ReceivedChunks lists the

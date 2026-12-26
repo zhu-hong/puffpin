@@ -14,5 +14,5 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
  * OpenAccessibilitySettings 请求辅助功能授权并打开 macOS 系统设置。
  */
 export function OpenAccessibilitySettings(): $CancellablePromise<void> {
-    return $Call.ByID(2353969997);
+    return $Call.ByID(4028746025);
 }

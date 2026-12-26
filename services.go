@@ -6,19 +6,19 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"local/unfurl/internal/platform/filesaver"
-	"local/unfurl/internal/platform/input"
-	"local/unfurl/internal/platform/player"
-	"local/unfurl/internal/repo/filedownload"
-	"local/unfurl/internal/repo/filestore"
-	"local/unfurl/internal/repo/remotehttp"
-	"local/unfurl/internal/repo/subscriptions"
-	"local/unfurl/internal/service"
-	"local/unfurl/internal/usecase/adblock"
-	"local/unfurl/internal/usecase/chat"
-	"local/unfurl/internal/usecase/chatfile"
-	"local/unfurl/internal/usecase/subscription"
-	"local/unfurl/internal/usecase/trackpad"
+	"local/puffpin/internal/platform/filesaver"
+	"local/puffpin/internal/platform/input"
+	"local/puffpin/internal/platform/player"
+	"local/puffpin/internal/repo/filedownload"
+	"local/puffpin/internal/repo/filestore"
+	"local/puffpin/internal/repo/remotehttp"
+	"local/puffpin/internal/repo/subscriptions"
+	"local/puffpin/internal/service"
+	"local/puffpin/internal/usecase/adblock"
+	"local/puffpin/internal/usecase/chat"
+	"local/puffpin/internal/usecase/chatfile"
+	"local/puffpin/internal/usecase/subscription"
+	"local/puffpin/internal/usecase/trackpad"
 )
 
 const playlistTimeout = 15 * time.Second

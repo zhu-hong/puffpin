@@ -8,15 +8,15 @@ package tray
 
 #import <Cocoa/Cocoa.h>
 
-static bool unfurlWindowIsVisible(void *window) {
+static bool puffpinWindowIsVisible(void *window) {
 	return [(NSWindow *)window isVisible];
 }
 
-static void unfurlSetWindowAlpha(void *window, double alpha) {
+static void puffpinSetWindowAlpha(void *window, double alpha) {
 	[(NSWindow *)window setAlphaValue:(CGFloat)alpha];
 }
 
-static void unfurlFadeWindowIn(void *window, double duration) {
+static void puffpinFadeWindowIn(void *window, double duration) {
 	[NSAnimationContext beginGrouping];
 	[[NSAnimationContext currentContext] setDuration:(NSTimeInterval)duration];
 	[[(NSWindow *)window animator] setAlphaValue:1.0];
@@ -49,7 +49,7 @@ func windowIsVisible(window *application.WebviewWindow) bool {
 		if nsWindow == nil {
 			return false
 		}
-		return bool(C.unfurlWindowIsVisible(nsWindow))
+		return bool(C.puffpinWindowIsVisible(nsWindow))
 	})
 }
 
@@ -59,7 +59,7 @@ func windowIsVisible(window *application.WebviewWindow) bool {
 func startReveal(window *application.WebviewWindow) {
 	application.InvokeSync(func() {
 		if nsWindow := window.NativeWindow(); nsWindow != nil {
-			C.unfurlSetWindowAlpha(nsWindow, 0)
+			C.puffpinSetWindowAlpha(nsWindow, 0)
 		}
 	})
 }
@@ -69,7 +69,7 @@ func finishReveal(window *application.WebviewWindow) {
 	time.AfterFunc(revealDelay, func() {
 		application.InvokeSync(func() {
 			if nsWindow := window.NativeWindow(); nsWindow != nil {
-				C.unfurlFadeWindowIn(nsWindow, C.double(revealFade))
+				C.puffpinFadeWindowIn(nsWindow, C.double(revealFade))
 			}
 		})
 	})

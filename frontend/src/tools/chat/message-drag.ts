@@ -1,4 +1,4 @@
-export const CHAT_MESSAGE_DRAG_MIME = 'application/x-unfurl-chat-message'
+export const CHAT_MESSAGE_DRAG_MIME = 'application/x-puffpin-chat-message'
 
 export type ChatDragKind = 'files' | 'message'
 

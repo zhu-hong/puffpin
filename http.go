@@ -6,10 +6,10 @@ import (
 	"net/http"
 	"strconv"
 
-	"local/unfurl/api"
-	"local/unfurl/internal/platform/localnet"
-	"local/unfurl/internal/repo/localcert"
-	"local/unfurl/internal/server"
+	"local/puffpin/api"
+	"local/puffpin/internal/platform/localnet"
+	"local/puffpin/internal/repo/localcert"
+	"local/puffpin/internal/server"
 )
 
 func newHTTPServer(web http.Handler, svc services) *server.Server {

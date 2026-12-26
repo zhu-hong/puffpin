@@ -5,7 +5,7 @@ package appmenu
 import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"local/unfurl/internal/platform/devtools"
+	"local/puffpin/internal/platform/devtools"
 )
 
 // addDevelopmentItems 在 View 菜单顶部补上开发时才用得上的项。Reload 不在这里，

@@ -1,4 +1,4 @@
-# Unfurl
+# Puffpin
 
 macOS 与 Windows 的局域网小工具集：聊天与文件传输、IPTV 订阅、去广告播放、手机当触摸板、内置播放器。Wails v3 + Go 后端，React 19 + TypeScript + Vite 前端。
 
@@ -11,13 +11,13 @@ pnpm --dir frontend install             # 首次安装前端依赖
 wails3 dev                              # 开发窗口，Vite 端口 9245
 ```
 
-应用启动后，浏览器可访问 `http://localhost:12138`。局域网设备使用运行 Unfurl 的电脑的 IP 地址。HTTP 和 HTTPS 共用 12138 端口，证书和 HTTPS 地址见设置页。
+应用启动后，浏览器可访问 `http://localhost:12138`。局域网设备使用运行 Puffpin 的电脑的 IP 地址。HTTP 和 HTTPS 共用 12138 端口，证书和 HTTPS 地址见设置页。
 
 ## 构建
 
 ```sh
-wails3 package                          # macOS: bin/unfurl.app
-wails3 build GOOS=windows GOARCH=amd64  # Windows: bin/unfurl.exe（x86-64 便携版）
+wails3 package                          # macOS: bin/puffpin.app
+wails3 build GOOS=windows GOARCH=amd64  # Windows: bin/puffpin.exe（x86-64 便携版）
 ```
 
 macOS 最低 26.0。Windows 只用系统自带的 WebView2 运行时，产物只有便携 exe，不出安装包。

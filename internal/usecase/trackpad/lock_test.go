@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	domaintrackpad "local/unfurl/internal/domain/trackpad"
+	domaintrackpad "local/puffpin/internal/domain/trackpad"
 )
 
 type blockingClickInput struct {

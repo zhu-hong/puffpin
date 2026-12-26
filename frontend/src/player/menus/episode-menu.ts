@@ -16,15 +16,15 @@ interface EpisodeItemSlot {
 	label: HTMLSpanElement
 }
 
-const MENU_ID = 'unfurl-episode-menu'
-const TRIGGER_ID = 'unfurl-episode-trigger'
+const MENU_ID = 'puffpin-episode-menu'
+const TRIGGER_ID = 'puffpin-episode-trigger'
 /** 总集数超过这个值才显示搜索框。 */
 const SEARCH_MIN_EPISODES = 50
 
 export function clearEpisodeMenu(root: ShadowRoot): void {
 	root.querySelector(`#${TRIGGER_ID}`)?.remove()
 	root.querySelector(`#${MENU_ID}`)?.remove()
-	for (const button of root.querySelectorAll('.unfurl-episode-nav-button')) {
+	for (const button of root.querySelectorAll('.puffpin-episode-nav-button')) {
 		button.remove()
 	}
 }
@@ -36,7 +36,7 @@ function createNavButton(
 ): HTMLButtonElement {
 	const button = document.createElement('button')
 	button.type = 'button'
-	button.className = `media-button unfurl-episode-nav-button unfurl-episode-${kind}`
+	button.className = `media-button puffpin-episode-nav-button puffpin-episode-${kind}`
 	button.setAttribute('aria-label', label)
 	button.title = label
 	button.innerHTML =
@@ -72,7 +72,7 @@ export function mountEpisodeMenu(
 	const trigger = document.createElement('button')
 	trigger.type = 'button'
 	trigger.id = TRIGGER_ID
-	trigger.className = 'unfurl-episode-trigger'
+	trigger.className = 'puffpin-episode-trigger'
 	trigger.setAttribute('commandfor', MENU_ID)
 	trigger.setAttribute('aria-haspopup', 'menu')
 	trigger.setAttribute('aria-label', '选集')
@@ -87,7 +87,7 @@ export function mountEpisodeMenu(
 	const menu = document.createElement('media-menu') as MediaMenuElement
 	menu.id = MENU_ID
 	menu.className =
-		'media-popup media-popup-surface media-menu-popup media-menu-resizable-popup unfurl-episode-menu'
+		'media-popup media-popup-surface media-menu-popup media-menu-resizable-popup puffpin-episode-menu'
 	menu.setAttribute('side', 'top')
 	menu.setAttribute('align', 'end')
 
@@ -96,9 +96,9 @@ export function mountEpisodeMenu(
 
 	const search = document.createElement('input')
 	search.type = 'search'
-	search.id = 'unfurl-episode-search'
+	search.id = 'puffpin-episode-search'
 	search.name = 'episode-search'
-	search.className = 'unfurl-episode-search'
+	search.className = 'puffpin-episode-search'
 	search.setAttribute('aria-label', '搜索选集')
 	search.autocomplete = 'off'
 	search.spellcheck = false
@@ -107,10 +107,10 @@ export function mountEpisodeMenu(
 	search.hidden = !searchEnabled
 
 	const hint = document.createElement('p')
-	hint.className = 'unfurl-episode-hint'
+	hint.className = 'puffpin-episode-hint'
 
 	const list = document.createElement('div')
-	list.className = 'unfurl-episode-list'
+	list.className = 'puffpin-episode-list'
 
 	content.append(search, hint, list)
 	menu.append(content)
@@ -159,16 +159,16 @@ export function mountEpisodeMenu(
 	for (let index = 0; index < episodes.length; index += 1) {
 		const element = document.createElement('media-menu-item')
 		element.className =
-			'media-menu-item media-menu-trigger-item unfurl-episode-item'
+			'media-menu-item media-menu-trigger-item puffpin-episode-item'
 		element.hidden = true
 
 		const label = document.createElement('span')
-		label.className = 'unfurl-episode-name'
+		label.className = 'puffpin-episode-name'
 
 		const check = document.createElement('media-icon')
 		check.setAttribute('family', 'neutral')
 		check.setAttribute('name', 'check')
-		check.className = 'media-menu-radio-item-icon unfurl-episode-check'
+		check.className = 'media-menu-radio-item-icon puffpin-episode-check'
 
 		element.append(label, check)
 		list.append(element)

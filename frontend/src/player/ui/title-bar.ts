@@ -73,31 +73,31 @@ class PlayerTitleBarElement extends HTMLElement {
 
 	#render() {
 		this.innerHTML = `
-			<div class="unfurl-titlebar">
-				<div class="unfurl-titlebar-buttons">
-					<button type="button" class="unfurl-titlebar-button unfurl-titlebar-pin" data-action="pin" aria-label="置顶" aria-pressed="false" disabled>
+			<div class="puffpin-titlebar">
+				<div class="puffpin-titlebar-buttons">
+					<button type="button" class="puffpin-titlebar-button puffpin-titlebar-pin" data-action="pin" aria-label="置顶" aria-pressed="false" disabled>
 						${icon('<path d="M9 3h6l-.8 6.2 3.3 3.3V15H6.5v-2.5l3.3-3.3L9 3Z"/><path d="M12 15v6"/>')}
 					</button>
-					<button type="button" class="unfurl-titlebar-button" data-action="minimise" aria-label="最小化" disabled>
+					<button type="button" class="puffpin-titlebar-button" data-action="minimise" aria-label="最小化" disabled>
 						${icon('<path d="M5 12h14"/>')}
 					</button>
-					<button type="button" class="unfurl-titlebar-button unfurl-titlebar-max" data-action="maximise" aria-label="最大化" data-maximised="false" disabled>
-						${icon('<rect x="5" y="5" width="14" height="14" rx="1.5"/>', 'unfurl-titlebar-max-icon')}
-						${icon('<rect x="8" y="8" width="11" height="11" rx="1.5"/><path d="M5 15V6.5A1.5 1.5 0 0 1 6.5 5H15"/>', 'unfurl-titlebar-restore-icon')}
+					<button type="button" class="puffpin-titlebar-button puffpin-titlebar-max" data-action="maximise" aria-label="最大化" data-maximised="false" disabled>
+						${icon('<rect x="5" y="5" width="14" height="14" rx="1.5"/>', 'puffpin-titlebar-max-icon')}
+						${icon('<rect x="8" y="8" width="11" height="11" rx="1.5"/><path d="M5 15V6.5A1.5 1.5 0 0 1 6.5 5H15"/>', 'puffpin-titlebar-restore-icon')}
 					</button>
-					<button type="button" class="unfurl-titlebar-button unfurl-titlebar-close" data-action="close" aria-label="关闭" disabled>
+					<button type="button" class="puffpin-titlebar-button puffpin-titlebar-close" data-action="close" aria-label="关闭" disabled>
 						${icon('<path d="M6 6l12 12M18 6L6 18"/>')}
 					</button>
 				</div>
 			</div>
 		`
 
-		this.#bar = this.querySelector<HTMLElement>('.unfurl-titlebar')!
+		this.#bar = this.querySelector<HTMLElement>('.puffpin-titlebar')!
 		this.#maxButton = this.querySelector<HTMLButtonElement>(
-			'.unfurl-titlebar-max',
+			'.puffpin-titlebar-max',
 		)!
 		this.#pinButton = this.querySelector<HTMLButtonElement>(
-			'.unfurl-titlebar-pin',
+			'.puffpin-titlebar-pin',
 		)!
 	}
 
@@ -260,6 +260,6 @@ class PlayerTitleBarElement extends HTMLElement {
 	}
 }
 
-if (!customElements.get('unfurl-player-titlebar')) {
-	customElements.define('unfurl-player-titlebar', PlayerTitleBarElement)
+if (!customElements.get('puffpin-player-titlebar')) {
+	customElements.define('puffpin-player-titlebar', PlayerTitleBarElement)
 }

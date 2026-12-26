@@ -15,8 +15,8 @@ import (
 	"github.com/coder/websocket"
 	"github.com/gin-gonic/gin"
 
-	domaintrackpad "local/unfurl/internal/domain/trackpad"
-	trackpad "local/unfurl/internal/usecase/trackpad"
+	domaintrackpad "local/puffpin/internal/domain/trackpad"
+	trackpad "local/puffpin/internal/usecase/trackpad"
 )
 
 const (

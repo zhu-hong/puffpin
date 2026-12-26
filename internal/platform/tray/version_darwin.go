@@ -8,7 +8,7 @@ package tray
 
 #import <Cocoa/Cocoa.h>
 
-static const char* unfurlBundleVersion(void) {
+static const char* puffpinBundleVersion(void) {
 	NSString *version = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
 	return version ? [version UTF8String] : NULL;
 }
@@ -16,7 +16,7 @@ static const char* unfurlBundleVersion(void) {
 import "C"
 
 func platformVersion() string {
-	cVersion := C.unfurlBundleVersion()
+	cVersion := C.puffpinBundleVersion()
 	if cVersion == nil {
 		return ""
 	}

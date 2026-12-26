@@ -5,7 +5,7 @@ includes:
 
 vars:
   # 发布包固定使用本机自签名身份，避免 ad-hoc 的 cdhash 随构建变化导致 TCC 重新授权。
-  LOCAL_SIGN_IDENTITY: "Unfurl Local Signing"
+  LOCAL_SIGN_IDENTITY: "Puffpin Local Signing"
 tasks:
   build:
     summary: Builds the application

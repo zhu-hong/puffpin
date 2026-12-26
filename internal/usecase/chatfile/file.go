@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	domain "local/unfurl/internal/domain/chatfile"
+	domain "local/puffpin/internal/domain/chatfile"
 )
 
 // RegisterLinked exposes an existing local file (chosen in the Wails window)

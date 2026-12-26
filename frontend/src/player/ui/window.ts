@@ -102,12 +102,12 @@ export async function mountFullscreenButton(root: ShadowRoot): Promise<void> {
 		].join('\n'),
 	)
 
-	trailing.querySelector('.unfurl-fullscreen-button')?.remove()
+	trailing.querySelector('.puffpin-fullscreen-button')?.remove()
 
 	const button = document.createElement('button')
 	button.type = 'button'
 	button.className =
-		'media-button media-fullscreen-button video-controls-fullscreen-button unfurl-fullscreen-button'
+		'media-button media-fullscreen-button video-controls-fullscreen-button puffpin-fullscreen-button'
 	button.setAttribute('aria-label', '全屏')
 	button.title = '全屏'
 	button.innerHTML = `

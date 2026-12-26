@@ -5,7 +5,7 @@
 export const HASH_SAMPLE_BLOCK_SIZE = 16 * 1024 * 1024
 export const SAMPLED_HASH_THRESHOLD = 32 * 1024 * 1024
 export const HASH_SAMPLE_SIZE = 4 * 1024
-const SAMPLED_HASH_DOMAIN = 'unfurl-sampled-sha256\n'
+const SAMPLED_HASH_DOMAIN = 'puffpin-sampled-sha256\n'
 
 export type HashRange = {
 	start: number

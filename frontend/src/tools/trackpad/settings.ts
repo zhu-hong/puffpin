@@ -6,7 +6,7 @@ export type TrackpadSettings = {
 
 export type TrackpadSettingsStorage = Pick<Storage, 'getItem' | 'setItem'>
 
-export const TRACKPAD_SETTINGS_KEY = 'unfurl-trackpad'
+export const TRACKPAD_SETTINGS_KEY = 'puffpin-trackpad'
 export const SENSITIVITY_MIN = 1
 export const SENSITIVITY_MAX = 5
 export const SENSITIVITY_STEP = 0.1

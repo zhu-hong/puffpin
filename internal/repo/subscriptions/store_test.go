@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"local/unfurl/internal/domain/bfzy"
-	"local/unfurl/internal/repo/subscriptions"
-	"local/unfurl/internal/usecase/subscription"
+	"local/puffpin/internal/domain/bfzy"
+	"local/puffpin/internal/repo/subscriptions"
+	"local/puffpin/internal/usecase/subscription"
 )
 
 func newTestStore(t *testing.T) (*subscriptions.Store, string) {
