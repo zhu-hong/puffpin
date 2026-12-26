@@ -47,6 +47,7 @@ wails3 dev                      # 开发窗口 bin/unfurl.dev.app，Vite 端口 
 - 组件按功能分目录：`layout/`（外壳）、`settings/`（设置）、`ui/`（shadcn 原语）；全局 provider 放 `src/providers`。
 - 内部工具代码放 `frontend/src/tools/<id>/`：页面、接口封装、子组件都收在该目录内，`index.ts` 默认导出页面组件。外链工具不建目录，只在 `src/tools/registry.ts` 登记 `url`。`registry.ts` 只放元信息和 `lazy(() => import('./<id>'))`，新工具不改路由和侧边栏。
 - 优先用 shadcn 现成控件。缺少组件时运行 `pnpm --dir frontend dlx shadcn@latest add <component>`，不要用 div 模仿控件。
+- 新增 Base UI 子路径原语（如 `@base-ui/react/scroll-area`）要同步加入 `frontend/vite.config.ts` 的 `optimizeDeps.include`，否则开发模式首次加载 504。
 - 项目用的是 shadcn 的 Base UI 版本（`components.json` 里 style 为 `base-nova`），不是 Radix：组合用 `render` 不用 `asChild`，toast 用 `toast.add()`，写法照已装组件和 Base UI 文档来。新组件保持和现有组件同一套颜色、圆角、间距、尺寸，不另造风格。
 - 表单控件（`input`、`textarea`、`select` 等）必须有唯一的 `id` 或 `name`，不能只靠 `aria-label` 或 `placeholder`；封装 `ui/` 原语时在组件里兜底生成，业务代码里用原生控件时显式传入。
 
@@ -71,6 +72,8 @@ wails3 dev                      # 开发窗口 bin/unfurl.dev.app，Vite 端口 
 - 缺样式值先找已有 token；确实要新值就加变量：颜色加在 `:root` 和 `.dark`，再在 `@theme inline` 注册成 Tailwind 类；阴影加在 `@theme` 的 `--shadow-*`，共用 `--shadow-color`。别在业务组件里写任意颜色值，布局尺寸除外。
 - 扩展主题只在 `html[data-accent="…"]` 里覆盖主色相关变量（`--primary`、`--primary-foreground`、`--ring`、`--sidebar-primary`、`--chart-1`），背景、卡面、边框继续共用；亮暗仍由 `.dark` 控制，不复制整套调色板，也不在业务组件里加 `dark:` 颜色覆盖。
 - 统一使用默认间距，不提供紧凑模式。尺寸、间距和字号用 spacing、text-* 工具类，别写死像素或字号。工具从侧栏切换，不设全局搜索。附件只在同频消息中展示，图片预览统一用现有 `react-photo-view`。
+- 所有溢出滚动区域用 `components/ui/scroller.tsx` 的 `Scroller`（基于 Base UI ScrollArea），不用原生 `overflow-auto`/`overflow-y-auto` 或系统滚动条。`orientation` 决定显示哪条滚动条，`scrollbar` 取 `auto`（默认，悬停或滚动时显现）、`always`、`hidden`；需要读写滚动位置时用 `viewportRef`/`onScroll` 挂到真实滚动视口。高度受父级约束时给 Root `min-h-0 flex-1` 或 `max-h-*`/`max-h-[inherit]`（视口自动继承 max-height），不要只在视口上写 `max-h-*`。
+- 只能保留原生滚动的例外：`textarea`、`@shadcn/react/message-scroller` 绑定的消息视口、独立播放器菜单；统一加 `scrollbar-thin` 样式类，滚动条视觉与 `Scroller` 一致。
 
 ## 平台
 
