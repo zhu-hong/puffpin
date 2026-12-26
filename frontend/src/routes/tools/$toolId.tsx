@@ -65,7 +65,6 @@ type ToolViewProps = {
 }
 
 function ToolView({ tool, active }: ToolViewProps) {
-	const Icon = tool.icon
 	const Content = tool.component
 	const fill = tool.layout === 'fill'
 	const centered = fill && !tool.fullBleed
@@ -105,17 +104,9 @@ function ToolView({ tool, active }: ToolViewProps) {
 				<div
 					className={cn(
 						'flex h-full min-h-0 flex-col',
-						centered && 'mx-auto max-w-2xl p-2',
+						centered && 'mx-auto w-full max-w-4xl p-2 md:p-5',
 					)}
 				>
-					{!tool.hideHeader && (
-						<div className="flex items-center gap-3 pb-4">
-							<div className="flex size-9 items-center justify-center rounded-lg bg-muted">
-								<Icon className="size-4" />
-							</div>
-							<h1 className="text-lg font-semibold">{tool.name}</h1>
-						</div>
-					)}
 					<div className="min-h-0 flex-1">
 						<Suspense
 							fallback={
@@ -129,13 +120,7 @@ function ToolView({ tool, active }: ToolViewProps) {
 					</div>
 				</div>
 			) : (
-				<div className="mx-auto flex max-w-2xl flex-col gap-4 p-8">
-					<div className="flex items-center gap-3">
-						<div className="flex size-9 items-center justify-center rounded-lg bg-muted">
-							<Icon className="size-4" />
-						</div>
-						<h1 className="text-lg font-semibold">{tool.name}</h1>
-					</div>
+				<div className="mx-auto flex max-w-2xl flex-col gap-4 p-4 md:p-8">
 					<Suspense
 						fallback={<p className="text-sm text-muted-foreground">加载中…</p>}
 					>

@@ -1,10 +1,8 @@
 import { Outlet } from '@tanstack/react-router'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { useEffect, useRef, useState } from 'react'
-import { CommandMenu } from '@/components/command/command-menu'
 import { AppHeader } from '@/components/layout/app-header'
 import { AppSidebar } from '@/components/layout/app-sidebar'
-import { ChatStatus } from '@/components/layout/chat-status'
 import { startSidebarResize } from '@/components/layout/sidebar-resize'
 import { SettingsDialog } from '@/components/settings/settings-dialog'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
@@ -12,7 +10,7 @@ import { Toaster } from '@/components/ui/toast'
 
 const MIN_SIDEBAR_WIDTH = 220
 const MAX_SIDEBAR_WIDTH = 380
-const DEFAULT_SIDEBAR_WIDTH = 256
+const DEFAULT_SIDEBAR_WIDTH = 224
 const SIDEBAR_WIDTH_KEY = 'unfurl-sidebar-width'
 const SIDEBAR_OPEN_KEY = 'unfurl-sidebar-open'
 
@@ -43,7 +41,6 @@ function readSidebarOpen(): boolean {
 }
 
 export function AppShell() {
-	const [commandOpen, setCommandOpen] = useState(false)
 	const [settingsOpen, setSettingsOpen] = useState(false)
 	const [settingsSection, setSettingsSection] = useState<string>()
 	const [sidebarWidth, setSidebarWidth] = useState(readSidebarWidth)
@@ -111,42 +108,34 @@ export function AppShell() {
 		})
 	}
 
-	useEffect(() => {
-		const onKeyDown = (event: KeyboardEvent) => {
-			if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-				event.preventDefault()
-				setCommandOpen((open) => !open)
-			}
-		}
-		window.addEventListener('keydown', onKeyDown)
-		return () => window.removeEventListener('keydown', onKeyDown)
-	}, [])
-
 	return (
 		<Toaster>
 			<SidebarProvider
+				className="workspace h-dvh min-h-0 flex-col overflow-hidden"
 				open={sidebarOpen}
 				onOpenChange={setSidebarOpen}
 				style={
 					{
 						'--sidebar-width': `${sidebarWidth}px`,
+						'--sidebar-width-icon': '3.5rem',
 					} as React.CSSProperties
 				}
 			>
-				<AppSidebar onOpenSettings={openSettings} onResizeStart={startResize} />
-				<SidebarInset className="h-svh overflow-hidden">
-					<AppHeader onOpenCommand={() => setCommandOpen(true)} />
-					<div className="min-h-0 flex-1 overflow-auto">
+				<AppHeader />
+				<div className="flex min-h-0 flex-1">
+					<AppSidebar
+						onOpenSettings={openSettings}
+						onResizeStart={startResize}
+					/>
+					<SidebarInset className="workspace-paper min-h-0 min-w-0 overflow-hidden md:mr-2 md:mb-2 md:rounded-2xl md:shadow-sm">
 						<Outlet />
-					</div>
-				</SidebarInset>
-				<CommandMenu open={commandOpen} onOpenChange={setCommandOpen} />
+					</SidebarInset>
+				</div>
 				<SettingsDialog
 					open={settingsOpen}
 					onOpenChange={setSettingsOpen}
 					initialSectionId={settingsSection}
 				/>
-				<ChatStatus />
 			</SidebarProvider>
 		</Toaster>
 	)

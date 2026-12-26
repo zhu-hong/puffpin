@@ -1,5 +1,5 @@
 import { cn } from 'cn'
-import { Loader2, Paperclip, Send } from 'lucide-react'
+import { ArrowUp, Loader2, Paperclip } from 'lucide-react'
 import {
 	type ChangeEvent,
 	type KeyboardEvent,
@@ -26,7 +26,6 @@ import {
 	retryChatUpload,
 	uploadChatFile,
 } from '@/lib/chat-upload'
-import { ChatShineBorder } from './chat-shine-border'
 import { FileTag } from './file-badge'
 import { fileExtensionTag, fileKind } from './file-kind'
 import { countChars } from './messages'
@@ -56,7 +55,6 @@ export function Composer({ state, error, onSent, textareaRef }: ComposerProps) {
 	)
 	const [picking, setPicking] = useState(false)
 	const [burst, setBurst] = useState(0)
-	const [inputFocused, setInputFocused] = useState(false)
 
 	useEffect(() => {
 		if (burst === 0) {
@@ -88,6 +86,7 @@ export function Composer({ state, error, onSent, textareaRef }: ComposerProps) {
 		setBurst((value) => value + 1)
 		setDraft('')
 		onSent()
+		if (enterSends) textareaRef?.current?.focus({ preventScroll: true })
 	}
 
 	const pickFile = () => {
@@ -135,16 +134,8 @@ export function Composer({ state, error, onSent, textareaRef }: ComposerProps) {
 		send()
 	}
 
-	const onInputFocus = () => {
-		setInputFocused(true)
-	}
-
-	const onInputBlur = () => {
-		setInputFocused(false)
-	}
-
 	return (
-		<div className="flex flex-col gap-1">
+		<div className="flex flex-col gap-2">
 			<input
 				ref={fileInputRef}
 				id="chat-file-input"
@@ -154,67 +145,65 @@ export function Composer({ state, error, onSent, textareaRef }: ComposerProps) {
 				hidden
 				onChange={onFileChange}
 			/>
-			<div className="flex min-h-5 items-center justify-between gap-3 text-xs">
-				<div className="flex min-w-0 items-center gap-1.5">
-					{state === 'closed' ? (
-						<>
-							<span className="truncate text-destructive">
-								{error?.message ?? '已断开'}
-							</span>
-							<Button
-								variant="outline"
-								size="xs"
-								className="shrink-0"
-								onClick={restartChat}
-							>
-								重新连接
-							</Button>
-						</>
-					) : state === 'open' ? (
-						error && (
-							<span className="truncate text-destructive">{error.message}</span>
-						)
-					) : (
-						<>
-							<Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" />
-							<span className="text-muted-foreground">
-								{state === 'reconnecting' ? '重连中…' : '连接中…'}
-							</span>
-						</>
+			{(state !== 'open' || error || count > COUNT_VISIBLE_AT) && (
+				<div className="flex min-h-5 items-center justify-between gap-3 text-xs">
+					<div className="flex min-w-0 items-center gap-1.5">
+						{state === 'closed' ? (
+							<>
+								<span className="truncate text-destructive">
+									{error?.message ?? '已断开'}
+								</span>
+								<Button
+									variant="outline"
+									size="xs"
+									className="shrink-0"
+									onClick={restartChat}
+								>
+									重新连接
+								</Button>
+							</>
+						) : state === 'open' ? (
+							error && (
+								<span className="truncate text-destructive">
+									{error.message}
+								</span>
+							)
+						) : (
+							<>
+								<Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" />
+								<span className="text-muted-foreground">
+									{state === 'reconnecting' ? '重连中…' : '连接中…'}
+								</span>
+							</>
+						)}
+					</div>
+					{count > COUNT_VISIBLE_AT && (
+						<span
+							className={cn(
+								'shrink-0 tabular-nums',
+								count > CHAT_TEXT_LIMIT
+									? 'text-destructive'
+									: 'text-muted-foreground',
+							)}
+						>
+							{count} / {CHAT_TEXT_LIMIT}
+						</span>
 					)}
 				</div>
-				{count > COUNT_VISIBLE_AT && (
-					<span
-						className={cn(
-							'shrink-0 tabular-nums',
-							count > CHAT_TEXT_LIMIT
-								? 'text-destructive'
-								: 'text-muted-foreground',
-						)}
-					>
-						{count} / {CHAT_TEXT_LIMIT}
-					</span>
-				)}
-			</div>
+			)}
 			{uploadIds.length > 0 && <UploadList ids={uploadIds} />}
-			<InputGroup className="h-auto flex-col items-stretch gap-0 rounded-3xl bg-card px-2.5 py-2 text-card-foreground shadow-sm has-[[data-slot=input-group-control]:focus-visible]:border-input has-[[data-slot=input-group-control]:focus-visible]:ring-0 has-disabled:bg-card has-disabled:opacity-100 dark:has-disabled:bg-card">
-				{state === 'open' && <ChatShineBorder focused={inputFocused} />}
-				<SignalBand
-					state={state}
-					draftCount={count}
-					burst={burst}
-					className="mb-1.5"
-				/>
-				<div className="flex w-full items-end gap-2">
+			<SignalBand state={state} draftCount={count} burst={burst} />
+			<InputGroup className="chat-composer h-auto rounded-2xl p-2 text-card-foreground shadow-sm has-[[data-slot=input-group-control]:focus-visible]:ring-0 has-disabled:opacity-100">
+				<div className="flex w-full items-end gap-1.5">
 					<InputGroupAddon align="inline-start" className="shrink-0 p-0">
 						<Button
 							type="button"
 							size="icon"
-							variant="outline"
+							variant="ghost"
 							disabled={attachDisabled}
 							onClick={pickFile}
 							aria-label="发送文件"
-							className="size-10 shrink-0 rounded-full transition-transform hover:-rotate-12 motion-reduce:transition-none motion-reduce:hover:rotate-0"
+							className="size-9 shrink-0 rounded-full text-muted-foreground"
 						>
 							{picking ? (
 								<Loader2 className="animate-spin motion-reduce:animate-none" />
@@ -231,8 +220,6 @@ export function Composer({ state, error, onSent, textareaRef }: ComposerProps) {
 						value={draft}
 						onChange={(event) => setDraft(event.target.value)}
 						onKeyDown={onKeyDown}
-						onFocus={onInputFocus}
-						onBlur={onInputBlur}
 						onCompositionStart={() => {
 							composing.current = true
 						}}
@@ -240,10 +227,10 @@ export function Composer({ state, error, onSent, textareaRef }: ComposerProps) {
 							composing.current = false
 							compositionEndedAt.current = performance.now()
 						}}
-						placeholder="To Me, My X-Men 🕶️"
+						placeholder="输入消息…"
 						aria-label="消息"
 						disabled={state !== 'open'}
-						className="min-h-10 max-h-40 flex-1 resize-none overflow-y-auto py-2"
+						className="min-h-9 max-h-40 flex-1 resize-none overflow-y-auto px-1 py-2 leading-5"
 					/>
 					<InputGroupAddon align="inline-end" className="shrink-0 p-0">
 						<Button
@@ -253,9 +240,9 @@ export function Composer({ state, error, onSent, textareaRef }: ComposerProps) {
 							disabled={!canSend}
 							onClick={send}
 							aria-label="发送"
-							className="size-11 shrink-0 rounded-full transition-transform hover:-translate-y-0.5 hover:-rotate-3 active:translate-y-0 active:scale-95 motion-reduce:transition-none motion-reduce:hover:translate-y-0 motion-reduce:hover:rotate-0 motion-reduce:active:scale-100"
+							className="size-9 shrink-0 rounded-full"
 						>
-							<Send aria-hidden="true" />
+							<ArrowUp aria-hidden="true" />
 						</Button>
 					</InputGroupAddon>
 				</div>

@@ -14,7 +14,7 @@ export type SignalBandVariant = 'band' | 'field'
 
 // 与服务端文本上限一致；只用来决定波形振幅的上限。
 const LEVEL_MAX_DRAFT = 2000
-// 每根条占用的目标宽度按 --spacing 的倍数算，条数随容器宽度与密度一起变。
+// 每根条占用的目标宽度按 --spacing 的倍数算。
 const BAR_PITCH = { band: 2, field: 1.625 } as const
 const BAR_COUNT_LIMITS = { band: [24, 96], field: [24, 64] } as const
 const DEFAULT_SPACING = 4
@@ -39,7 +39,7 @@ export function signalLevel(draftCount: number): number {
 	)
 }
 
-// 条数按容器宽度算：窄屏收、宽屏铺，密度切换后间距跟着 --spacing 缩。
+// 条数按容器宽度算，根字号变化时仍保持相对间距。
 export function signalBarCount(
 	width: number,
 	variant: SignalBandVariant = 'band',
@@ -162,14 +162,7 @@ export function SignalBand({
 			{phase === 'flowing' ? (
 				<span className="chat-signal-flowline motion-reduce:animate-none absolute inset-x-0 top-1/2 h-px -translate-y-1/2" />
 			) : (
-				<span
-					className={cn(
-						'chat-signal-fade flex h-full w-full items-center justify-between',
-						field &&
-							phase === 'idle' &&
-							'origin-center motion-safe:animate-[chat-signal-breathe_3.6s_ease-in-out_infinite]',
-					)}
-				>
+				<span className="chat-signal-fade flex h-full w-full items-center justify-between">
 					{profile.map((value, index) => {
 						const progress =
 							profile.length === 1 ? 0.5 : index / (profile.length - 1)

@@ -238,7 +238,7 @@ function ChatPageContent() {
 					) : null}
 				</div>
 
-				<div className={cn(CHAT_COLUMN_CLASS, 'pb-2')}>
+				<div className={cn(CHAT_COLUMN_CLASS, 'pt-1 pb-4 sm:pb-6')}>
 					<Composer
 						state={state}
 						error={error}

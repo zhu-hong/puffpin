@@ -1,21 +1,26 @@
 import { useRouterState } from '@tanstack/react-router'
 import { cn } from 'cn'
-import { Search } from 'lucide-react'
-import { ToolTitle } from '@/components/layout/tool-title'
+import { Moon, Sun } from 'lucide-react'
+import appIcon from '@/assets/app-icon-small.svg'
+import { ChatStatus } from '@/components/layout/chat-status'
 import { WindowControls } from '@/components/layout/window-controls'
 import { Button } from '@/components/ui/button'
 import { SidebarTrigger, useSidebar } from '@/components/ui/sidebar'
-import { useIsMobile } from '@/hooks/use-mobile'
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipTrigger,
+} from '@/components/ui/tooltip'
 import { isWailsMac, isWailsWindows } from '@/lib/platform'
+import { usePreferences } from '@/providers/preferences-provider'
 import { getTool } from '@/tools/registry'
 
-type AppHeaderProps = {
-	onOpenCommand: () => void
-}
-
-export function AppHeader({ onOpenCommand }: AppHeaderProps) {
-	const { state } = useSidebar()
-	const isMobile = useIsMobile()
+export function AppHeader() {
+	const { open, openMobile, isMobile } = useSidebar()
+	const expanded = isMobile ? openMobile : open
+	const sidebarLabel = expanded ? '收起侧栏' : '展开侧栏'
+	const { isDark, setTheme } = usePreferences()
+	const themeLabel = isDark ? '切换到浅色' : '切换到深色'
 	const pathname = useRouterState({ select: (s) => s.location.pathname })
 	const tool = pathname.startsWith('/tools/')
 		? getTool(pathname.slice('/tools/'.length))
@@ -24,38 +29,52 @@ export function AppHeader({ onOpenCommand }: AppHeaderProps) {
 	return (
 		<header
 			className={cn(
-				'flex shrink-0 items-center justify-between gap-2 border-b border-border [--wails-draggable:drag]',
-				isWailsMac ? 'h-[56px]' : 'h-[40px]',
-				// Windows 的窗口按钮要贴住右边缘，所以这一侧不留内边距。
-				isWailsWindows ? 'pl-3 pr-0' : 'px-3',
+				'workspace-bar flex shrink-0 items-center gap-2 [--wails-draggable:drag]',
+				isWailsMac ? 'pl-[80px]' : 'pl-2',
+				!isWailsWindows && 'pr-2',
 			)}
 		>
-			<div
-				className={cn(
-					// 让出交通灯这块 padding 和侧栏滑动同速过渡，否则状态一换就跳 80px
-					'flex min-w-0 items-center gap-2 transition-[padding-left] duration-200 ease-linear [--wails-draggable:no-drag]',
-					// Clear the macOS traffic lights once the sidebar is collapsed.
-					// Windows 没有交通灯，窗口再窄也不需要这段留白。
-					isWailsMac && (state === 'collapsed' || isMobile) && 'pl-[80px]',
-				)}
-			>
-				<SidebarTrigger />
-				{tool && <ToolTitle className="text-sm font-medium" text={tool.name} />}
-			</div>
-			<div className="flex-auto"></div>
-			<div className="flex items-center gap-1.5 [--wails-draggable:no-drag]">
-				<Button
-					variant="outline"
-					size="sm"
-					className="gap-2 text-muted-foreground"
-					onClick={onOpenCommand}
-				>
-					<Search className="size-4" />
-					<span className="hidden sm:inline">搜索工具</span>
-					<kbd className="pointer-events-none hidden rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[0.7em] sm:inline">
-						⌘K
-					</kbd>
-				</Button>
+			<Tooltip>
+				<TooltipTrigger
+					render={
+						<SidebarTrigger
+							className="workspace-icon"
+							aria-label={sidebarLabel}
+							aria-expanded={expanded}
+						/>
+					}
+				/>
+				<TooltipContent side="bottom">{sidebarLabel}</TooltipContent>
+			</Tooltip>
+			<img
+				src={appIcon}
+				alt=""
+				width={28}
+				height={28}
+				className="size-7 shrink-0"
+				draggable={false}
+			/>
+			{tool && (
+				<h1 className="min-w-0 truncate text-sm font-semibold">{tool.name}</h1>
+			)}
+			<div className="ml-auto flex shrink-0 items-center gap-1 [--wails-draggable:no-drag]">
+				<ChatStatus />
+				<Tooltip>
+					<TooltipTrigger
+						render={
+							<Button
+								variant="ghost"
+								size="icon"
+								className="workspace-icon"
+								aria-label={themeLabel}
+								onClick={() => setTheme(isDark ? 'light' : 'dark')}
+							/>
+						}
+					>
+						{isDark ? <Sun /> : <Moon />}
+					</TooltipTrigger>
+					<TooltipContent side="bottom">{themeLabel}</TooltipContent>
+				</Tooltip>
 			</div>
 			<WindowControls />
 		</header>

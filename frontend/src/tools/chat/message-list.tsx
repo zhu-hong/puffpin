@@ -5,18 +5,13 @@ import {
 	Message,
 	MessageAvatar,
 	MessageContent,
-	MessageFooter,
 	MessageGroup,
+	MessageHeader,
 } from '@/components/ui/message'
 import {
 	MessageScrollerContent,
 	MessageScrollerItem,
 } from '@/components/ui/message-scroller'
-import {
-	Tooltip,
-	TooltipContent,
-	TooltipTrigger,
-} from '@/components/ui/tooltip'
 import { UserAvatar } from '@/components/user'
 import type { ChatMessage } from '@/lib/chat'
 import { CHAT_COLUMN_CLASS } from './chat-column'
@@ -106,7 +101,7 @@ export function MessageList({
 	return (
 		<>
 			<MessageScrollerContent
-				className={cn(CHAT_COLUMN_CLASS, 'gap-5 pt-2')}
+				className={cn(CHAT_COLUMN_CLASS, 'gap-6 pt-6 pb-3')}
 				aria-label="消息"
 				aria-live="polite"
 			>
@@ -118,32 +113,27 @@ export function MessageList({
 					return (
 						<MessageScrollerItem key={groupKeys[index]} messageId={messageId}>
 							<MessageGroup>
-								<Message align={own ? 'end' : 'start'}>
-									{!own && (
-										<Tooltip>
-											<TooltipTrigger
-												render={
-													<MessageAvatar
-														aria-label={item.from.name}
-														tabIndex={0}
-														className="rounded-md bg-transparent"
-													>
-														<UserAvatar
-															id={item.from.id}
-															name={item.from.name}
-															size={24}
-															className="rounded-md"
-															decorative
-														/>
-													</MessageAvatar>
-												}
-											/>
-											<TooltipContent side="top">
-												{item.from.name}
-											</TooltipContent>
-										</Tooltip>
-									)}
-									<MessageContent>
+								<Message align={own ? 'end' : 'start'} className="gap-2.5">
+									<MessageAvatar className="size-8 self-start bg-background">
+										<UserAvatar
+											id={item.from.id}
+											name={item.from.name}
+											size={32}
+											decorative
+										/>
+									</MessageAvatar>
+									<MessageContent className="gap-1.5">
+										<MessageHeader className="gap-2 px-0">
+											<span className="min-w-0 truncate text-foreground">
+												{own ? '我' : item.from.name}
+											</span>
+											<time
+												className="shrink-0 font-normal tabular-nums"
+												dateTime={new Date(lastTs).toISOString()}
+											>
+												{formatDivider(lastTs)}
+											</time>
+										</MessageHeader>
 										<BubbleGroup className="w-full">
 											{item.messages.map((message, index) => (
 												<MessageBubble
@@ -156,19 +146,6 @@ export function MessageList({
 												/>
 											))}
 										</BubbleGroup>
-										<MessageFooter className="gap-1.5 px-1 text-xs font-normal tabular-nums">
-											{!own && (
-												<>
-													<span className="font-sans font-medium">
-														{item.from.name}
-													</span>
-													<span aria-hidden="true">·</span>
-												</>
-											)}
-											<time dateTime={new Date(lastTs).toISOString()}>
-												{formatDivider(lastTs)}
-											</time>
-										</MessageFooter>
 									</MessageContent>
 								</Message>
 							</MessageGroup>

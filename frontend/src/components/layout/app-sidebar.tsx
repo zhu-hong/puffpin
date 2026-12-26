@@ -1,7 +1,10 @@
 import { Link, useRouterState } from '@tanstack/react-router'
-import { cn } from 'cn'
-import type { MouseEvent, PointerEvent as ReactPointerEvent } from 'react'
-import appIcon from '@/assets/app-icon-small.svg'
+import {
+	type MouseEvent,
+	type PointerEvent as ReactPointerEvent,
+	useLayoutEffect,
+	useRef,
+} from 'react'
 import { UserDock } from '@/components/layout/user-dock'
 import {
 	Sidebar,
@@ -10,14 +13,13 @@ import {
 	SidebarGroup,
 	SidebarGroupContent,
 	SidebarGroupLabel,
-	SidebarHeader,
 	SidebarMenu,
 	SidebarMenuButton,
 	SidebarMenuItem,
 	useSidebar,
 } from '@/components/ui/sidebar'
 import { openExternal } from '@/lib/open-external'
-import { isWailsMac } from '@/lib/platform'
+import { isWails } from '@/lib/platform'
 import { useCapabilities } from '@/lib/use-capabilities'
 import { toolGroupsFor, visibleTools } from '@/tools/registry'
 
@@ -26,104 +28,106 @@ type AppSidebarProps = {
 	onResizeStart: (event: ReactPointerEvent) => void
 }
 
-export function AppSidebar({ onOpenSettings, onResizeStart }: AppSidebarProps) {
-	const pathname = useRouterState({
-		select: (state) => state.location.pathname,
-	})
-	const { isMobile, setOpenMobile } = useSidebar()
+function ToolLinks() {
+	const { isMobile, setOpenMobile, open } = useSidebar()
+	const pathname = useRouterState({ select: (s) => s.location.pathname })
 	const capabilities = useCapabilities()
 	const tools = visibleTools(capabilities)
-	const toolGroups = toolGroupsFor(tools)
-
+	const list = useRef<HTMLDivElement>(null)
+	// 只移动选中底板。菜单的真实行高也包含触屏点击区，不按工具序号猜偏移。
+	useLayoutEffect(() => {
+		const root = list.current
+		const row = root?.querySelector<HTMLElement>('[aria-current="page"]')
+		if (!root || !row) return
+		const rect = row.getBoundingClientRect()
+		root.style.setProperty(
+			'--selection-y',
+			`${rect.top - root.getBoundingClientRect().top}px`,
+		)
+		root.style.setProperty('--selection-height', `${rect.height}px`)
+	}, [pathname, capabilities, isMobile, open])
 	return (
-		<Sidebar collapsible="offcanvas">
-			<SidebarHeader
-				className={cn(
-					'min-h-[40px] flex',
-					isWailsMac ? 'pt-[50px] justify-end' : 'justify-center',
-				)}
-			>
-				<div className="flex items-center gap-2 [--wails-draggable:drag]">
-					<img
-						src={appIcon}
-						alt=""
-						width={24}
-						height={24}
-						className="size-6 shrink-0"
-						draggable={false}
-					/>
-					<span className="text-sm font-semibold">Unfurl</span>
-				</div>
-			</SidebarHeader>
-
-			<SidebarContent>
-				{toolGroups.map((group) => (
-					<SidebarGroup key={group}>
-						<SidebarGroupLabel>{group}</SidebarGroupLabel>
-						<SidebarGroupContent>
-							<SidebarMenu>
-								{tools
-									.filter((tool) => tool.group === group)
-									.map((tool) => {
-										const Icon = tool.icon
-										const onToolClick = (e: MouseEvent) => {
-											if (isMobile) {
-												setOpenMobile(false)
-											}
-											if (tool.type === 'external' && hasWails) {
-												e.preventDefault()
-												void openExternal(tool.url, tool.name)
-											}
+		<div ref={list} className="workspace-tools relative isolate">
+			{toolGroupsFor(tools).map((group) => (
+				<SidebarGroup key={group}>
+					<SidebarGroupLabel>{group}</SidebarGroupLabel>
+					<SidebarGroupContent>
+						<SidebarMenu>
+							{tools
+								.filter((tool) => tool.group === group)
+								.map((tool) => {
+									const Icon = tool.icon
+									const active =
+										tool.type === 'internal' && pathname === `/tools/${tool.id}`
+									const onClick = (event: MouseEvent) => {
+										if (isMobile) setOpenMobile(false)
+										if (tool.type === 'external' && isWails) {
+											event.preventDefault()
+											void openExternal(tool.url, tool.name)
 										}
-										const renderTarget =
-											tool.type === 'internal' ? (
-												<Link
-													to="/tools/$toolId"
-													params={{ toolId: tool.id }}
-													onClick={onToolClick}
-												/>
-											) : (
-												<a
-													href={tool.url}
-													target="_blank"
-													rel="noopener noreferrer"
-													onClick={onToolClick}
-												/>
-											)
+									}
+									return (
+										<SidebarMenuItem key={tool.id}>
+											<SidebarMenuButton
+												isActive={active}
+												aria-current={active ? 'page' : undefined}
+												aria-label={tool.name}
+												tooltip={tool.name}
+												render={
+													tool.type === 'internal' ? (
+														<Link
+															to="/tools/$toolId"
+															params={{ toolId: tool.id }}
+															onClick={onClick}
+														/>
+													) : (
+														<a
+															href={tool.url}
+															target="_blank"
+															rel="noopener noreferrer"
+															onClick={onClick}
+														/>
+													)
+												}
+											>
+												<Icon />
+												<span>{tool.name}</span>
+											</SidebarMenuButton>
+										</SidebarMenuItem>
+									)
+								})}
+						</SidebarMenu>
+					</SidebarGroupContent>
+				</SidebarGroup>
+			))}
+		</div>
+	)
+}
 
-										return (
-											<SidebarMenuItem key={tool.id}>
-												<SidebarMenuButton
-													isActive={
-														tool.type === 'internal' &&
-														pathname === `/tools/${tool.id}`
-													}
-													tooltip={tool.name}
-													render={renderTarget}
-												>
-													<Icon />
-													<span>{tool.name}</span>
-												</SidebarMenuButton>
-											</SidebarMenuItem>
-										)
-									})}
-							</SidebarMenu>
-						</SidebarGroupContent>
-					</SidebarGroup>
-				))}
+export function AppSidebar({ onOpenSettings, onResizeStart }: AppSidebarProps) {
+	const { isMobile, open, setOpenMobile } = useSidebar()
+	return (
+		<Sidebar collapsible="icon">
+			<SidebarContent>
+				<ToolLinks />
 			</SidebarContent>
-
-			<SidebarFooter className="gap-1">
-				<UserDock onOpenSettings={onOpenSettings} />
+			<SidebarFooter>
+				<UserDock
+					onOpenSettings={(section) => {
+						if (isMobile) setOpenMobile(false)
+						onOpenSettings(section)
+					}}
+				/>
 			</SidebarFooter>
-
-			<div
-				role="separator"
-				aria-orientation="vertical"
-				aria-label="调整侧栏宽度"
-				className="absolute inset-y-0 -right-1 z-30 w-2 cursor-col-resize touch-none select-none"
-				onPointerDown={onResizeStart}
-			/>
+			{open && !isMobile && (
+				<div
+					role="separator"
+					aria-orientation="vertical"
+					aria-label="调整侧栏宽度"
+					className="absolute inset-y-0 -right-1 z-30 w-2 cursor-col-resize touch-none select-none"
+					onPointerDown={onResizeStart}
+				/>
+			)}
 		</Sidebar>
 	)
 }

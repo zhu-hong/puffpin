@@ -517,7 +517,7 @@ export function Touchpad({ onPermissionLost, onUnsupported }: TouchpadProps) {
 					data-slot="trackpad-pad"
 					role="group"
 					aria-label="触控区域"
-					className="relative isolate h-full w-full touch-none overflow-hidden overscroll-contain rounded-xl border border-border bg-muted/30 select-none"
+					className="relative isolate h-full w-full touch-none overflow-hidden overscroll-contain rounded-2xl border border-foreground/10 select-none"
 					onPointerDown={onPointerDown}
 					onPointerMove={onPointerMove}
 					onPointerUp={(event) => finishPadPointer(event, false)}
@@ -540,7 +540,7 @@ export function Touchpad({ onPermissionLost, onUnsupported }: TouchpadProps) {
 					)}
 				</div>
 				{snapshot.state !== 'open' && (
-					<div className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-xl bg-background/80 p-6 text-center backdrop-blur-sm">
+					<div className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-2xl bg-background/80 p-6 text-center">
 						{snapshot.state === 'controlled' ? (
 							<>
 								<MonitorSmartphone className="size-6 text-muted-foreground" />

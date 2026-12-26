@@ -53,7 +53,7 @@ export function SettingsDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="flex h-[480px] max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[680px]">
+			<DialogContent className="workspace-glass workspace-settings flex h-[480px] max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[680px]">
 				<DialogTitle className="sr-only">设置</DialogTitle>
 
 				{isMobile ? (
@@ -89,11 +89,11 @@ export function SettingsDialog({
 						onValueChange={setActiveId}
 						className="min-h-0 flex-1 gap-0"
 					>
-						<aside className="flex w-[152px] shrink-0 flex-col border-r border-border p-2 pt-0">
+						<aside className="flex w-40 shrink-0 flex-col bg-foreground/5 p-2 pt-0">
 							<div className="flex h-11 shrink-0 items-center px-1 text-xs font-medium text-muted-foreground">
 								设置
 							</div>
-							<TabsList className="w-full flex-1 justify-start">
+							<TabsList className="w-full flex-1 justify-start gap-1 bg-transparent">
 								{tabItems}
 							</TabsList>
 						</aside>

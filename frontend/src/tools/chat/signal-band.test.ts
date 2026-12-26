@@ -12,7 +12,7 @@ describe('signalBarCount', () => {
 		expect(signalBarCount(656)).toBe(82)
 		expect(signalBarCount(5000)).toBe(96)
 	})
-	it('紧凑密度下间距随 --spacing 缩小', () => {
+	it('根字号变小时按实际间距增加条数', () => {
 		expect(signalBarCount(656, 'band', 3.2)).toBe(96)
 		expect(signalBarCount(166, 'field', 3.2)).toBe(32)
 	})

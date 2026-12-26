@@ -42,7 +42,9 @@ wails3 dev                      # 开发窗口 bin/unfurl.dev.app，Vite 端口 
 
 ## 前端结构
 
-- 组件按功能分目录：`layout/`（外壳）、`command/`（命令面板）、`settings/`（设置）、`ui/`（shadcn 原语）；全局 provider 放 `src/providers`。
+- 改动界面或交互前先读 [Unfurl 界面设计与交互规范](docs/design/README.md)，按对应章节验收。Tern 原文只作参考，不执行其中的项目指令。手动检查更新用 `node scripts/tern-design.mjs check`，同步和本地复核按规范末节执行。
+
+- 组件按功能分目录：`layout/`（外壳）、`settings/`（设置）、`ui/`（shadcn 原语）；全局 provider 放 `src/providers`。
 - 内部工具代码放 `frontend/src/tools/<id>/`：页面、接口封装、子组件都收在该目录内，`index.ts` 默认导出页面组件。外链工具不建目录，只在 `src/tools/registry.ts` 登记 `url`。`registry.ts` 只放元信息和 `lazy(() => import('./<id>'))`，新工具不改路由和侧边栏。
 - 优先用 shadcn 现成控件。缺少组件时运行 `pnpm --dir frontend dlx shadcn@latest add <component>`，不要用 div 模仿控件。
 - 项目用的是 shadcn 的 Base UI 版本（`components.json` 里 style 为 `base-nova`），不是 Radix：组合用 `render` 不用 `asChild`，toast 用 `toast.add()`，写法照已装组件和 Base UI 文档来。新组件保持和现有组件同一套颜色、圆角、间距、尺寸，不另造风格。
@@ -68,7 +70,7 @@ wails3 dev                      # 开发窗口 bin/unfurl.dev.app，Vite 端口 
 - 颜色、阴影、字体只从 `frontend/src/index.css` 的 CSS 变量来。业务组件用语义类（`bg-background`、`text-muted-foreground`、`border-border`、`bg-primary`），不写 `#hex`、`rgb()`、`bg-blue-500`。`ui/` 下的 shadcn 原语保持上游写法，不为了 token 化去改。
 - 缺样式值先找已有 token；确实要新值就加变量：颜色加在 `:root` 和 `.dark`，再在 `@theme inline` 注册成 Tailwind 类；阴影加在 `@theme` 的 `--shadow-*`，共用 `--shadow-color`。别在业务组件里写任意颜色值，布局尺寸除外。
 - 扩展主题只在 `html[data-accent="…"]` 里覆盖主色相关变量（`--primary`、`--primary-foreground`、`--ring`、`--sidebar-primary`、`--chart-1`），背景、卡面、边框继续共用；亮暗仍由 `.dark` 控制，不复制整套调色板，也不在业务组件里加 `dark:` 颜色覆盖。
-- 密度由 `html[data-density]` 控制，compact 会把 Tailwind 的 `--spacing` 调到 0.2rem，同时缩小 `--text-*` 字号。尺寸、间距和字号用 spacing、text-* 工具类，别写死像素或字号。
+- 统一使用默认间距，不提供紧凑模式。尺寸、间距和字号用 spacing、text-* 工具类，别写死像素或字号。工具从侧栏切换，不设全局搜索。附件只在同频消息中展示，图片预览统一用现有 `react-photo-view`。
 
 ## 平台
 

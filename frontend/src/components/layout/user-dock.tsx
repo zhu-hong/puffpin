@@ -17,11 +17,12 @@ export function UserDock({ onOpenSettings }: UserDockProps) {
 	const name = useUserStore((s) => s.name)
 
 	return (
-		<div className="border-t border-sidebar-border px-1 pt-2">
-			<div className="flex items-center gap-1">
+		<div className="border-t border-foreground/10 px-1 pt-2">
+			<div className="flex items-center gap-1 group-data-[collapsible=icon]:flex-col">
 				<button
 					type="button"
 					title={name}
+					aria-label={`${name}，打开资料`}
 					onClick={() => onOpenSettings('profile')}
 					className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1 text-left text-sidebar-foreground outline-none ring-sidebar-ring transition-colors hover:bg-sidebar-accent focus-visible:ring-2"
 				>
@@ -32,7 +33,9 @@ export function UserDock({ onOpenSettings }: UserDockProps) {
 						className="rounded-md"
 						decorative
 					/>
-					<span className="min-w-0 truncate text-sm">{name}</span>
+					<span className="min-w-0 truncate text-sm group-data-[collapsible=icon]:hidden">
+						{name}
+					</span>
 				</button>
 				<Tooltip>
 					<TooltipTrigger

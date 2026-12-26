@@ -33,8 +33,6 @@ export type Tool =
 			layout?: 'fill'
 			// 取消全屏工具页的居中列宽和外层内边距，由页面自己安排内容列。
 			fullBleed?: boolean
-			// 去掉工具页顶部的图标和标题，页面自己安排顶部。
-			hideHeader?: boolean
 			// 默认切走后保活；需要每次进入重新检查的页面设为 false。
 			keepAlive?: boolean
 			// Loaded on first visit, so the shell does not ship every tool up front.
@@ -54,7 +52,6 @@ export const tools: Tool[] = [
 		icon: MessagesSquare,
 		layout: 'fill',
 		fullBleed: true,
-		hideHeader: true,
 		component: lazy(() => import('./chat')),
 	},
 	{
@@ -65,7 +62,6 @@ export const tools: Tool[] = [
 		icon: Touchpad,
 		capability: 'trackpad',
 		layout: 'fill',
-		hideHeader: true,
 		keepAlive: false,
 		component: lazy(() => import('./trackpad')),
 	},
