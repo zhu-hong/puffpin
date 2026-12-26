@@ -18,7 +18,7 @@ async function callWindow(
 
 // 窗口按钮与 Windows 标题栏等高。
 const controlClass =
-	'flex size-[40px] items-center justify-center text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset'
+	'flex h-full w-11 items-center justify-center text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset'
 
 export function WindowControls() {
 	const [maximised, setMaximised] = useState(false)
@@ -77,7 +77,7 @@ export function WindowControls() {
 	}
 
 	return (
-		<div className="flex shrink-0 items-center self-start [--wails-draggable:no-drag] select-none">
+		<div className="ml-2 flex h-full shrink-0 items-center [--wails-draggable:no-drag] select-none">
 			<button
 				type="button"
 				aria-label="最小化"

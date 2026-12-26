@@ -102,7 +102,7 @@
 	--accent-foreground: oklch(0.3008 0.0502 351.1);
 	--destructive: oklch(0.5496 0.1706 26.91);
 	--destructive-foreground: oklch(0.985 0.0041 91.45);
-	/* 聊天连接状态点：只有已连接用绿色，其余复用 muted / destructive */
+	/* 触摸板连接状态 */
 	--status-online: oklch(0.62 0.16 152);
 	--status-warning: oklch(0.72 0.15 75);
 	/* 信号带和文件进度条共用（玫粉 → 珊瑚 → 琥珀） */
@@ -134,7 +134,7 @@
 	--qr-background: oklch(1 0 0);
 	--qr-foreground: oklch(0.16 0.004 264.5);
 	/* 顶栏高度（含安全区）：Wails 窗口的交通灯/窗口按钮占这一段，抽屉和遮罩从它下方开始。 */
-	--bar-height: calc(var(--spacing) * 14 + env(safe-area-inset-top));
+	--bar-height: calc(var(--spacing) * 12 + env(safe-area-inset-top));
 	--workspace-paper: color-mix(in oklab, var(--card) 46%, var(--background));
 	--workspace-hover: color-mix(in oklab, var(--foreground) 6%, transparent);
 	--workspace-line: color-mix(in oklab, var(--foreground) 10%, transparent);
@@ -397,6 +397,10 @@ html[data-sidebar-resizing="true"] [data-slot="sidebar-container"] {
 	width: calc(var(--spacing) * 9);
 	height: calc(var(--spacing) * 9);
 }
+.workspace-bar .workspace-icon svg {
+	width: calc(var(--spacing) * 4.5);
+	height: calc(var(--spacing) * 4.5);
+}
 .workspace-paper {
 	background: var(--workspace-paper);
 	outline: 1px solid var(--workspace-hover);
@@ -577,7 +581,6 @@ html[data-glass]:not(.dark) .chat-composer {
 		transition-duration: 0s;
 	}
 }
-.workspace-bar .workspace-icon[data-popup-open],
 [data-sidebar="menu-button"]:active {
 	background: var(--workspace-line);
 }
@@ -692,11 +695,6 @@ html[data-glass]:not(.dark) .chat-composer {
 	}
 	.chat-composer textarea {
 		font-size: var(--text-base);
-	}
-}
-@media (max-width: 767px) {
-	.workspace-bar {
-		gap: var(--spacing);
 	}
 }
 @media (prefers-reduced-motion: reduce) {

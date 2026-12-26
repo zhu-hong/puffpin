@@ -41,6 +41,7 @@ function readSidebarOpen(): boolean {
 }
 
 export function AppShell() {
+	const [workspace, setWorkspace] = useState<HTMLElement | null>(null)
 	const [settingsOpen, setSettingsOpen] = useState(false)
 	const [settingsSection, setSettingsSection] = useState<string>()
 	const [sidebarWidth, setSidebarWidth] = useState(readSidebarWidth)
@@ -121,7 +122,7 @@ export function AppShell() {
 					} as React.CSSProperties
 				}
 			>
-				<AppHeader />
+				<AppHeader workspace={workspace} />
 				<div className="flex min-h-0 flex-1">
 					<AppSidebar
 						onOpenSettings={openSettings}
@@ -132,7 +133,10 @@ export function AppShell() {
 					<div className="workspace-paper-frame flex min-h-0 min-w-0 flex-1 flex-col">
 						{/* w-auto 覆盖 SidebarInset 默认的 w-full：带水平 margin 时 width:100% 会把右边距顶出容器，
 					    导致左右留白不一致。 */}
-						<SidebarInset className="workspace-paper min-h-0 w-auto min-w-0 overflow-hidden md:m-2 md:rounded-2xl md:shadow-sm">
+						<SidebarInset
+							ref={setWorkspace}
+							className="workspace-paper min-h-0 w-auto min-w-0 overflow-hidden md:m-2 md:rounded-2xl md:shadow-sm"
+						>
 							<Outlet />
 						</SidebarInset>
 					</div>

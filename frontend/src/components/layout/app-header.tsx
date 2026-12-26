@@ -1,7 +1,7 @@
 import { useRouterState } from '@tanstack/react-router'
 import { cn } from 'cn'
 import { Moon, Sun } from 'lucide-react'
-import { ChatStatus } from '@/components/layout/chat-status'
+import { AppLogo } from '@/components/layout/app-logo'
 import { WindowControls } from '@/components/layout/window-controls'
 import { Button } from '@/components/ui/button'
 import { SidebarTrigger, useSidebar } from '@/components/ui/sidebar'
@@ -14,7 +14,7 @@ import { isWailsMac, isWailsWindows } from '@/lib/platform'
 import { usePreferences } from '@/providers/preferences-provider'
 import { getTool } from '@/tools/registry'
 
-export function AppHeader() {
+export function AppHeader({ workspace }: { workspace: HTMLElement | null }) {
 	const { open, openMobile, isMobile } = useSidebar()
 	const expanded = isMobile ? openMobile : open
 	const sidebarLabel = expanded ? '收起侧栏' : '展开侧栏'
@@ -28,7 +28,7 @@ export function AppHeader() {
 	return (
 		<header
 			className={cn(
-				'workspace-bar flex shrink-0 items-center gap-2 [--wails-draggable:drag]',
+				'workspace-bar flex shrink-0 items-center [--wails-draggable:drag]',
 				isWailsMac ? 'pl-[80px]' : 'pl-2',
 				!isWailsWindows && 'pr-2',
 			)}
@@ -45,19 +45,20 @@ export function AppHeader() {
 				/>
 				<TooltipContent side="bottom">{sidebarLabel}</TooltipContent>
 			</Tooltip>
-			<img
-				src="/favicon.svg"
-				alt=""
-				width={28}
-				height={28}
-				className="size-7 shrink-0"
-				draggable={false}
+			<span
+				aria-hidden="true"
+				className={cn(
+					'ml-2 h-4 w-px shrink-0 bg-border',
+					pathname === '/' && 'invisible',
+				)}
 			/>
-			{tool && (
-				<h1 className="min-w-0 truncate text-sm font-semibold">{tool.name}</h1>
+			{workspace && (
+				<AppLogo compact={pathname !== '/'} workspace={workspace} />
 			)}
-			<div className="ml-auto flex shrink-0 items-center gap-1 [--wails-draggable:no-drag]">
-				<ChatStatus />
+			{tool && (
+				<h1 className="min-w-0 truncate text-sm font-medium">{tool.name}</h1>
+			)}
+			<div className="ml-auto flex shrink-0 items-center pl-2 [--wails-draggable:no-drag]">
 				<Tooltip>
 					<TooltipTrigger
 						render={
