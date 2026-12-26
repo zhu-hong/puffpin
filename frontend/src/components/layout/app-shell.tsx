@@ -130,7 +130,9 @@ export function AppShell() {
 					{/* 毛玻璃时外层容器铺满含外边距的区域并带圆角，SidebarInset 仍用原来的
 					    m-2 留白，这样四周不会露出一圈直角背景框。 */}
 					<div className="workspace-paper-frame flex min-h-0 min-w-0 flex-1 flex-col">
-						<SidebarInset className="workspace-paper min-h-0 min-w-0 overflow-hidden md:m-2 md:rounded-2xl md:shadow-sm">
+						{/* w-auto 覆盖 SidebarInset 默认的 w-full：带水平 margin 时 width:100% 会把右边距顶出容器，
+					    导致左右留白不一致。 */}
+						<SidebarInset className="workspace-paper min-h-0 w-auto min-w-0 overflow-hidden md:m-2 md:rounded-2xl md:shadow-sm">
 							<Outlet />
 						</SidebarInset>
 					</div>

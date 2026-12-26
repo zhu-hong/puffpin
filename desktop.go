@@ -7,6 +7,8 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"github.com/wailsapp/wails/v3/pkg/events"
+
 	"local/unfurl/internal/platform/appmenu"
 	"local/unfurl/internal/platform/devtools"
 	"local/unfurl/internal/platform/tray"
@@ -63,6 +65,11 @@ func newDesktop(web http.Handler) *application.App {
 		},
 		BackgroundColour: application.NewRGB(6, 7, 15),
 		URL:              "/",
+	})
+
+	// 使用系统推荐的全窗口毛玻璃材质，让透明窗口的模糊更明显、通透。
+	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		windowtheme.ConfigureBackdrop(mainWindow)
 	})
 
 	// 原生窗口外观跟随前端主题，避免应用浅色而系统毛玻璃仍是深色时，

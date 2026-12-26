@@ -495,7 +495,7 @@ html[data-glass] {
 	background: transparent;
 }
 html[data-glass] body {
-	background: color-mix(in oklab, var(--background) 55%, transparent);
+	background: color-mix(in oklab, var(--background) 30%, transparent);
 }
 html[data-glass] .workspace-bar {
 	background: transparent;
@@ -504,9 +504,9 @@ html[data-glass] .workspace [data-slot="sidebar-inner"] {
 	background: transparent;
 }
 html[data-glass] .workspace-paper-frame {
-	/* 叠在 body 的 55% 主题底色上，再盖 20% 纸色，合计约 64% 不透明；
-	   外层圆角切掉的四角露出的是同一层主题底色，不会出现亮色空隙。 */
-	background: color-mix(in oklab, var(--workspace-paper) 20%, transparent);
+	/* 叠在 body 的 30% 主题底色上，再盖 15% 纸色，合计约 40% 不透明，
+	   既有主题色压字，又能明显透出系统毛玻璃；四角露出同一层底色，不会出现空隙。 */
+	background: color-mix(in oklab, var(--workspace-paper) 15%, transparent);
 }
 @media (min-width: 48rem) {
 	html[data-glass] .workspace-paper-frame {
