@@ -520,6 +520,23 @@ html[data-glass] .workspace-paper {
 	outline: none;
 	box-shadow: none;
 }
+/* 浅色毛玻璃下底接近纯白，浅色描边和近白输入框会融进背景，适当加深边界并给输入框底色。 */
+html[data-glass]:not(.dark) {
+	--border: color-mix(in oklab, var(--foreground) 16%, transparent);
+	--input: color-mix(in oklab, var(--foreground) 16%, transparent);
+	--workspace-line: color-mix(in oklab, var(--foreground) 16%, transparent);
+}
+html[data-glass]:not(.dark)
+	:is(
+		[data-slot="input"],
+		[data-slot="textarea"],
+		[data-slot="input-group"]:not(.chat-composer)
+	) {
+	background: color-mix(in oklab, var(--card) 60%, transparent);
+}
+html[data-glass]:not(.dark) .chat-composer {
+	background: color-mix(in oklab, var(--card) 78%, transparent);
+}
 /* 降低透明度或高对比时退回实色，和悬浮层同一套降级。 */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
 	html[data-glass] body {
@@ -539,6 +556,22 @@ html[data-glass] .workspace-paper {
 		background: var(--workspace-paper);
 		outline: 1px solid var(--workspace-hover);
 		box-shadow: var(--shadow-sm);
+	}
+	html[data-glass]:not(.dark) {
+		--border: oklch(0.897 0.0127 75.36);
+		--input: oklch(0.897 0.0127 75.36);
+		--workspace-line: color-mix(in oklab, var(--foreground) 10%, transparent);
+	}
+	html[data-glass]:not(.dark)
+		:is(
+			[data-slot="input"],
+			[data-slot="textarea"],
+			[data-slot="input-group"]:not(.chat-composer)
+		) {
+		background: transparent;
+	}
+	html[data-glass]:not(.dark) .chat-composer {
+		background: var(--card);
 	}
 }
 [data-slot="sidebar"][data-mobile] {
