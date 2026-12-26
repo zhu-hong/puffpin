@@ -750,17 +750,6 @@ html[data-sidebar-resizing="true"] [data-slot="sidebar-container"] {
 	}
 }
 
-@keyframes chat-fold-in {
-	from {
-		opacity: 0;
-		transform: scale(0.65);
-	}
-	to {
-		opacity: 1;
-		transform: none;
-	}
-}
-
 @keyframes chat-count-in {
 	from {
 		opacity: 0;
@@ -851,21 +840,28 @@ html[data-sidebar-resizing="true"] [data-slot="sidebar-container"] {
 	display: none;
 }
 
+/* 折角用同一元素的两层背景画完：上层 45° 切出页面底色的切口，下层是翻下来的纸角。
+   原先两层 clip-path 叠加，各自的抗锯齿边会让气泡底色漏出一条亮线，
+   进场上下位移时这条线随亚像素位置变化，看起来就是折角闪一下。 */
+.chat-fold-paper {
+	--fold-from: var(--fold);
+	--fold-to: var(--fold-deep);
+}
+
+.chat-fold-ink {
+	--fold-from: var(--fold-out);
+	--fold-to: var(--fold-out-deep);
+}
+
 .chat-fold-paper,
 .chat-fold-ink {
-	filter: drop-shadow(0 1px 1px var(--shadow-color));
-}
-
-.chat-fold-paper {
-	background-image: linear-gradient(225deg, var(--fold), var(--fold-deep));
-}
-
-.chat-fold-ink {
-	background-image: linear-gradient(
-		225deg,
-		var(--fold-out),
-		var(--fold-out-deep)
-	);
+	background-image:
+		linear-gradient(
+			45deg,
+			transparent calc(50% - 0.5px),
+			var(--workspace-paper) calc(50% + 0.5px)
+		),
+		linear-gradient(225deg, var(--fold-from), var(--fold-to));
 }
 
 .chat-file-tag {
