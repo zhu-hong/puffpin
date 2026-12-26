@@ -127,7 +127,7 @@ export function AppShell() {
 						onOpenSettings={openSettings}
 						onResizeStart={startResize}
 					/>
-					<SidebarInset className="workspace-paper min-h-0 min-w-0 overflow-hidden md:mr-2 md:mb-2 md:rounded-2xl md:shadow-sm">
+					<SidebarInset className="workspace-paper min-h-0 min-w-0 overflow-hidden md:m-2 md:rounded-2xl md:shadow-sm">
 						<Outlet />
 					</SidebarInset>
 				</div>
