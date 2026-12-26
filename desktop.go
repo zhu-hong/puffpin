@@ -59,7 +59,7 @@ func newDesktop(web http.Handler) *application.App {
 		},
 		Mac: application.MacWindow{
 			// 标准 NSWindow：点击窗口会激活应用，交通灯和菜单栏都按普通应用走。
-			InvisibleTitleBarHeight: 50,
+			InvisibleTitleBarHeight: 48,
 			Backdrop:                application.MacBackdropTranslucent,
 			TitleBar:                application.MacTitleBarHiddenInset,
 		},
