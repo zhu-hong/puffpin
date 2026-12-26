@@ -147,6 +147,8 @@
 	--workspace-line: color-mix(in oklab, var(--foreground) 10%, transparent);
 	--workspace-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 	--workspace-arrive: cubic-bezier(0.16, 1, 0.3, 1);
+	/* 气泡入场时长；尾角圆角过渡跟它同步。 */
+	--message-enter-ms: 200ms;
 }
 
 .dark {
@@ -890,6 +892,16 @@ html[data-glass]:not(.dark) .chat-composer {
 [data-slot="bubble"]:has([data-slot="bubble-fold"])
 	[data-slot="bubble-content"] {
 	clip-path: var(--bubble-fold-clip, none);
+}
+/* 同组新消息到达时旧气泡失去尾角，圆角平滑收起，避免右下角瞬间切圆。 */
+.chat-bubble-tail {
+	transition: border-radius var(--message-enter-ms, 200ms)
+		var(--workspace-arrive);
+}
+@media (prefers-reduced-motion: reduce) {
+	.chat-bubble-tail {
+		transition: none;
+	}
 }
 
 .chat-file-tag {

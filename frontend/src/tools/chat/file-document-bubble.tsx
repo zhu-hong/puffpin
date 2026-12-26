@@ -72,7 +72,7 @@ export function FileDocumentBubble({
 				>
 					<BubbleContent
 						className={cn(
-							'rounded-3xl px-4 py-2.5',
+							'chat-bubble-tail rounded-3xl px-4 py-2.5',
 							tail && (own ? 'rounded-br-sm' : 'rounded-bl-sm'),
 						)}
 					>

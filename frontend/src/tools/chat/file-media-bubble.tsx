@@ -132,7 +132,7 @@ export function ImageFileBubble({
 	}
 
 	const frameClass = cn(
-		'relative block overflow-hidden rounded-3xl border border-border bg-muted',
+		'chat-bubble-tail relative block overflow-hidden rounded-3xl border border-border bg-muted',
 		tail && (own ? 'rounded-br-sm' : 'rounded-bl-sm'),
 	)
 
@@ -243,7 +243,7 @@ export function VideoFileBubble({
 	const frame = (
 		<div
 			className={cn(
-				'relative overflow-hidden rounded-3xl border border-border bg-muted',
+				'chat-bubble-tail relative overflow-hidden rounded-3xl border border-border bg-muted',
 				tail && (own ? 'rounded-br-sm' : 'rounded-bl-sm'),
 			)}
 		>

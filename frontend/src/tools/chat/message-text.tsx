@@ -52,7 +52,7 @@ export function TextMessage({
 				/>
 				<BubbleContent
 					className={cn(
-						'rounded-xl px-3.5 py-2.5 pr-6 text-base leading-relaxed md:text-sm',
+						'chat-bubble-tail rounded-xl px-3.5 py-2.5 pr-6 text-base leading-relaxed md:text-sm',
 						'rounded-tr-none',
 						tail && (own ? 'rounded-br-sm' : 'rounded-bl-sm'),
 					)}
