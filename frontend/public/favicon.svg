@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
-     width="1024" height="1024" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+     width="1024" height="1024" viewBox="45 42 176 176" role="img" aria-labelledby="title">
   <title id="title">Puffpin，戴着金色回形针发卡的小纸灵</title>
   <style>
     /* 缩到列表图标时，留出笑脸和发卡的轮廓，去掉亚像素高光。 */
@@ -11,16 +11,6 @@
     }
   </style>
   <defs>
-    <radialGradient id="enamel" cx="34%" cy="10%" r="110%">
-      <stop stop-color="#8FF4DA"/>
-      <stop offset=".65" stop-color="#38CCCC"/>
-      <stop offset="1" stop-color="#137CAE"/>
-    </radialGradient>
-    <linearGradient id="rim" x2="0" y2="1">
-      <stop stop-color="#FFFEF6"/>
-      <stop offset=".5" stop-color="#FFFFFF" stop-opacity="0"/>
-      <stop offset="1" stop-color="#112345" stop-opacity=".15"/>
-    </linearGradient>
     <radialGradient id="snow" cx="42%" cy="32%" r="78%">
       <stop stop-color="#FFFFFF"/>
       <stop offset=".48" stop-color="#FFFEFB"/>
@@ -37,18 +27,11 @@
       <stop stop-color="#FF697F" stop-opacity=".85"/>
       <stop offset="1" stop-color="#FF697F" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="floor">
-      <stop stop-color="#311C4D" stop-opacity=".25"/>
-      <stop offset="1" stop-color="#311C4D" stop-opacity="0"/>
-    </radialGradient>
     <linearGradient id="gold" x2="0" y2="1">
       <stop stop-color="#FFE874"/>
       <stop offset=".5" stop-color="#FFBF2B"/>
       <stop offset="1" stop-color="#F58515"/>
     </linearGradient>
-    <path id="tile" d="M93 25H163C188 25 204 27 216 39C228 51 231 66 231 93V163C231 190 228 205 216 217C204 229 188 231 163 231H93C68 231 52 229 40 217C28 205 25 190 25 163V93C25 66 28 51 40 39C52 27 68 25 93 25Z"/>
-    <path id="spirit" d="M51 150C51 110 64 66 109 58C154 50 188 77 198 121C202 137 212 149 216 161C221 178 205 187 185 181C186 204 161 212 142 197C129 217 99 214 93 192C68 204 40 189 51 150Z"/>
-    <path id="star" d="M0-11C2-3 3-2 9 0C3 2 2 3 0 11C-2 3-3 2-9 0C-3-2-2-3 0-11Z"/>
     <path id="clip" d="M-8 4V-17A8.5 8.5 0 0 1 9-17V12A14 14 0 0 1-19 12V-13"/>
     <g id="cheek">
       <ellipse rx="20" ry="13" fill="url(#blush)"/>
@@ -62,17 +45,8 @@
       <circle class="glint" cx="3.5" cy="4.8" r="1.45" fill="#C6A5BC"/>
     </g>
   </defs>
-  <use xlink:href="#tile" y="3" fill="#221444" opacity=".11"/>
-  <use xlink:href="#tile" fill="url(#enamel)"/>
-  <use xlink:href="#tile" fill="none" stroke="url(#rim)" stroke-width="1.8" opacity=".65"/>
-  <ellipse cx="130" cy="209" rx="73" ry="11" fill="url(#floor)"/>
-  <g class="glint" fill="#FFFEF7">
-    <use xlink:href="#star" x="184" y="69"/>
-    <circle cx="201" cy="87" r="3" fill="#E0FFFA"/>
-    <use xlink:href="#star" transform="translate(44 141) scale(.63)"/>
-  </g>
-  <use xlink:href="#spirit" y="5" fill="#163A67" opacity=".1"/>
-  <use xlink:href="#spirit" fill="url(#snow)"/>
+  <path fill="url(#snow)" stroke="#A7CAE5" stroke-width="2.5"
+        d="M51 150C51 110 64 66 109 58C154 50 188 77 198 121C202 137 212 149 216 161C221 178 205 187 185 181C186 204 161 212 142 197C129 217 99 214 93 192C68 204 40 189 51 150Z"/>
   <g transform="rotate(-8 126 123)">
     <use xlink:href="#cheek" x="81" y="139"/>
     <use xlink:href="#cheek" x="175" y="139"/>
