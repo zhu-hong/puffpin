@@ -22,6 +22,7 @@ func newHTTPServer(web http.Handler, svc services) *server.Server {
 		log.Fatalf("failed to prepare the HTTPS certificate: %v", err)
 	}
 	handler := api.NewRouter(web, api.Deps{
+		LineSpeed:     svc.lineSpeed,
 		AdBlock:       svc.adBlock,
 		Subscriptions: svc.subscriptions,
 		Chat:          svc.chat,

@@ -11,12 +11,14 @@ import (
 	"local/puffpin/internal/platform/player"
 	"local/puffpin/internal/repo/filedownload"
 	"local/puffpin/internal/repo/filestore"
+	speedstore "local/puffpin/internal/repo/linespeed"
 	"local/puffpin/internal/repo/remotehttp"
 	"local/puffpin/internal/repo/subscriptions"
 	"local/puffpin/internal/service"
 	"local/puffpin/internal/usecase/adblock"
 	"local/puffpin/internal/usecase/chat"
 	"local/puffpin/internal/usecase/chatfile"
+	"local/puffpin/internal/usecase/linespeed"
 	"local/puffpin/internal/usecase/subscription"
 	"local/puffpin/internal/usecase/trackpad"
 )
@@ -24,6 +26,7 @@ import (
 const playlistTimeout = 15 * time.Second
 
 type services struct {
+	lineSpeed     *linespeed.Service
 	adBlock       *adblock.Service
 	subscriptions *subscription.Service
 	chat          *chat.Hub
@@ -74,6 +77,7 @@ func registerServices(app *application.App) services {
 	app.RegisterService(application.NewService(service.NewTrackpad(trackpadInput)))
 
 	return services{
+		lineSpeed:     linespeed.New(remotehttp.NewLineProbe().Measure, speedstore.Store{Path: configFilePath("bf-speed.json")}),
 		adBlock:       adblockService,
 		subscriptions: subscriptionService,
 		chat:          chatHub,

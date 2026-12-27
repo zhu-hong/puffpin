@@ -21,12 +21,16 @@ func fileStoreRoot() string {
 // subscriptionStorePath 返回订阅 JSON 的固定位置。配置目录取不到时退回临时
 // 目录并打日志，工具仍可用，只是重启后订阅可能丢失。
 func subscriptionStorePath() string {
+	return configFilePath("subscriptions.json")
+}
+
+func configFilePath(name string) string {
 	dir, err := os.UserConfigDir()
 	if err != nil {
-		log.Printf("cannot locate config dir, subscriptions fall back to temp: %v", err)
+		log.Printf("无法定位配置目录，%s 改用临时目录: %v", name, err)
 		dir = os.TempDir()
 	}
-	return filepath.Join(dir, "Puffpin", "subscriptions.json")
+	return filepath.Join(dir, "Puffpin", name)
 }
 
 // httpsCertDir 返回本地 CA 和服务器证书的目录；证书必须跨重启保留，

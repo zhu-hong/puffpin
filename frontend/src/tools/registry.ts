@@ -1,4 +1,5 @@
 import {
+	Gauge,
 	ListVideo,
 	type LucideIcon,
 	MessagesSquare,
@@ -80,6 +81,14 @@ export const tools: Tool[] = [
 		group: '暴风资源',
 		icon: Scissors,
 		component: lazy(() => import('./bf-adblock')),
+	},
+	{
+		type: 'internal',
+		id: 'bf-speed',
+		name: '线路测速',
+		group: '暴风资源',
+		icon: Gauge,
+		component: lazy(() => import('./bf-speed')),
 	},
 	{
 		type: 'external',

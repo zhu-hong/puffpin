@@ -30,6 +30,7 @@ func newTestEngine(upstream *httptest.Server, launcher adblock.Launcher) *gin.En
 	return NewRouter(http.NotFoundHandler(), Deps{
 		AdBlock:       newTestService(remotehttp.New(upstream.Client()), launcher),
 		Subscriptions: newTestSubscriptionService(),
+		LineSpeed:     testLineSpeed(),
 		Chat:          chat.NewHub(20),
 		ChatFiles:     newTestChatFiles(),
 		Trackpad:      newTestTrackpadService(&stubTrackpadInput{supported: true, trusted: true}),

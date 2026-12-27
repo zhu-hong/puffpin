@@ -53,6 +53,7 @@ import { toast } from '@/components/ui/toast'
 import { copyText } from '@/lib/clipboard'
 import { openExternal } from '@/lib/open-external'
 import { play as openPlayer } from '@/lib/player'
+import { formatRelativeTime, useRelativeTimeClock } from '@/lib/relative-time'
 import {
 	addSubscription,
 	deleteSubscription,
@@ -63,37 +64,6 @@ import {
 	type Subscription,
 	saveSubscription,
 } from './api'
-
-const relativeTime = new Intl.RelativeTimeFormat('zh-CN', { numeric: 'auto' })
-
-// formatRelativeTime 用 timeago 的口吻；title 里再给绝对时间，悬停可查。
-function formatRelativeTime(value: string, now: number): string {
-	const date = new Date(value)
-	if (Number.isNaN(date.getTime())) {
-		return value
-	}
-	const seconds = Math.floor((date.getTime() - now) / 1000)
-	if (seconds >= 0) {
-		return '刚刚'
-	}
-	const abs = Math.abs(seconds)
-	if (abs < 60) {
-		return '刚刚'
-	}
-	if (abs < 3600) {
-		return relativeTime.format(-Math.floor(abs / 60), 'minute')
-	}
-	if (abs < 86400) {
-		return relativeTime.format(-Math.floor(abs / 3600), 'hour')
-	}
-	if (abs < 86400 * 30) {
-		return relativeTime.format(-Math.floor(abs / 86400), 'day')
-	}
-	if (abs < 86400 * 365) {
-		return relativeTime.format(-Math.floor(abs / (86400 * 30)), 'month')
-	}
-	return relativeTime.format(-Math.floor(abs / (86400 * 365)), 'year')
-}
 
 function formatTime(value: string): string {
 	const date = new Date(value)
@@ -293,7 +263,7 @@ export function BfSubscriptions() {
 	const [reordering, setReordering] = useState(false)
 	const copiedTimer = useRef<number | null>(null)
 	const lockOrder = reordering || adding || deletingBusy
-	const [now, setNow] = useState(() => Date.now())
+	const now = useRelativeTimeClock()
 
 	const sensors = useSensors(
 		useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
@@ -304,11 +274,6 @@ export function BfSubscriptions() {
 			coordinateGetter: sortableKeyboardCoordinates,
 		}),
 	)
-
-	useEffect(() => {
-		const timer = window.setInterval(() => setNow(Date.now()), 30_000)
-		return () => window.clearInterval(timer)
-	}, [])
 
 	useEffect(() => {
 		return () => {
