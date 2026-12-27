@@ -79,7 +79,12 @@ tasks:
     # 'Could not resolve "./bindings/<pkg>"' (#4637).
     run: once
     dir: frontend
-    # 每次构建都刷新 dist，避免 Go 嵌入旧的前端资源。
+    sources:
+      - "**/*"
+      - exclude: node_modules/**/*
+      - exclude: dist/**/*
+    generates:
+      - dist/**/*
     deps:
       - task: install:frontend:deps
       - task: generate:bindings
