@@ -24,30 +24,40 @@ import { useCapabilities } from '@/lib/use-capabilities'
 import { toolGroupsFor, visibleTools } from '@/tools/registry'
 
 type AppSidebarProps = {
+	settingsOpen: boolean
 	onOpenSettings: (sectionId?: string) => void
 	onResizeStart: (event: ReactPointerEvent) => void
 }
 
 function ToolLinks() {
-	const { isMobile, setOpenMobile, open } = useSidebar()
+	const { isMobile, setOpenMobile } = useSidebar()
 	const pathname = useRouterState({ select: (s) => s.location.pathname })
 	const capabilities = useCapabilities()
 	const tools = visibleTools(capabilities)
-	const list = useRef<HTMLDivElement>(null)
-	// 只移动选中底板。菜单的真实行高也包含触屏点击区，不按工具序号猜偏移。
+	const selection = useRef<HTMLSpanElement>(null)
+	const previousRow = useRef<HTMLElement | null>(null)
+	// 底板随当前行布局，只有切换工具时才从上一行滑过来。
 	useLayoutEffect(() => {
-		const root = list.current
-		const row = root?.querySelector<HTMLElement>('[aria-current="page"]')
-		if (!root || !row) return
-		const rect = row.getBoundingClientRect()
-		root.style.setProperty(
-			'--selection-y',
-			`${rect.top - root.getBoundingClientRect().top}px`,
+		const plate = selection.current
+		const previous = previousRow.current
+		const row = plate?.parentElement ?? null
+		previousRow.current = row
+		if (!plate || !row || !previous?.isConnected || previous === row) return
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+		const offset =
+			previous.getBoundingClientRect().top - row.getBoundingClientRect().top
+		plate.animate(
+			[{ transform: `translateY(${offset}px)` }, { transform: 'none' }],
+			{
+				duration: 180,
+				easing: getComputedStyle(plate)
+					.getPropertyValue('--workspace-ease')
+					.trim(),
+			},
 		)
-		root.style.setProperty('--selection-height', `${rect.height}px`)
-	}, [pathname, capabilities, isMobile, open])
+	}, [pathname, capabilities])
 	return (
-		<div ref={list} className="workspace-tools relative isolate">
+		<div className="workspace-tools relative isolate">
 			{toolGroupsFor(tools).map((group) => (
 				<SidebarGroup key={group}>
 					<SidebarGroupLabel>{group}</SidebarGroupLabel>
@@ -68,11 +78,18 @@ function ToolLinks() {
 									}
 									return (
 										<SidebarMenuItem key={tool.id}>
+											{active && (
+												<span
+													ref={selection}
+													aria-hidden="true"
+													className="workspace-selection"
+												/>
+											)}
 											<SidebarMenuButton
 												isActive={active}
 												aria-current={active ? 'page' : undefined}
 												aria-label={tool.name}
-												tooltip={tool.name}
+												tooltip={isMobile ? undefined : tool.name}
 												render={
 													tool.type === 'internal' ? (
 														<Link
@@ -104,7 +121,11 @@ function ToolLinks() {
 	)
 }
 
-export function AppSidebar({ onOpenSettings, onResizeStart }: AppSidebarProps) {
+export function AppSidebar({
+	settingsOpen,
+	onOpenSettings,
+	onResizeStart,
+}: AppSidebarProps) {
 	const { isMobile, open, setOpenMobile } = useSidebar()
 	return (
 		<Sidebar collapsible="icon">
@@ -113,6 +134,7 @@ export function AppSidebar({ onOpenSettings, onResizeStart }: AppSidebarProps) {
 			</SidebarContent>
 			<SidebarFooter>
 				<UserDock
+					settingsOpen={settingsOpen}
 					onOpenSettings={(section) => {
 						if (isMobile) setOpenMobile(false)
 						onOpenSettings(section)

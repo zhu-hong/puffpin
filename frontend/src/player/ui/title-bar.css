@@ -34,6 +34,21 @@ puffpin-player-titlebar[hidden] {
 		opacity 180ms ease;
 }
 
+@media (prefers-reduced-motion: reduce) {
+	.puffpin-titlebar {
+		transition: none;
+	}
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more),
+	(forced-colors: active) {
+	.puffpin-titlebar {
+		background: var(--media-background, black);
+		-webkit-backdrop-filter: none;
+		backdrop-filter: none;
+	}
+}
+
 .puffpin-titlebar[data-hidden] {
 	translate: 0 -100%;
 	opacity: 0;

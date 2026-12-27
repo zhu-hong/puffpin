@@ -9,6 +9,11 @@ import {
 	readDraggedMessageId,
 } from './message-drag'
 
+function hasOverlay() {
+	return document.querySelector(
+		'[role="dialog"], [role="alertdialog"], .PhotoView-Portal',
+	)
+}
 type ChatDropTargetProps = {
 	enabled: boolean
 	onResendMessage: (messageId: string) => void
@@ -56,7 +61,11 @@ export function ChatDropTarget({
 				return
 			}
 			event.preventDefault()
-			if (hasPendingRef.current || (kind === 'files' && !enabledRef.current)) {
+			if (
+				hasPendingRef.current ||
+				(kind === 'files' && !enabledRef.current) ||
+				hasOverlay()
+			) {
 				return
 			}
 			depth += 1
@@ -72,7 +81,11 @@ export function ChatDropTarget({
 			if (!event.dataTransfer) {
 				return
 			}
-			if (hasPendingRef.current || (kind === 'files' && !enabledRef.current)) {
+			if (
+				hasPendingRef.current ||
+				(kind === 'files' && !enabledRef.current) ||
+				hasOverlay()
+			) {
 				event.dataTransfer.dropEffect = 'none'
 				return
 			}
@@ -108,7 +121,7 @@ export function ChatDropTarget({
 			event.preventDefault()
 			depth = 0
 			setDragKind(null)
-			if (hasPendingRef.current) {
+			if (hasPendingRef.current || hasOverlay()) {
 				return
 			}
 			if (kind === 'files') {
@@ -151,6 +164,7 @@ export function ChatDropTarget({
 			return
 		}
 		const onPaste = (event: ClipboardEvent) => {
+			if (event.defaultPrevented || hasOverlay()) return
 			const files = filesFromTransfer(event.clipboardData)
 			if (files.length === 0) {
 				return

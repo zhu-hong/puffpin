@@ -127,10 +127,11 @@ function ActionButton({
 type RowProps = {
 	sub: Subscription
 	now: number
-	busy: boolean
+	lockOrder: boolean
+	savingId: string | null
+	playingId: string | null
+	copyingId: string | null
 	refreshing: boolean
-	saving: boolean
-	playing: boolean
 	copied: boolean
 	onRefresh: () => void
 	onDownload: () => void
@@ -142,10 +143,11 @@ type RowProps = {
 function SubscriptionRow({
 	sub,
 	now,
-	busy,
+	lockOrder,
 	refreshing,
-	saving,
-	playing,
+	savingId,
+	playingId,
+	copyingId,
 	copied,
 	onRefresh,
 	onDownload,
@@ -153,6 +155,10 @@ function SubscriptionRow({
 	onPlay,
 	onDelete,
 }: RowProps) {
+	const saving = savingId === sub.id
+	const playing = playingId === sub.id
+	const copying = copyingId === sub.id
+	const busy = refreshing || saving || playing
 	const {
 		attributes,
 		listeners,
@@ -161,7 +167,7 @@ function SubscriptionRow({
 		transform,
 		transition,
 		isDragging,
-	} = useSortable({ id: sub.id, disabled: busy })
+	} = useSortable({ id: sub.id, disabled: lockOrder || refreshing })
 
 	// 同一个节点既是拖拽节点也是键盘激活节点；给了激活节点，键盘事件才只
 	// 在卡片本身获得焦点时触发，不会吞掉里面按钮和链接的空格/回车。
@@ -190,13 +196,14 @@ function SubscriptionRow({
 			].join(' ')}
 		>
 			<CardContent className="flex flex-col gap-2">
-				<div className="flex items-start justify-between gap-3">
-					<div className="min-w-0">
+				<div className="flex flex-col items-start justify-between gap-2 sm:flex-row sm:gap-3">
+					<div className="min-w-0 max-w-full">
 						<a
 							href={sub.url}
+							draggable={false}
 							target="_blank"
 							rel="noreferrer"
-							className="block max-w-full truncate rounded-sm text-sm font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+							className="block max-w-full truncate rounded-sm text-sm font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none max-md:leading-11 pointer-coarse:leading-11"
 							onClick={(event) => {
 								if (hasWails) {
 									event.preventDefault()
@@ -208,20 +215,38 @@ function SubscriptionRow({
 						</a>
 					</div>
 					<div className="flex shrink-0 gap-1">
-						<ActionButton label="下载" disabled={busy} onClick={onDownload}>
+						<ActionButton
+							label="下载"
+							disabled={busy || savingId !== null}
+							onClick={onDownload}
+						>
 							{saving ? <Loader2 className="animate-spin" /> : <Download />}
 						</ActionButton>
 						<ActionButton
 							label={copied ? '已复制' : '复制下载链接'}
-							disabled={busy}
+							disabled={copyingId !== null}
 							onClick={onCopy}
 						>
-							{copied ? <Check /> : <Copy />}
+							{copying ? (
+								<Loader2 className="animate-spin" />
+							) : copied ? (
+								<Check />
+							) : (
+								<Copy />
+							)}
 						</ActionButton>
-						<ActionButton label="播放" disabled={busy} onClick={onPlay}>
+						<ActionButton
+							label="播放"
+							disabled={busy || playingId !== null}
+							onClick={onPlay}
+						>
 							{playing ? <Loader2 className="animate-spin" /> : <Play />}
 						</ActionButton>
-						<ActionButton label="删除" disabled={busy} onClick={onDelete}>
+						<ActionButton
+							label="删除"
+							disabled={busy || copying || lockOrder}
+							onClick={onDelete}
+						>
 							<Trash2 className="text-destructive" />
 						</ActionButton>
 					</div>
@@ -235,7 +260,7 @@ function SubscriptionRow({
 						<ActionButton
 							label="更新"
 							size="icon-xs"
-							disabled={busy}
+							disabled={busy || lockOrder}
 							onClick={onRefresh}
 						>
 							<RefreshCw className={refreshing ? 'animate-spin' : undefined} />
@@ -248,15 +273,15 @@ function SubscriptionRow({
 }
 
 export function BfSubscriptions() {
-	const { data, error, isLoading, mutate } = useSWR<Subscription[]>(
-		'/api/bf/subscriptions',
-		() => listSubscriptions(),
-	)
+	const { data, error, isLoading, isValidating, mutate } = useSWR<
+		Subscription[]
+	>('/api/bf/subscriptions', () => listSubscriptions())
 	const [url, setUrl] = useState('')
 	const [adding, setAdding] = useState(false)
 	const [addError, setAddError] = useState<string | null>(null)
 
-	const [refreshingId, setRefreshingId] = useState<string | null>(null)
+	const [refreshingIds, setRefreshingIds] = useState<string[]>([])
+	const [copyingId, setCopyingId] = useState<string | null>(null)
 
 	const [playingId, setPlayingId] = useState<string | null>(null)
 
@@ -267,7 +292,7 @@ export function BfSubscriptions() {
 	const [copiedId, setCopiedId] = useState<string | null>(null)
 	const [reordering, setReordering] = useState(false)
 	const copiedTimer = useRef<number | null>(null)
-	const lastDragEnd = useRef(0)
+	const lockOrder = reordering || adding || deletingBusy
 	const [now, setNow] = useState(() => Date.now())
 
 	const sensors = useSensors(
@@ -293,20 +318,6 @@ export function BfSubscriptions() {
 		}
 	}, [])
 
-	useEffect(() => {
-		const suppressDragClick = (event: MouseEvent) => {
-			if (Date.now() - lastDragEnd.current > 250) {
-				return
-			}
-			// dnd-kit 只在捕获阶段 stopPropagation，挡不住 <a> 的默认跳转；
-			// 拖动刚结束时补一次 preventDefault，避免误开详情页。
-			event.preventDefault()
-			event.stopPropagation()
-		}
-		document.addEventListener('click', suppressDragClick, true)
-		return () => document.removeEventListener('click', suppressDragClick, true)
-	}, [])
-
 	const markCopied = (id: string) => {
 		setCopiedId(id)
 		if (copiedTimer.current !== null) {
@@ -317,7 +328,7 @@ export function BfSubscriptions() {
 
 	const add = async () => {
 		const trimmed = url.trim()
-		if (!trimmed || adding) {
+		if (!trimmed || lockOrder) {
 			return
 		}
 		setAdding(true)
@@ -335,10 +346,8 @@ export function BfSubscriptions() {
 	}
 
 	const refresh = async (sub: Subscription) => {
-		if (refreshingId !== null || savingId !== null || playingId !== null) {
-			return
-		}
-		setRefreshingId(sub.id)
+		if (refreshingIds.includes(sub.id) || reordering) return
+		setRefreshingIds((ids) => [...ids, sub.id])
 		try {
 			await refreshSubscription(sub.id)
 			await mutate()
@@ -346,7 +355,7 @@ export function BfSubscriptions() {
 			// request 默认弹错误 toast，这里只补控制台痕迹。
 			console.error('刷新订阅失败', cause)
 		} finally {
-			setRefreshingId(null)
+			setRefreshingIds((ids) => ids.filter((id) => id !== sub.id))
 		}
 	}
 
@@ -368,7 +377,7 @@ export function BfSubscriptions() {
 	}
 
 	const download = async (sub: Subscription) => {
-		if (savingId !== null || refreshingId !== null || playingId !== null) {
+		if (savingId !== null) {
 			return
 		}
 		if (!hasWails) {
@@ -387,17 +396,21 @@ export function BfSubscriptions() {
 	}
 
 	const copyLink = async (sub: Subscription) => {
+		if (copyingId !== null) return
+		setCopyingId(sub.id)
 		try {
 			await copyText(playlistUrl(sub.id))
 			markCopied(sub.id)
 		} catch (cause) {
 			console.error('复制 m3u 下载链接失败', cause)
 			toast.add({ type: 'error', title: '复制失败，请手动选中链接' })
+		} finally {
+			setCopyingId(null)
 		}
 	}
 
 	const play = async (sub: Subscription) => {
-		if (playingId !== null || refreshingId !== null || savingId !== null) {
+		if (playingId !== null) {
 			return
 		}
 		setPlayingId(sub.id)
@@ -435,7 +448,26 @@ export function BfSubscriptions() {
 	}
 
 	const handleDragEnd = (event: DragEndEvent) => {
-		lastDragEnd.current = Date.now()
+		// 只挡拖动指针松开后合成的链接跳转。新按下、键盘点击都不属于这次拖动。
+		const start = event.activatorEvent
+		const link =
+			start.target instanceof Element ? start.target.closest('a') : null
+		if (link && !(start instanceof KeyboardEvent)) {
+			const controller = new AbortController()
+			const options = { capture: true, signal: controller.signal }
+			window.addEventListener('pointerdown', () => controller.abort(), options)
+			window.addEventListener(
+				'click',
+				(click) => {
+					controller.abort()
+					if (click.detail > 0 && click.composedPath().includes(link)) {
+						click.preventDefault()
+						click.stopPropagation()
+					}
+				},
+				options,
+			)
+		}
 		if (!data || reordering) {
 			return
 		}
@@ -498,7 +530,7 @@ export function BfSubscriptions() {
 						spellCheck={false}
 						aria-label="暴风资源详情页链接"
 					/>
-					<Button type="submit" disabled={adding || url.trim() === ''}>
+					<Button type="submit" disabled={lockOrder || url.trim() === ''}>
 						{adding ? (
 							<>
 								<Loader2 className="animate-spin" />
@@ -522,7 +554,13 @@ export function BfSubscriptions() {
 				{listError ? (
 					<div className="flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
 						<span className="min-w-0 truncate">{listError}</span>
-						<Button variant="outline" size="sm" onClick={() => void mutate()}>
+						<Button
+							variant="outline"
+							size="sm"
+							disabled={isValidating}
+							onClick={() => void mutate()}
+						>
+							{isValidating && <Loader2 className="animate-spin" />}
 							重试
 						</Button>
 					</div>
@@ -552,15 +590,11 @@ export function BfSubscriptions() {
 										key={sub.id}
 										sub={sub}
 										now={now}
-										busy={
-											refreshingId !== null ||
-											savingId !== null ||
-											playingId !== null ||
-											reordering
-										}
-										refreshing={refreshingId === sub.id}
-										saving={savingId === sub.id}
-										playing={playingId === sub.id}
+										lockOrder={lockOrder}
+										refreshing={refreshingIds.includes(sub.id)}
+										savingId={savingId}
+										playingId={playingId}
+										copyingId={copyingId}
 										copied={copiedId === sub.id}
 										onRefresh={() => void refresh(sub)}
 										onDownload={() => void download(sub)}

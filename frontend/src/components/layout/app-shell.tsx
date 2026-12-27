@@ -125,6 +125,7 @@ export function AppShell() {
 				<AppHeader workspace={workspace} />
 				<div className="flex min-h-0 flex-1">
 					<AppSidebar
+						settingsOpen={settingsOpen}
 						onOpenSettings={openSettings}
 						onResizeStart={startResize}
 					/>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { SettingsGroup } from '@/components/settings/settings-group'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -10,6 +10,7 @@ export function ProfileSection() {
 	const name = useUserStore((s) => s.name)
 	const [draft, setDraft] = useState(name)
 	const [confirming, setConfirming] = useState(false)
+	const compositionEndedAt = useRef(-Infinity)
 
 	const trimmed = draft.trim()
 	const length = [...trimmed].length
@@ -79,10 +80,19 @@ export function ProfileSection() {
 								aria-label="昵称"
 								aria-invalid={invalid || undefined}
 								onChange={(event) => setDraft(event.target.value)}
-								onKeyDown={(event) => {
-									if (event.key === 'Enter' && !unchanged && !invalid) {
-										setConfirming(true)
-									}
+								onCompositionEnd={() => {
+									compositionEndedAt.current = performance.now()
+								}}
+								onKeyDown={({ key, nativeEvent }) => {
+									// WebKit 可能先结束组字，再送出选词回车。
+									if (
+										key !== 'Enter' ||
+										nativeEvent.isComposing ||
+										nativeEvent.keyCode === 229 ||
+										performance.now() - compositionEndedAt.current < 50
+									)
+										return
+									if (!unchanged && !invalid) setConfirming(true)
 								}}
 							/>
 							<Button

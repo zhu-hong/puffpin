@@ -662,7 +662,21 @@ export function mountSourceMenu(
 	})
 	// v10 的菜单会监听方向键/回车等按键，输入框需要自己截住，避免被当成菜单导航。
 	for (const field of [filter, manualInput]) {
-		field.addEventListener('keydown', (event) => event.stopPropagation())
+		field.addEventListener('keydown', (event) => {
+			event.stopPropagation()
+			if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229)
+				return
+			event.preventDefault()
+			if (mode === 'settings' && settings) {
+				settings.submenu
+					.querySelector<HTMLElement>('.media-menu-back-item')
+					?.click()
+				settings.item.focus()
+			} else if (controls) {
+				controls.menu.open = false
+				controls.trigger.focus()
+			}
+		})
 		field.addEventListener('pointerdown', (event) => event.stopPropagation())
 	}
 

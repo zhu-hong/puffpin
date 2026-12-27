@@ -156,7 +156,7 @@ function HTTPSQRCode({ url }: { url: string }) {
 		>
 			<span
 				aria-hidden="true"
-				className="pointer-events-none absolute -inset-1.5 rounded-[1.25rem] bg-primary/20 blur-md transition-colors motion-safe:animate-pulse group-hover:bg-primary/30"
+				className="pointer-events-none absolute -inset-1.5 rounded-[1.25rem] bg-primary/20 blur-md transition-colors group-hover:bg-primary/30"
 			/>
 			<span className="relative block rounded-xl border border-border bg-qr-background p-1.5 shadow-sm transition-[transform,box-shadow,border-color] duration-200 group-hover:-translate-y-0.5 group-hover:border-ring/50 group-hover:shadow-md motion-reduce:transition-none">
 				<QRCodeSVG

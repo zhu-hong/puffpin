@@ -178,7 +178,7 @@ export function KeyboardSheet({
 				className="mx-auto w-full max-w-md gap-0 rounded-t-xl p-0"
 				style={{
 					bottom: `${viewport.bottom}px`,
-					maxHeight: `calc(${viewport.height}px - 1rem)`,
+					maxHeight: `calc(${viewport.height}px - var(--sheet-inset, 1rem))`,
 				}}
 			>
 				<Scroller

@@ -378,7 +378,15 @@ html[data-radius="none"] {
 }
 
 html[data-sidebar-resizing="true"] [data-slot="sidebar-gap"],
-html[data-sidebar-resizing="true"] [data-slot="sidebar-container"] {
+html[data-sidebar-resizing="true"] [data-slot="sidebar-container"],
+html[data-sidebar-resizing="true"]
+	[data-slot="sidebar"]
+	:is(
+		.workspace-dock,
+		[data-slot="sidebar-group-label"],
+		[data-sidebar="menu-button"] span,
+		.workspace-nickname
+	) {
 	transition: none;
 }
 
@@ -410,8 +418,16 @@ html[data-sidebar-resizing="true"] [data-slot="sidebar-container"] {
 	height: auto;
 	border: 0;
 }
+.workspace [data-slot="sidebar"] {
+	--sidebar-duration: 220ms;
+	--label-fade: 130ms var(--workspace-ease) 45ms;
+}
+.workspace [data-collapsible="icon"] {
+	--sidebar-duration: 140ms;
+	--label-fade: 80ms var(--workspace-ease);
+}
 .workspace :is([data-slot="sidebar-container"], [data-slot="sidebar-gap"]) {
-	transition-duration: 220ms;
+	transition-duration: var(--sidebar-duration);
 	transition-timing-function: var(--workspace-ease);
 }
 .workspace [data-slot="sidebar-inner"] {
@@ -516,15 +532,11 @@ html[data-glass]:not(.dark) .chat-composer {
 .workspace-tools {
 	flex-shrink: 0;
 }
-.workspace-tools:has([aria-current="page"])::before {
-	content: "";
+.workspace-selection {
 	position: absolute;
 	z-index: -1;
 	pointer-events: none;
-	inset: 0 calc(var(--spacing) * 3) auto;
-	height: var(--selection-height);
-	transform: translateY(var(--selection-y));
-	transition: transform 180ms var(--workspace-ease);
+	inset: 0;
 	border-radius: var(--radius);
 	outline: 1px solid var(--workspace-hover);
 	background: var(--card);
@@ -548,16 +560,59 @@ html[data-glass]:not(.dark) .chat-composer {
 	color: var(--primary);
 	stroke-width: 2;
 }
-[data-collapsible="icon"] [data-sidebar="menu-button"] span {
-	display: none;
+/* 折叠时按钮仍铺满行，宽度交给侧栏控制，不让图标和底板先跳到终点。 */
+.workspace-tools [data-sidebar="menu-button"] {
+	min-width: 100%;
+	min-height: calc(var(--spacing) * 9);
+}
+.workspace [data-slot="sidebar-group-label"] {
+	overflow: hidden;
+	margin-top: 0;
+	transition:
+		height var(--sidebar-duration) var(--workspace-ease),
+		opacity var(--label-fade);
 }
 [data-collapsible="icon"] [data-slot="sidebar-group-label"] {
-	display: none;
+	height: 0;
+	opacity: 0;
+}
+.workspace-tools
+	[data-slot="sidebar-group"]
+	+ [data-slot="sidebar-group"]::before {
+	content: "";
+	position: absolute;
+	inset: 0 0 auto;
+	height: 1px;
+	background: var(--workspace-hover);
+	opacity: 0;
+	transition: opacity var(--sidebar-duration) var(--workspace-ease);
 }
 [data-collapsible="icon"]
+	.workspace-tools
 	[data-slot="sidebar-group"]
-	+ [data-slot="sidebar-group"] {
-	border-top: 1px solid var(--workspace-hover);
+	+ [data-slot="sidebar-group"]::before {
+	opacity: 1;
+}
+.workspace :is([data-sidebar="menu-button"] span, .workspace-nickname) {
+	transition:
+		opacity var(--label-fade),
+		translate var(--label-fade);
+}
+[data-collapsible="icon"]
+	:is([data-sidebar="menu-button"] span, .workspace-nickname) {
+	opacity: 0;
+	translate: calc(var(--spacing) * -1) 0;
+}
+.workspace-dock {
+	--dock-gap: calc(var(--spacing) * 9);
+	padding-right: var(--dock-gap);
+	transition:
+		padding-right var(--sidebar-duration) var(--workspace-ease),
+		padding-bottom var(--sidebar-duration) var(--workspace-ease);
+}
+[data-collapsible="icon"] .workspace-dock {
+	padding-right: 0;
+	padding-bottom: var(--dock-gap);
 }
 
 .workspace-icon,
@@ -584,10 +639,22 @@ html[data-glass]:not(.dark) .chat-composer {
 [data-sidebar="menu-button"]:active {
 	background: var(--workspace-line);
 }
+@media (hover: hover) {
+	[data-slot="button"]:hover {
+		transition-duration: 0s, 0s, 0s, 0s, 200ms;
+	}
+	:is(.workspace-icon, .chat-composer button, .workspace-options button):hover {
+		transition-duration: 0s, 0s, 200ms;
+	}
+}
 :is(
+	[data-slot="button"]:not(.w-full),
+	[data-slot="dialog-close"],
+	[data-slot="sheet-close"],
+	[data-slot="popover-trigger"],
 	.workspace-icon,
 	.chat-composer button,
-	[data-slot="sidebar-footer"] button,
+	[data-slot="sidebar-footer"] button:not(.w-full),
 	.workspace-options button
 ):not(:disabled):active {
 	scale: 0.97;
@@ -639,7 +706,42 @@ html[data-glass]:not(.dark) .chat-composer {
 .workspace-glass[data-slot="popover-content"][data-ending-style] {
 	transition-duration: 120ms;
 }
-.workspace-settings [data-slot="tabs-trigger"][data-active],
+.workspace-settings [data-slot="tabs-list"] {
+	position: relative;
+	isolation: isolate;
+}
+.settings-indicator {
+	position: absolute;
+	inset: 0 auto auto 0;
+	pointer-events: none;
+	width: var(--active-tab-width);
+	height: var(--active-tab-height);
+	transform: translate(var(--active-tab-left), var(--active-tab-top));
+	border-radius: var(--radius);
+	background: var(--card);
+	box-shadow: var(--shadow-sm);
+	transition:
+		transform 180ms var(--workspace-ease),
+		width 180ms var(--workspace-ease),
+		height 180ms var(--workspace-ease);
+}
+.workspace-settings [data-slot="tabs-trigger"] {
+	transition:
+		color 120ms var(--workspace-ease),
+		background-color 150ms var(--workspace-ease);
+}
+.workspace-settings
+	[data-slot="tabs-trigger"]:not([data-active]):is(:hover, :active) {
+	background: var(--workspace-hover);
+	transition-duration: 0s;
+}
+.workspace-settings [data-slot="tabs-trigger"][data-active] {
+	background: transparent;
+	border-color: transparent;
+	box-shadow: none;
+	color: var(--foreground);
+}
+.workspace-dock button[aria-expanded="true"],
 .workspace-options button[aria-pressed="true"] {
 	background: var(--card);
 	color: var(--foreground);
@@ -658,6 +760,24 @@ html[data-glass]:not(.dark) .chat-composer {
 	}
 }
 
+[data-slot="sheet-content"],
+[data-slot="sidebar"][data-mobile] {
+	transition:
+		opacity 210ms var(--workspace-ease),
+		translate 210ms var(--workspace-ease);
+}
+:is(
+	[data-slot="sheet-content"],
+	[data-slot="sidebar"][data-mobile],
+	[data-slot="sheet-overlay"]
+)[data-ending-style] {
+	transition-duration: 120ms;
+}
+/* 键盘弹出时从可视高度中扣除原生窗口顶栏。 */
+[data-slot="sheet-content"][data-window-inset] {
+	--sheet-inset: var(--bar-height);
+	max-height: calc(100dvh - var(--sheet-inset));
+}
 .chat-composer {
 	border-color: var(--workspace-line);
 	background: var(--card);
@@ -678,6 +798,13 @@ html[data-glass]:not(.dark) .chat-composer {
 }
 
 @media (max-width: 767px), (pointer: coarse) {
+	[data-slot="button"],
+	[data-slot="dialog-close"],
+	[data-slot="sheet-close"],
+	[data-slot="message-drag-handle"],
+	[data-slot="popover-trigger"],
+	[data-slot="input"],
+	[data-slot="slider"] > div,
 	.workspace-bar .workspace-icon,
 	[data-sidebar="menu-button"],
 	[data-slot="sidebar-footer"] button,
@@ -686,6 +813,29 @@ html[data-glass]:not(.dark) .chat-composer {
 	.workspace-settings [data-slot="tabs-trigger"] {
 		min-height: 2.75rem;
 		min-width: 2.75rem;
+	}
+	[data-slot="switch"]::after {
+		inset-block: calc((100% - 2.75rem) / 2);
+	}
+	.workspace-settings label:has([data-slot="switch"]) {
+		min-height: 2.75rem;
+	}
+	.workspace-dock {
+		--dock-gap: calc(var(--spacing) * 12);
+	}
+	.workspace-tools [data-sidebar="menu-button"] {
+		min-height: 2.75rem;
+	}
+	.workspace
+		[data-slot="sidebar"][data-state]
+		:is([data-slot="sidebar-group"], [data-slot="sidebar-footer"]) {
+		padding-inline: calc((var(--sidebar-width-icon) - 2.75rem) / 2);
+	}
+	.workspace [data-slot="sidebar-footer"] > div {
+		padding-inline: 0;
+	}
+	.workspace .workspace-dock > button:first-child {
+		padding-inline: calc(var(--spacing) * 2.5);
 	}
 	/* 标签本身被撑到 44px 触控高度，容器不再固定 32px，避免裁掉选中底板 */
 	.workspace-settings
@@ -699,13 +849,29 @@ html[data-glass]:not(.dark) .chat-composer {
 }
 @media (prefers-reduced-motion: reduce) {
 	.workspace *,
-	.workspace-tools::before,
+	[data-slot="sheet-content"],
+	[data-slot="sheet-content"] *,
+	[data-slot="sheet-overlay"],
+	[data-slot="tooltip-content"],
+	[data-slot="popover-content"],
+	[data-slot="popover-content"] *,
+	[data-slot="dialog-content"] *,
+	[data-slot="sidebar"][data-mobile] *,
+	[data-slot="toast"],
+	[data-slot="toast"] *,
+	.workspace-tools
+		[data-slot="sidebar-group"]
+		+ [data-slot="sidebar-group"]::before,
 	.workspace-glass,
 	.workspace-glass *,
 	[data-slot="sidebar"][data-mobile] {
 		transition: none !important;
 		animation: none !important;
 	}
+	[data-slot="button"]:active,
+	[data-slot="dialog-close"]:active,
+	[data-slot="sheet-close"]:active,
+	[data-slot="popover-trigger"]:active,
 	.workspace button:active,
 	.workspace-glass,
 	.workspace-options button:active {
