@@ -65,12 +65,7 @@ func show(window *application.WebviewWindow) {
 		window.UnMinimise()
 	}
 	if !windowIsVisible(window) {
-		// Hide the native window until the webview has presented a frame.
-		// orderOut tears down the on-screen surface, so showing it directly
-		// would flash an empty window for a frame or two.
-		startReveal(window)
 		window.Show()
-		finishReveal(window)
 	}
 	window.Focus()
 }
