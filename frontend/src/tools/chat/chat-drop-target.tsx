@@ -1,6 +1,7 @@
 import { Send, Upload } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { uploadChatFile } from '@/lib/chat-upload'
+import { isWails } from '@/lib/platform'
 import { ChatUploadConfirmDialog } from './chat-upload-confirm-dialog'
 import {
 	type ChatDragKind,
@@ -194,7 +195,8 @@ export function ChatDropTarget({
 				<div
 					data-slot="chat-drop-overlay"
 					aria-hidden="true"
-					className="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-background/80 p-3 backdrop-blur-[2px] animate-in fade-in-0 duration-150 motion-reduce:animate-none"
+					style={isWails ? { top: 'var(--bar-height)' } : undefined}
+					className="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-background/80 p-3 animate-in fade-in-0 duration-150 motion-reduce:animate-none"
 				>
 					<div className="absolute inset-3 rounded-4xl border-2 border-dashed border-primary/30" />
 					<div className="relative">

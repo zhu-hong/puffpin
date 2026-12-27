@@ -33,12 +33,13 @@ async function fetchFileCacheInfo(): Promise<FileCacheInfo> {
 export function CacheSection() {
 	const {
 		data: info,
+		error,
 		isLoading,
+		isValidating,
 		mutate,
 	} = useSWR<FileCacheInfo>(FILE_CACHE_INFO_KEY, fetchFileCacheInfo, {
 		onError: (cause) => {
 			console.error('读取上传缓存用量失败', cause)
-			toast.add({ type: 'error', title: errorMessage(cause) })
 		},
 	})
 	const [confirming, setConfirming] = useState(false)
@@ -64,10 +65,7 @@ export function CacheSection() {
 			const { ClearFileCache } = await loadFileService()
 			await ClearFileCache()
 			setConfirming(false)
-			await mutate().catch((cause) => {
-				// 读取失败已由 useSWR 的 onError 统一提示。
-				console.warn('清空上传缓存后读取用量失败', cause)
-			})
+			await mutate()
 		} catch (cause) {
 			console.error('清空上传缓存失败', cause)
 			toast.add({ type: 'error', title: errorMessage(cause) })
@@ -79,7 +77,24 @@ export function CacheSection() {
 	return (
 		<div className="flex flex-col gap-6">
 			<SettingsGroup title="上传缓存">
-				{isLoading ? (
+				{error ? (
+					<div className="flex items-center justify-between gap-2">
+						<p role="alert" className="text-sm text-destructive">
+							读取上传缓存用量失败
+						</p>
+						<Button
+							variant="outline"
+							size="sm"
+							disabled={isValidating}
+							onClick={() => void mutate()}
+						>
+							{isValidating && (
+								<Loader2 className="animate-spin motion-reduce:animate-none" />
+							)}
+							重试
+						</Button>
+					</div>
+				) : isLoading ? (
 					<div className="flex flex-col gap-2">
 						<Skeleton className="h-5 w-40" />
 						<Skeleton className="h-9 w-full" />
@@ -94,7 +109,7 @@ export function CacheSection() {
 						</div>
 					</div>
 				) : null}
-				{confirming ? (
+				{error ? null : confirming ? (
 					<div className="flex flex-col gap-3 rounded-lg border border-border p-3">
 						<p className="text-sm">清空后，已分享的文件将无法下载。</p>
 						<div className="flex justify-end gap-2">
@@ -102,6 +117,7 @@ export function CacheSection() {
 								type="button"
 								variant="outline"
 								size="sm"
+								autoFocus
 								disabled={clearing}
 								onClick={() => setConfirming(false)}
 							>

@@ -1,7 +1,7 @@
 import { ImageOff, Loader2 } from 'lucide-react'
 import { useEffect, useMemo } from 'react'
 import { PhotoSlider } from 'react-photo-view'
-import { isWailsMac } from '@/lib/platform'
+import { isWails } from '@/lib/platform'
 import { FileDownloadAction, FileDownloadStatus } from './file-download'
 import type { ImagePreviewItem } from './file-preview'
 
@@ -85,7 +85,7 @@ export function ChatImagePreview({
 			visible={visible}
 			index={visible ? activeIndex : 0}
 			loop={loop}
-			className={isWailsMac ? 'chat-image-preview-mac' : undefined}
+			className={isWails ? 'window-image-preview' : undefined}
 			onIndexChange={(index) => {
 				const next = items[index]
 				if (next) {

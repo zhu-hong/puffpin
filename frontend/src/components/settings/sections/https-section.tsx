@@ -17,8 +17,9 @@ const HTTPS_INFO_KEY = '/api/https'
 // HTTPS 入口和 CA 下载在 Wails 窗口和浏览器里都能看到：局域网设备正是从
 // HTTP 页面下载并信任 CA，之后才用 HTTPS 地址访问。
 export function HttpsSection() {
-	const { data, error, isLoading } = useSWR<HTTPSInfo>(HTTPS_INFO_KEY, () =>
-		request<HTTPSInfo>(HTTPS_INFO_KEY, undefined, { silent: true }),
+	const { data, error, isLoading, isValidating, mutate } = useSWR<HTTPSInfo>(
+		HTTPS_INFO_KEY,
+		() => request<HTTPSInfo>(HTTPS_INFO_KEY, undefined, { silent: true }),
 	)
 
 	const download = (caUrl: string) => {
@@ -27,13 +28,28 @@ export function HttpsSection() {
 
 	return (
 		<div className="flex flex-col gap-6">
-			{isLoading ? (
+			{error ? (
+				<div className="flex items-center justify-between gap-2">
+					<p role="alert" className="text-sm text-destructive">
+						读取 HTTPS 信息失败
+					</p>
+					<Button
+						variant="outline"
+						size="sm"
+						disabled={isValidating}
+						onClick={() => void mutate()}
+					>
+						{isValidating && (
+							<Loader2 className="animate-spin motion-reduce:animate-none" />
+						)}
+						重试
+					</Button>
+				</div>
+			) : isLoading ? (
 				<div className="flex flex-col gap-2">
 					<Skeleton className="h-5 w-40" />
 					<Skeleton className="h-9 w-full" />
 				</div>
-			) : error ? (
-				<p className="text-sm text-muted-foreground">读取 HTTPS 信息失败</p>
 			) : data ? (
 				<>
 					<SettingsGroup>

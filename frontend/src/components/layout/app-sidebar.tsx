@@ -27,6 +27,10 @@ type AppSidebarProps = {
 	settingsOpen: boolean
 	onOpenSettings: (sectionId?: string) => void
 	onResizeStart: (event: ReactPointerEvent) => void
+	width: number
+	minWidth: number
+	maxWidth: number
+	onWidthChange: (width: number) => void
 }
 
 function ToolLinks() {
@@ -125,6 +129,10 @@ export function AppSidebar({
 	settingsOpen,
 	onOpenSettings,
 	onResizeStart,
+	width,
+	minWidth,
+	maxWidth,
+	onWidthChange,
 }: AppSidebarProps) {
 	const { isMobile, open, setOpenMobile } = useSidebar()
 	return (
@@ -146,8 +154,42 @@ export function AppSidebar({
 					role="separator"
 					aria-orientation="vertical"
 					aria-label="调整侧栏宽度"
-					className="absolute inset-y-0 -right-1 z-30 w-2 cursor-col-resize touch-none select-none"
+					tabIndex={0}
+					aria-valuemin={minWidth}
+					aria-valuemax={maxWidth}
+					aria-valuenow={width}
+					aria-valuetext={`${width} 像素`}
+					className="absolute inset-y-0 -right-1 z-30 w-2 cursor-col-resize touch-none select-none focus-visible:bg-ring/30 focus-visible:outline-2 focus-visible:outline-ring"
 					onPointerDown={onResizeStart}
+					onKeyDown={(event) => {
+						if (
+							event.nativeEvent.isComposing ||
+							event.altKey ||
+							event.ctrlKey ||
+							event.metaKey
+						)
+							return
+						const step = event.shiftKey ? 1 : 8
+						let next: number
+						switch (event.key) {
+							case 'ArrowLeft':
+								next = Math.max(minWidth, width - step)
+								break
+							case 'ArrowRight':
+								next = Math.min(maxWidth, width + step)
+								break
+							case 'Home':
+								next = minWidth
+								break
+							case 'End':
+								next = maxWidth
+								break
+							default:
+								return
+						}
+						event.preventDefault()
+						onWidthChange(next)
+					}}
 				/>
 			)}
 		</Sidebar>

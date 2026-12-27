@@ -32,14 +32,8 @@ import {
 	RefreshCw,
 	Trash2,
 } from 'lucide-react'
-import {
-	type ComponentProps,
-	useCallback,
-	useEffect,
-	useEffectEvent,
-	useRef,
-	useState,
-} from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { PhotoSlider } from 'react-photo-view'
 import useSWR from 'swr'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -59,6 +53,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from '@/components/ui/toast'
 import { copyText } from '@/lib/clipboard'
+import { isWails } from '@/lib/platform'
 import { play as openPlayer } from '@/lib/player'
 import { formatRelativeTime, useRelativeTimeClock } from '@/lib/relative-time'
 import {
@@ -87,26 +82,8 @@ function formatTime(value: string): string {
 	)} ${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
-function ActionButton({
-	label,
-	children,
-	...props
-}: ComponentProps<typeof Button> & { label: string }) {
-	return (
-		<Button
-			type="button"
-			variant="ghost"
-			size="icon-sm"
-			className="pointer-coarse:size-11"
-			{...props}
-			aria-label={label}
-		>
-			{children}
-		</Button>
-	)
-}
-
 type RowProps = {
+	onPreview: (cover: string) => void
 	sub: Subscription
 	now: number
 	lockOrder: boolean
@@ -123,6 +100,7 @@ type RowProps = {
 }
 
 function SubscriptionRow({
+	onPreview,
 	sub,
 	now,
 	lockOrder,
@@ -180,9 +158,14 @@ function SubscriptionRow({
 				isDragging ? 'cursor-grabbing shadow-lg ring-2 ring-ring/40' : '',
 			].join(' ')}
 		>
-			<CardContent className="flex items-start gap-4">
-				<div className="flex aspect-2/3 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted text-muted-foreground sm:w-20">
-					{sub.cover && failedCover !== sub.cover ? (
+			<CardContent className="@container flex items-start gap-4">
+				{sub.cover && failedCover !== sub.cover ? (
+					<Button
+						variant="ghost"
+						aria-label={`预览《${sub.name}》封面`}
+						className="h-24 w-16 cursor-zoom-in overflow-hidden rounded-md border-0 bg-muted p-0"
+						onClick={() => onPreview(sub.cover)}
+					>
 						<img
 							src={sub.cover}
 							alt=""
@@ -192,63 +175,65 @@ function SubscriptionRow({
 							className="size-full object-cover"
 							onError={() => setFailedCover(sub.cover)}
 						/>
-					) : (
+					</Button>
+				) : (
+					<div className="flex h-24 w-16 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
 						<Film aria-hidden="true" />
-					)}
-				</div>
-				<div className="grid min-w-0 flex-1 items-center gap-1 self-stretch sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-3">
-					<span className="truncate font-medium" title={sub.name}>
-						{sub.name}
-					</span>
-					<span className="text-sm text-muted-foreground tabular-nums sm:col-start-1 sm:row-start-2">
-						{sub.episodeCount} 个条目
-					</span>
-					<span
-						className="text-xs text-muted-foreground tabular-nums sm:col-start-1 sm:row-start-3"
-						title={formatTime(sub.syncedAt)}
-					>
-						本地更新于 {formatRelativeTime(sub.syncedAt, now)}
-					</span>
-					<div className="flex flex-wrap gap-1 sm:col-start-2 sm:row-start-1 sm:justify-self-end">
-						<ActionButton
-							label="播放"
+					</div>
+				)}
+				<div className="flex min-w-0 flex-1 flex-col justify-center gap-2 self-stretch @md:flex-row @md:items-center @md:gap-4">
+					<div className="flex min-w-0 flex-1 flex-col gap-1.5">
+						<div className="flex items-center gap-2">
+							<span
+								className="line-clamp-2 min-w-0 text-base font-semibold leading-snug wrap-anywhere"
+								title={sub.name}
+							>
+								{sub.name}
+							</span>
+							{pending && (
+								<Button
+									size="xs"
+									variant="ghost"
+									className="bg-status-online/10 text-status-online hover:bg-status-online/20 hover:text-status-online"
+									disabled={busy || lockOrder}
+									onClick={onRefresh}
+								>
+									{refreshing ? <Loader2 className="animate-spin" /> : null}
+									{refreshing ? '更新中' : '有更新'}
+								</Button>
+							)}
+						</div>
+						<span className="text-muted-foreground tabular-nums">
+							{sub.episodeCount} 个条目
+						</span>
+						<span
+							className="text-xs text-muted-foreground tabular-nums"
+							title={formatTime(sub.syncedAt)}
+						>
+							同步于 {formatRelativeTime(sub.syncedAt, now)}
+						</span>
+					</div>
+					<div className="flex items-center gap-2">
+						<Button
+							variant="ghost"
+							className="min-w-20 bg-primary/10 text-link hover:bg-primary/20 hover:text-link"
 							disabled={busy || playingId !== null}
 							onClick={onPlay}
 						>
-							{playing ? <Loader2 className="animate-spin" /> : <Play />}
-						</ActionButton>
-						<ActionButton
-							label="下载"
-							disabled={busy || savingId !== null}
-							onClick={onDownload}
-						>
-							{saving ? <Loader2 className="animate-spin" /> : <Download />}
-						</ActionButton>
-						<ActionButton
-							label={copied ? '已复制' : '复制下载链接'}
-							disabled={copyingId !== null}
-							onClick={onCopy}
-						>
-							{copying ? (
-								<Loader2 className="animate-spin" />
-							) : copied ? (
-								<Check />
+							{playing ? (
+								<Loader2 data-icon="inline-start" className="animate-spin" />
 							) : (
-								<Copy />
+								<Play data-icon="inline-start" fill="currentColor" />
 							)}
-						</ActionButton>
+							播放
+						</Button>
 						<Popover open={menu} onOpenChange={setMenu}>
 							<PopoverTrigger
 								render={
-									<Button
-										variant="ghost"
-										size="icon-sm"
-										className="pointer-coarse:size-11"
-										aria-label="更多操作"
-									/>
+									<Button variant="ghost" size="icon" aria-label="更多操作" />
 								}
 							>
-								{refreshing && !pending ? (
+								{saving || copying || (refreshing && !pending) ? (
 									<Loader2 className="animate-spin" />
 								) : (
 									<Ellipsis />
@@ -256,58 +241,66 @@ function SubscriptionRow({
 							</PopoverTrigger>
 							<PopoverContent
 								align="end"
-								className="w-36 gap-1 p-1"
+								className="w-44 gap-1 p-1"
 								aria-label="订阅操作"
 							>
 								<Button
 									variant="ghost"
-									className="justify-start pointer-coarse:h-11"
+									className="justify-start"
 									disabled={busy || lockOrder}
 									onClick={() => {
 										setMenu(false)
 										onRefresh()
 									}}
 								>
-									<RefreshCw />
-									强制刷新
+									<RefreshCw data-icon="inline-start" />
+									更新订阅
 								</Button>
 								<Button
 									variant="ghost"
-									className="justify-start text-destructive pointer-coarse:h-11"
+									className="justify-start"
+									disabled={busy || savingId !== null}
+									onClick={() => {
+										setMenu(false)
+										onDownload()
+									}}
+								>
+									<Download data-icon="inline-start" />
+									下载
+								</Button>
+								<Button
+									variant="ghost"
+									className="justify-start"
+									disabled={copyingId !== null}
+									onClick={onCopy}
+								>
+									{copying ? (
+										<Loader2
+											data-icon="inline-start"
+											className="animate-spin"
+										/>
+									) : copied ? (
+										<Check data-icon="inline-start" />
+									) : (
+										<Copy data-icon="inline-start" />
+									)}
+									{copied ? '已复制' : '复制下载链接'}
+								</Button>
+								<Button
+									variant="ghost"
+									className="justify-start text-destructive"
 									disabled={busy || copying || lockOrder}
 									onClick={() => {
 										setMenu(false)
 										onDelete()
 									}}
 								>
-									<Trash2 />
+									<Trash2 data-icon="inline-start" />
 									删除
 								</Button>
 							</PopoverContent>
 						</Popover>
 					</div>
-					{sub.updateAvailableAt !== null && (
-						<div className="flex flex-wrap items-center gap-2 sm:col-start-2 sm:row-start-3 sm:justify-self-end">
-							<span
-								className="text-xs text-muted-foreground tabular-nums"
-								title={formatTime(sub.updateAvailableAt)}
-							>
-								官方 {formatRelativeTime(sub.updateAvailableAt, now)}更新
-							</span>
-							<Button
-								size="sm"
-								className="pointer-coarse:h-11"
-								disabled={busy || lockOrder}
-								onClick={onRefresh}
-							>
-								<RefreshCw
-									data-icon="inline-start"
-									className={refreshing ? 'animate-spin' : undefined}
-								/>
-								{refreshing ? '更新中' : '有更新'}
-							</Button>
-						</div>
-					)}
 				</div>
 			</CardContent>
 		</Card>
@@ -318,12 +311,14 @@ export function BfSubscriptions() {
 	const { data, error, isLoading, isValidating, mutate } = useSWR<
 		Subscription[]
 	>(subscriptionsPath, () => listSubscriptions())
+	const [preview, setPreview] = useState('')
 	const [url, setUrl] = useState('')
 	const [adding, setAdding] = useState(false)
 	const [addError, setAddError] = useState<string | null>(null)
 
 	const [refreshingIds, setRefreshingIds] = useState<number[]>([])
 	const [copyingId, setCopyingId] = useState<number | null>(null)
+	const [manualLink, setManualLink] = useState('')
 
 	const [playingId, setPlayingId] = useState<number | null>(null)
 
@@ -471,13 +466,14 @@ export function BfSubscriptions() {
 
 	const copyLink = async (sub: Subscription) => {
 		if (copyingId !== null) return
+		const link = playlistUrl(sub.id)
 		setCopyingId(sub.id)
 		try {
-			await copyText(playlistUrl(sub.id))
+			await copyText(link)
 			markCopied(sub.id)
 		} catch (cause) {
 			console.error('复制 m3u 下载链接失败', cause)
-			toast.add({ type: 'error', title: '复制失败，请手动选中链接' })
+			setManualLink(link)
 		} finally {
 			setCopyingId(null)
 		}
@@ -568,6 +564,21 @@ export function BfSubscriptions() {
 
 	return (
 		<>
+			<PhotoSlider
+				visible={Boolean(preview)}
+				images={preview ? [{ key: preview, src: preview }] : []}
+				className={isWails ? 'window-image-preview' : undefined}
+				onClose={() => setPreview('')}
+				loadingElement={
+					<Loader2
+						aria-label="封面加载中"
+						className="animate-spin text-overlay-foreground motion-reduce:animate-none"
+					/>
+				}
+				brokenElement={
+					<span className="text-overlay-foreground">封面无法加载</span>
+				}
+			/>
 			<div className="flex flex-col gap-4">
 				<form
 					className="flex gap-2"
@@ -614,7 +625,6 @@ export function BfSubscriptions() {
 						<Button
 							size="sm"
 							variant="outline"
-							className="pointer-coarse:h-11"
 							disabled={batchBusy || !canCheck}
 							onClick={() => void sync('check')}
 						>
@@ -625,7 +635,6 @@ export function BfSubscriptions() {
 							<Button
 								size="sm"
 								variant="secondary"
-								className="pointer-coarse:h-11"
 								disabled={batchBusy}
 								onClick={() => void sync('refresh')}
 							>
@@ -653,7 +662,7 @@ export function BfSubscriptions() {
 				{isLoading && !data ? (
 					<div className="flex flex-col gap-2">
 						{Array.from({ length: 3 }, (_, index) => (
-							<Skeleton key={index} className="h-24 w-full" />
+							<Skeleton key={index} className="h-30 w-full" />
 						))}
 					</div>
 				) : data && data.length > 0 ? (
@@ -673,6 +682,7 @@ export function BfSubscriptions() {
 									<SubscriptionRow
 										key={sub.id}
 										sub={sub}
+										onPreview={setPreview}
 										now={now}
 										lockOrder={lockOrder}
 										refreshing={
@@ -701,16 +711,37 @@ export function BfSubscriptions() {
 			</div>
 
 			<Dialog
-				open={deleting !== null}
+				open={Boolean(manualLink)}
 				onOpenChange={(open) => {
-					if (!open) {
-						setDeleting(null)
-					}
+					if (!open) setManualLink('')
 				}}
 			>
 				<DialogContent>
 					<DialogHeader>
-						<DialogTitle>删除订阅？</DialogTitle>
+						<DialogTitle>复制失败，请手动复制链接</DialogTitle>
+					</DialogHeader>
+					<Input
+						readOnly
+						aria-label="下载链接"
+						value={manualLink}
+						onFocus={(event) => event.currentTarget.select()}
+					/>
+				</DialogContent>
+			</Dialog>
+
+			<Dialog
+				open={deleting !== null}
+				onOpenChange={(open) => {
+					if (!open && !deletingBusy) {
+						setDeleting(null)
+					}
+				}}
+			>
+				<DialogContent showCloseButton={!deletingBusy} aria-busy={deletingBusy}>
+					<DialogHeader>
+						<DialogTitle className="wrap-anywhere pr-8">
+							删除订阅「{deleting?.name}」？
+						</DialogTitle>
 					</DialogHeader>
 					<DialogFooter>
 						<Button

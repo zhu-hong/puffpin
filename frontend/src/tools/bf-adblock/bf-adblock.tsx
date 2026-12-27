@@ -27,7 +27,8 @@ export function BfAdBlock() {
 	const [result, setResult] = useState<AnalyseResult | null>(null)
 	const [error, setError] = useState<string | null>(null)
 	const [copying, setCopying] = useState(false)
-	const [copied, setCopied] = useState(false)
+	const [copiedResult, setCopiedResult] = useState<AnalyseResult | null>(null)
+	const copied = result !== null && copiedResult === result
 	const [playing, setPlaying] = useState(false)
 	const copiedTimer = useRef<number | null>(null)
 
@@ -40,12 +41,12 @@ export function BfAdBlock() {
 	}, [])
 
 	// 复制成功的反馈放在按钮图标上，不用 toast。
-	const markCopied = () => {
-		setCopied(true)
+	const markCopied = (source: AnalyseResult) => {
+		setCopiedResult(source)
 		if (copiedTimer.current !== null) {
 			window.clearTimeout(copiedTimer.current)
 		}
-		copiedTimer.current = window.setTimeout(() => setCopied(false), 1500)
+		copiedTimer.current = window.setTimeout(() => setCopiedResult(null), 1500)
 	}
 
 	const analyse = async () => {
@@ -72,7 +73,7 @@ export function BfAdBlock() {
 		setCopying(true)
 		try {
 			await copyText(result.playUrl)
-			markCopied()
+			markCopied(result)
 		} catch (cause) {
 			console.error('复制播放地址失败', cause)
 			toast.add({ type: 'error', title: '复制失败，请手动选中地址' })
@@ -107,7 +108,12 @@ export function BfAdBlock() {
 			>
 				<Input
 					value={url}
-					onChange={(event) => setUrl(event.target.value)}
+					onChange={(event) => {
+						setUrl(event.target.value)
+						setResult(null)
+						setCopiedResult(null)
+						setError(null)
+					}}
 					placeholder="https://…/index.m3u8"
 					disabled={loading}
 					spellCheck={false}

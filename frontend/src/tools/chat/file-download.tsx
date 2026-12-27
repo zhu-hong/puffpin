@@ -1,7 +1,7 @@
 import { cn } from 'cn'
 import { CircleCheck, Download, Loader2, RotateCw, X } from 'lucide-react'
 import { useState } from 'react'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { formatBytes } from '@/lib/bytes'
 import type { ChatFile } from '@/lib/chat'
@@ -34,19 +34,16 @@ export function FileDownloadAction({
 
 	if (!isWails) {
 		return (
-			<a
-				href={file.url}
-				target="_blank"
-				rel="noopener noreferrer"
+			<Button
+				nativeButton={false}
+				render={<a href={file.url} target="_blank" rel="noopener noreferrer" />}
+				variant="ghost"
+				size="icon-sm"
 				aria-label={`下载：${file.name}`}
-				className={cn(
-					buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
-					fileActionClass,
-					className,
-				)}
+				className={cn(fileActionClass, className)}
 			>
 				<Download aria-hidden="true" />
-			</a>
+			</Button>
 		)
 	}
 

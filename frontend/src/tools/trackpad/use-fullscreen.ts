@@ -19,7 +19,7 @@ async function exitWindowFullscreen(): Promise<void> {
 	}
 }
 
-export function useTouchpadFullscreen(): {
+export function useTouchpadFullscreen(panelOpen: boolean): {
 	fullscreen: boolean
 	toggleFullscreen: () => void
 } {
@@ -89,6 +89,29 @@ export function useTouchpadFullscreen(): {
 			}
 		}
 	}, [setMode])
+
+	useEffect(() => {
+		if (!fullscreen || panelOpen) return
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (
+				event.key !== 'Escape' ||
+				event.defaultPrevented ||
+				event.isComposing ||
+				event.keyCode === 229
+			)
+				return
+			if (
+				document.fullscreenElement ||
+				enteredBrowserRef.current ||
+				enteredNativeRef.current
+			)
+				return
+			event.preventDefault()
+			setMode(false)
+		}
+		window.addEventListener('keydown', onKeyDown)
+		return () => window.removeEventListener('keydown', onKeyDown)
+	}, [fullscreen, panelOpen, setMode])
 
 	const enterBrowserFullscreen = async () => {
 		if (

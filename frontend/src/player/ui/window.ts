@@ -204,7 +204,8 @@ export async function mountFullscreenButton(root: ShadowRoot): Promise<void> {
 
 	// 皮肤原来的 f 热键和中间双击已经移除，这里用同一个开关补回来。
 	document.addEventListener('keydown', (event) => {
-		if (event.defaultPrevented) return
+		if (event.defaultPrevented || event.isComposing || event.keyCode === 229)
+			return
 		if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
 		if (event.key !== 'f' && event.key !== 'F') return
 

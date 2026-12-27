@@ -797,19 +797,52 @@ html[data-glass]:not(.dark) .chat-composer {
 	background-size: calc(var(--spacing) * 5) calc(var(--spacing) * 5);
 }
 
-@media (max-width: 767px), (pointer: coarse) {
-	[data-slot="button"],
-	[data-slot="dialog-close"],
-	[data-slot="sheet-close"],
-	[data-slot="message-drag-handle"],
-	[data-slot="popover-trigger"],
+@media (any-pointer: coarse) {
+	/* 按钮外留出独立热区；定位、外边距等显式布局仍由组件决定。 */
+	@layer base {
+		[data-button-size] {
+			position: relative;
+			--hit-space: calc(var(--spacing) * 1.5);
+			margin-block: var(--hit-space);
+		}
+		[data-button-size$="xs"] {
+			--hit-space: calc(var(--spacing) * 2.5);
+		}
+		[data-button-size$="sm"] {
+			--hit-space: calc(var(--spacing) * 2);
+		}
+		[data-button-size$="lg"],
+		.workspace-bar .workspace-icon,
+		.chat-composer [data-button-size="icon"] {
+			--hit-space: var(--spacing);
+		}
+		[data-button-size^="icon"] {
+			margin-inline: var(--hit-space);
+		}
+		[data-button-size]:not([data-button-size^="icon"]) {
+			min-width: 2.75rem;
+		}
+		[data-button-size]::before {
+			content: "";
+			position: absolute;
+			width: max(100%, 2.75rem);
+			height: max(100%, 2.75rem);
+			left: 50%;
+			top: 50%;
+			translate: -50% -50%;
+		}
+	}
+
+	/* 海报本身已足够大，菜单项整行可点。 */
+	[data-button-size]:has(> img),
+	[data-slot="popover-content"] > [data-button-size] {
+		margin: 0;
+	}
+	[data-slot="popover-content"] > [data-button-size],
 	[data-slot="input"],
 	[data-slot="slider"] > div,
-	.workspace-bar .workspace-icon,
 	[data-sidebar="menu-button"],
-	[data-slot="sidebar-footer"] button,
-	.workspace-options button,
-	.chat-composer button,
+	[data-slot="sidebar-footer"] button:not([data-button-size]),
 	.workspace-settings [data-slot="tabs-trigger"] {
 		min-height: 2.75rem;
 		min-width: 2.75rem;
@@ -1068,10 +1101,15 @@ html[data-glass]:not(.dark) .chat-composer {
 	);
 }
 
-/* Wails macOS 的交通灯在窗口左上角，灯箱顶栏的留白和高度与 AppHeader 对齐。 */
-.chat-image-preview-mac .PhotoView-Slider__BannerWrap {
-	height: 56px;
-	padding-left: 80px;
+.PhotoView-Portal.window-image-preview {
+	top: var(--bar-height);
+	height: calc(100% - var(--bar-height));
+}
+/* 灯箱按 innerHeight 排图，等比缩到顶栏下方，避免竖图底部被裁掉。 */
+.window-image-preview .PhotoView__PhotoWrap {
+	height: 100dvh;
+	transform-origin: top center;
+	scale: tan(atan2(100dvh - var(--bar-height), 100dvh));
 }
 
 @media (prefers-reduced-motion: reduce) {

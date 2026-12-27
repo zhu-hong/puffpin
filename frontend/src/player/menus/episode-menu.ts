@@ -214,14 +214,15 @@ export function mountEpisodeMenu(
 		hint.hidden = hint.textContent === ''
 	}
 
+	const applyFilter = () => {
+		renderTimer = null
+		content.scrollTop = 0
+		render()
+	}
+
 	const queueRender = () => {
 		if (renderTimer !== null) window.clearTimeout(renderTimer)
-		renderTimer = window.setTimeout(() => {
-			renderTimer = null
-			// 过滤结果从顶部看起；滚动容器是 v10 的菜单内容。
-			content.scrollTop = 0
-			render()
-		}, 80)
+		renderTimer = window.setTimeout(applyFilter, 80)
 	}
 
 	search.addEventListener('compositionstart', () => {
@@ -238,7 +239,7 @@ export function mountEpisodeMenu(
 	// v10 的菜单会把字母键当 typeahead、把方向键当菜单导航并 preventDefault，
 	// 不拦住就没法在输入框里输入。上下键自己处理，直接把焦点送进可见列表。
 	search.addEventListener('keydown', (event) => {
-		if (event.isComposing) {
+		if (composing || event.isComposing || event.keyCode === 229) {
 			event.stopPropagation()
 			return
 		}
@@ -247,6 +248,16 @@ export function mountEpisodeMenu(
 			menu.open = false
 			trigger.focus()
 			return
+		}
+		// 键盘操作不能选中防抖前的旧结果。
+		if (
+			renderTimer !== null &&
+			(event.key === 'Enter' ||
+				event.key === 'ArrowDown' ||
+				event.key === 'ArrowUp')
+		) {
+			window.clearTimeout(renderTimer)
+			applyFilter()
 		}
 		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 			event.preventDefault()

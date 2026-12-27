@@ -68,7 +68,9 @@ export function Touchpad({ onPermissionLost, onUnsupported }: TouchpadProps) {
 	const [keyboardOpen, setKeyboardOpen] = useState(false)
 	const [rechecking, setRechecking] = useState(false)
 	const [recheckError, setRecheckError] = useState<string>()
-	const { fullscreen, toggleFullscreen } = useTouchpadFullscreen()
+	const { fullscreen, toggleFullscreen } = useTouchpadFullscreen(
+		keyboardOpen || settingsOpen,
+	)
 	const glowPalette = useGlowPalette()
 
 	const padRef = useRef<HTMLDivElement>(null)

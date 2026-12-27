@@ -2,7 +2,7 @@ import { cn } from 'cn'
 import { ExternalLink, Eye, Loader2 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { Bubble, BubbleContent } from '@/components/ui/bubble'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { formatBytes } from '@/lib/bytes'
 import type { ChatFile } from '@/lib/chat'
 import { openExternal } from '@/lib/open-external'
@@ -129,19 +129,23 @@ export function FileDocumentBubble({
 										)}
 									</Button>
 								) : (
-									<a
-										href={previewURL}
-										target="_blank"
-										rel="noopener noreferrer"
+									<Button
+										nativeButton={false}
+										render={
+											<a
+												href={previewURL}
+												target="_blank"
+												rel="noopener noreferrer"
+											/>
+										}
+										variant="ghost"
+										size="icon-sm"
 										aria-label={`在浏览器中打开：${file.name}`}
 										title="在浏览器中打开"
-										className={cn(
-											buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
-											fileActionClass,
-										)}
+										className={fileActionClass}
 									>
 										<ExternalLink aria-hidden="true" />
-									</a>
+									</Button>
 								))}
 							<FileDownloadAction file={file} own={own} />
 						</div>

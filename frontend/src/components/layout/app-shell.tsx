@@ -128,6 +128,10 @@ export function AppShell() {
 						settingsOpen={settingsOpen}
 						onOpenSettings={openSettings}
 						onResizeStart={startResize}
+						width={sidebarWidth}
+						minWidth={MIN_SIDEBAR_WIDTH}
+						maxWidth={MAX_SIDEBAR_WIDTH}
+						onWidthChange={setSidebarWidth}
 					/>
 					{/* 毛玻璃时外层容器铺满含外边距的区域并带圆角，SidebarInset 仍用原来的
 					    m-2 留白，这样四周不会露出一圈直角背景框。 */}
