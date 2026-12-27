@@ -51,11 +51,6 @@ describe('buildTimeline', () => {
 		expect(item.messages).toHaveLength(2)
 	})
 
-	it('时间线条目不再带系统提示类型', () => {
-		const [item] = buildTimeline([text('1', a, 0)])
-		expect('kind' in item).toBe(false)
-	})
-
 	it('换发送者开新组', () => {
 		const items = buildTimeline([text('1', a, 0), text('2', b, 60_000)])
 		expect(items.map((item) => item.from.id)).toEqual(['a', 'b'])

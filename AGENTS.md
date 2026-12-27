@@ -10,10 +10,11 @@ Wails v3 + Go，React 19 + TS + Vite + Tailwind v4 + shadcn/ui（Base UI）。�
 wails3 dev                      # 开发窗口 bin/puffpin.dev.app，Vite 端口 9245
 ```
 
-- Go 检查：`wails3 task check`（`go vet` 和 `go test`，macOS 带最低系统版本参数）。
-- 前端代码改完运行 `pnpm --dir frontend format`，提交前再确认一次。该命令会写回文件；Biome 配置在 `frontend/biome.json`，只做格式化，未启用 linter。
-- 前端检查：`pnpm --dir frontend typecheck && pnpm --dir frontend test && pnpm --dir frontend build`。
-- 新增或修改 `/api` 路由，必须同步更新 [api/protocol_test.go](api/protocol_test.go) 的 `apiEndpoints`，并运行 `go test ./api`。
+- 日常只测试改动模块和受影响的调用方。改公共工具或共享组件时，检查哪些模块依赖它；影响范围不明确时扩大测试范围。相关代码、依赖和配置没变，不重复跑已通过的检查。
+- Go 按包运行 `go test <包路径...>`，前端按文件运行 `pnpm --dir frontend test <测试文件路径...>`。只整理测试时，运行涉及的 Go 包或前端测试文件。只改样式时，验证受影响的界面，不跑无关单测。
+- 前端代码改完运行 `pnpm --dir frontend format` 和 `pnpm --dir frontend typecheck`，提交前再确认格式。格式化会写回文件；Biome 配置在 `frontend/biome.json`，未启用 linter。
+- 升级依赖、修改构建配置、调整架构后，以及正式发布前，运行全量检查：Go 用 `wails3 task check`（`go vet` 和 `go test`，macOS 带最低系统版本参数），前端用 `pnpm --dir frontend typecheck && pnpm --dir frontend test && pnpm --dir frontend build`。
+- 修改 HTTP 接口时，测试对应业务模块，并运行 `go test ./api` 覆盖接口和协议。新增或修改 `/api` 路由时，必须同步更新 [api/protocol_test.go](api/protocol_test.go) 的 `apiEndpoints`。
 - 涉及平台或交互时，必须分别验证 macOS 窗口、Windows 窗口和普通浏览器的交互及降级路径，不能只验当前系统。
 - lint、类型检查、构建、测试、控制台和框架输出中的 warning 一律按错误处理，提交前清零。不得忽略、跳过或改配置绕过。
 

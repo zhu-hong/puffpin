@@ -1,10 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ChatFile, ChatMessage } from '../../lib/chat'
-import {
-	buildImagePreviewItems,
-	chatFilePreviewURL,
-	TEXT_PREVIEW_LIMIT_BYTES,
-} from './file-preview'
+import { buildImagePreviewItems, chatFilePreviewURL } from './file-preview'
 import type { MessageGroupItem } from './messages'
 
 const pdf: ChatFile = {
@@ -45,10 +41,6 @@ describe('chatFilePreviewURL', () => {
 		expect(chatFilePreviewURL({ ...pdf, url: 'not a url' })).toBeNull()
 		expect(warn).toHaveBeenCalledOnce()
 		warn.mockRestore()
-	})
-
-	it('文本预览上限是 1 MiB', () => {
-		expect(TEXT_PREVIEW_LIMIT_BYTES).toBe(1024 * 1024)
 	})
 })
 

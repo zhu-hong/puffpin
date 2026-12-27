@@ -423,25 +423,6 @@ func TestAPIEndpointProtocolCoverage(t *testing.T) {
 	}
 }
 
-// A panicking handler must still answer with the protocol envelope: gin's
-// default recovery writes an empty 500 body, which the frontend can only
-// report as a generic protocol error.
-func TestRecoveryReturnsInternalEnvelope(t *testing.T) {
-	engine := gin.New()
-	engine.Use(recoveryMiddleware(io.Discard))
-	engine.GET("/boom", func(*gin.Context) { panic("boom") })
-
-	rec := httptest.NewRecorder()
-	engine.ServeHTTP(rec, newTestRequest(http.MethodGet, "/boom", nil))
-
-	if rec.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want %d", rec.Code, http.StatusInternalServerError)
-	}
-	if got := decodeError(t, rec).Code; got != CodeInternal {
-		t.Fatalf("code = %q, want %q", got, CodeInternal)
-	}
-}
-
 // protocolCodes lists every server-side code the protocol defines. A constant
 // nobody can trigger is a contract without an implementation.
 var protocolCodes = []string{
@@ -680,6 +661,9 @@ func TestEveryProtocolCodeIsProduced(t *testing.T) {
 	panicEngine.GET("/boom", func(*gin.Context) { panic("boom") })
 	panicRec := httptest.NewRecorder()
 	panicEngine.ServeHTTP(panicRec, newTestRequest(http.MethodGet, "/boom", nil))
+	if panicRec.Code != http.StatusInternalServerError {
+		t.Errorf("panic status = %d, want %d", panicRec.Code, http.StatusInternalServerError)
+	}
 	if got := decodeError(t, panicRec).Code; got != CodeInternal {
 		t.Errorf("panic produced %q, want %q", got, CodeInternal)
 	}
