@@ -96,19 +96,6 @@ type apiProbe struct {
 var apiEndpoints = []apiProbe{
 	{
 		method:      http.MethodGet,
-		path:        func(string) string { return "/api/bf/speed" },
-		want:        "json",
-		skipFailure: true,
-	},
-	{
-		method:      http.MethodPost,
-		path:        func(string) string { return "/api/bf/speed/10" },
-		route:       "/api/bf/speed/:id",
-		failurePath: "/api/bf/speed/11",
-		want:        "json",
-	},
-	{
-		method:      http.MethodGet,
 		path:        func(string) string { return "/api/https" },
 		want:        "json",
 		skipFailure: true,

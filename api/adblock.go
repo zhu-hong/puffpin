@@ -16,7 +16,6 @@ import (
 
 // Deps are the usecases the HTTP routes call. The composition root fills them.
 type Deps struct {
-	LineSpeed     lineMeasurer
 	AdBlock       *adblock.Service
 	Subscriptions *subscription.Service
 	Chat          *chat.Hub
