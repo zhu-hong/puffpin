@@ -1,4 +1,4 @@
-import { parseTrackpadFrame } from './frames'
+import { type ControlState, parseTrackpadFrame } from './frames'
 
 export type TrackpadMouseButton = 'left' | 'right'
 export type TrackpadKey = 'enter' | 'backspace'
@@ -17,7 +17,7 @@ export type TrackpadCommand =
 	| { type: 'ping' }
 
 export type TrackpadConnectionState =
-	'connecting' | 'open' | 'reconnecting' | 'controlled' | 'closed'
+	'connecting' | 'open' | 'reconnecting' | 'closed'
 
 export type TrackpadConnectionError = {
 	code: string
@@ -36,6 +36,8 @@ export class TrackpadRequestError extends Error {
 
 export type TrackpadConnectionSnapshot = {
 	state: TrackpadConnectionState
+	control?: ControlState
+	acquiring?: boolean
 	error?: TrackpadConnectionError
 }
 
@@ -60,6 +62,7 @@ export type TrackpadConnection = {
 	sendKey(key: TrackpadKey): Promise<void>
 	reconnect(): void
 	takeover(): void
+	setActive(active: boolean): void
 	close(): void
 	snapshot(): TrackpadConnectionSnapshot
 	subscribeAwake(listener: () => void): () => void
@@ -75,9 +78,7 @@ const RETRY_FACTOR = 1.7
 const HEARTBEAT_INTERVAL_MS = 15000
 const HEARTBEAT_MISSED_LIMIT = 2
 
-const CLOSE_REPLACED = 4003
 const CLOSE_PERMISSION = 4004
-const CLOSE_CONTROLLED = 4005
 const CLOSE_INPUT_FAILED = 1011
 const CLOSE_POLICY = 1008
 
@@ -95,18 +96,8 @@ function defaultCreateSocket(url: string): TrackpadSocketLike {
 	return new WebSocket(url) as unknown as TrackpadSocketLike
 }
 
-function takeoverURL(url: string): string {
-	const separator = url.includes('?') ? '&' : '?'
-	return `${url}${separator}takeover=1`
-}
-
 function terminalError(code: number): TrackpadConnectionError | null {
 	switch (code) {
-		case CLOSE_REPLACED:
-			return {
-				code: 'trackpad_replaced',
-				message: '触摸板已被其他设备接管',
-			}
 		case CLOSE_PERMISSION:
 			return {
 				code: 'trackpad_permission_required',
@@ -148,9 +139,7 @@ export function createTrackpadConnection(
 	let retryTimer: ReturnType<typeof setTimeout> | null = null
 	let heartbeatTimer: ReturnType<typeof setInterval> | null = null
 	let missedPongs = 0
-	let userClosed = false
-	let blocked = false
-	let lastError: TrackpadConnectionError | undefined
+	let active = false
 	let pendingText: Pending<number> | null = null
 	let pendingKey: Pending<void> | null = null
 	const awakeListeners = new Set<() => void>()
@@ -163,7 +152,10 @@ export function createTrackpadConnection(
 	}
 
 	const isOpen = (): boolean =>
-		current.state === 'open' && socket !== null && socket.readyState === OPEN
+		active &&
+		current.control === 'granted' &&
+		socket !== null &&
+		socket.readyState === OPEN
 
 	const rejectPending = (
 		message: string,
@@ -216,8 +208,6 @@ export function createTrackpadConnection(
 	}
 
 	const terminate = (error: TrackpadConnectionError): void => {
-		blocked = true
-		lastError = error
 		stopHeartbeat()
 		clearRetry()
 		rejectPending(error.message, error.code)
@@ -258,30 +248,22 @@ export function createTrackpadConnection(
 		stopHeartbeat()
 		rejectPending('连接已断开')
 
-		if (userClosed) {
-			emit({ state: 'closed' })
-			return
-		}
-		if (blocked) {
-			emit({ state: 'closed', error: lastError })
-			return
-		}
-
-		if (code === CLOSE_CONTROLLED) {
-			blocked = true
-			lastError = undefined
-			emit({ state: 'controlled' })
-			return
-		}
-
-		const terminal = terminalError(code)
-		if (terminal) {
-			blocked = true
-			lastError = terminal
-			emit({ state: 'closed', error: terminal })
+		const error = terminalError(code)
+		if (error) {
+			emit({ state: 'closed', error })
 			return
 		}
 		scheduleReconnect()
+	}
+
+	const requestControl = (type: 'acquire' | 'takeover') => {
+		if (
+			!active ||
+			current.acquiring ||
+			current.control !== (type === 'acquire' ? 'available' : 'occupied')
+		)
+			return
+		if (sendRaw(JSON.stringify({ type }))) emit({ ...current, acquiring: true })
 	}
 
 	const handleMessage = (target: TrackpadSocket, data: unknown): void => {
@@ -300,6 +282,13 @@ export function createTrackpadConnection(
 		}
 
 		switch (frame.type) {
+			case 'control':
+				if (frame.state === 'available' && current.acquiring) break
+				if (current.control === 'granted' && frame.state !== 'granted')
+					rejectPending('已失去触摸板控制权')
+				emit({ state: 'open', control: frame.state })
+				if (frame.state === 'available') requestControl('acquire')
+				break
 			case 'pong':
 				break
 			case 'typed':
@@ -363,22 +352,21 @@ export function createTrackpadConnection(
 		}, HEARTBEAT_INTERVAL_MS)
 	}
 
-	const connect = (takeover = false): void => {
-		if (userClosed || socket !== null) {
+	const connect = (): void => {
+		if (socket !== null) {
 			return
 		}
 
 		let target: TrackpadSocket
 		try {
-			target = createSocket(takeover ? takeoverURL(url) : url)
+			target = createSocket(url)
 		} catch (cause) {
 			console.error('触摸板连接创建失败', cause)
-			blocked = true
-			lastError = {
+			const error = {
 				code: 'trackpad_connect_failed',
 				message: '无法连接触摸板',
 			}
-			emit({ state: 'closed', error: lastError })
+			emit({ state: 'closed', error })
 			return
 		}
 		socket = target
@@ -388,7 +376,6 @@ export function createTrackpadConnection(
 				return
 			}
 			retryDelay = RETRY_MIN_MS
-			lastError = undefined
 			emit({ state: 'open' })
 			startHeartbeat()
 		}
@@ -405,34 +392,14 @@ export function createTrackpadConnection(
 		}
 	}
 
-	const restart = (takeover: boolean): void => {
-		userClosed = false
-		blocked = false
-		lastError = undefined
-		clearRetry()
-		stopHeartbeat()
-		rejectPending('连接已断开')
-
-		const previous = socket
-		socket = null
-		if (previous !== null) {
-			detach(previous)
-			try {
-				previous.close(1000, takeover ? 'client takeover' : 'client reconnect')
-			} catch (cause) {
-				console.warn('触摸板关闭失败', cause)
-			}
-		}
-		retryDelay = RETRY_MIN_MS
-		emit({ state: 'connecting' })
-		connect(takeover)
-	}
-
 	const connection: TrackpadConnection = {
 		send(command) {
-			if (!isOpen()) {
+			// 隐藏时仍需发送最后一次抬键，避免拖拽粘住。
+			if (
+				!isOpen() &&
+				!(command.type === 'up' && current.control === 'granted')
+			)
 				return false
-			}
 			return sendRaw(JSON.stringify(command))
 		},
 
@@ -469,16 +436,22 @@ export function createTrackpadConnection(
 		},
 
 		reconnect() {
-			restart(false)
+			if (current.state !== 'closed') return
+			retryDelay = RETRY_MIN_MS
+			emit({ state: 'connecting' })
+			connect()
+		},
+
+		setActive(value) {
+			active = value
+			if (active) requestControl('acquire')
 		},
 
 		takeover() {
-			restart(true)
+			requestControl('takeover')
 		},
 
 		close() {
-			userClosed = true
-			blocked = false
 			clearRetry()
 			stopHeartbeat()
 			rejectPending('连接已断开')

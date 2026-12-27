@@ -24,6 +24,7 @@ import {
 	type TrackpadStatus,
 } from './api'
 import { Touchpad } from './touchpad'
+import { resumeAuthorizedSession } from './use-trackpad-connection'
 
 type Phase =
 	'checking' | 'unsupported' | 'denied' | 'authorized' | 'pad' | 'error'
@@ -48,39 +49,21 @@ function entryPhase(status: TrackpadStatus): EntryState {
 	return { phase: 'pad' }
 }
 
-// 切走会卸载本页；记住上次成功检查的结果，重进时先按它渲染，
-// 后台重新检查完成后再纠正权限变化，避免每次都闪一下检查中页面。
-let cachedEntry: EntryState | undefined
-
-function rememberEntry(status: TrackpadStatus): EntryState {
-	const next = entryPhase(status)
-	cachedEntry = next
-	return next
-}
-
 export function TrackpadPage() {
-	const [phase, setPhase] = useState<Phase>(
-		() => cachedEntry?.phase ?? 'checking',
-	)
+	const [phase, setPhase] = useState<Phase>('checking')
 	const [busy, setBusy] = useState<Busy>(null)
-	const [error, setError] = useState<string | undefined>(
-		() => cachedEntry?.error,
-	)
-
+	const [error, setError] = useState<string>()
 	const {
 		data: checkStatus,
 		error: checkError,
 		isValidating,
 	} = useSWR<TrackpadStatus>(
-		'/api/trackpad/check',
+		phase === 'checking' && busy === null ? '/api/trackpad/check' : null,
 		() => checkTrackpadPermission(),
 		{
-			// 工具切走时会卸载，回来必须重新查；默认的 2 秒去重窗口
-			// 会吞掉短时间内再次进入的检查。StrictMode 的同一次挂载
-			// 仍会共享同一个在途请求，不会重复发 POST。
-			dedupingInterval: 0,
-			// 只在进入页面和手动点「我已授权」时检查，网络恢复不算入口。
+			revalidateOnFocus: false,
 			revalidateOnReconnect: false,
+			shouldRetryOnError: false,
 		},
 	)
 
@@ -99,23 +82,24 @@ export function TrackpadPage() {
 		if (!checkStatus) {
 			return
 		}
-		const next = rememberEntry(checkStatus)
+		const next = entryPhase(checkStatus)
 		setPhase(next.phase)
 		setError(next.error)
 	}, [checkError, checkStatus, isValidating])
 
 	const retry = async () => {
-		setPhase('checking')
+		setBusy('check')
 		setError(undefined)
 		try {
-			const status = await checkTrackpadPermission()
-			const next = rememberEntry(status)
+			const next = entryPhase(await checkTrackpadPermission())
+			if (next.phase === 'pad') resumeAuthorizedSession()
 			setPhase(next.phase)
 			setError(next.error)
 		} catch (cause) {
 			console.error('检查触摸板权限失败', cause)
 			setError(cause instanceof Error ? cause.message : '检查权限失败')
-			setPhase('error')
+		} finally {
+			setBusy(null)
 		}
 	}
 
@@ -139,7 +123,6 @@ export function TrackpadPage() {
 				setError('控制服务没有启动')
 				return
 			}
-			rememberEntry(status)
 			setPhase('authorized')
 		} catch (cause) {
 			console.error('检查触摸板权限失败', cause)
@@ -169,12 +152,10 @@ export function TrackpadPage() {
 		return (
 			<Touchpad
 				onPermissionLost={() => {
-					cachedEntry = { phase: 'denied' }
 					setError('授权已失效，请重新授权')
 					setPhase('denied')
 				}}
 				onUnsupported={() => {
-					cachedEntry = { phase: 'unsupported' }
 					setError(undefined)
 					setPhase('unsupported')
 				}}
@@ -225,6 +206,7 @@ export function TrackpadPage() {
 						size="sm"
 						onClick={() => {
 							setError(undefined)
+							resumeAuthorizedSession()
 							setPhase('pad')
 						}}
 					>
@@ -247,8 +229,14 @@ export function TrackpadPage() {
 					<EmptyDescription>{error ?? '请稍后再试'}</EmptyDescription>
 				</EmptyHeader>
 				<EmptyContent>
-					<Button type="button" variant="outline" size="sm" onClick={retry}>
-						重试
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						disabled={busy !== null}
+						onClick={retry}
+					>
+						{busy === 'check' ? '检查中…' : '重试'}
 					</Button>
 				</EmptyContent>
 			</Empty>

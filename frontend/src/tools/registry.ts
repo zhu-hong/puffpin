@@ -33,8 +33,6 @@ export type Tool =
 			layout?: 'fill'
 			// 取消全屏工具页的居中列宽和外层内边距，由页面自己安排内容列。
 			fullBleed?: boolean
-			// 默认切走后保活；需要每次进入重新检查的页面设为 false。
-			keepAlive?: boolean
 			// Loaded on first visit, so the shell does not ship every tool up front.
 			component: ComponentType
 	  })
@@ -62,7 +60,6 @@ export const tools: Tool[] = [
 		icon: Touchpad,
 		capability: 'trackpad',
 		layout: 'fill',
-		keepAlive: false,
 		component: lazy(() => import('./trackpad')),
 	},
 	{

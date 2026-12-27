@@ -80,7 +80,7 @@ export function KeyboardSheet({
 	const [notice, setNotice] = useState('')
 	const textareaRef = useRef<HTMLTextAreaElement>(null)
 	const viewport = useKeyboardViewport(open)
-	const connected = snapshot.state === 'open'
+	const connected = snapshot.control === 'granted'
 
 	useEffect(() => {
 		if (!open) {

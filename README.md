@@ -52,4 +52,4 @@ pnpm --dir frontend build
 - 同频：[聊天连接](docs/superpowers/specs/2026-12-09-chat-design.md)、[消息与滚动](docs/superpowers/specs/2026-12-13-chat-ui-design.md)、[视觉与动效](docs/superpowers/specs/2026-12-19-chat-signal-field-design.md)。
 - 聊天文件：[传输与缓存](docs/superpowers/specs/2026-12-19-chat-file-transfer-design.md)、[磁盘文件名](docs/superpowers/specs/2026-12-19-chat-blob-original-name-design.md)、[拖放、粘贴和重发](docs/superpowers/specs/2026-12-19-chat-drag-paste-resend-design.md)、[预览](docs/superpowers/specs/2026-12-19-chat-file-preview-design.md)。
 - 视频：[IPTV](docs/superpowers/specs/2026-12-07-iptv-tool-design.md)、[订阅](docs/superpowers/specs/2026-12-05-fengbao-subscription-design.md)、[订阅排序](docs/superpowers/specs/2026-12-09-subscription-drag-order-design.md)、[IINA 与内置播放器](docs/superpowers/specs/2026-12-07-iina-fallback-player-design.md)。
-- 设备控制：[近场触摸板](docs/superpowers/specs/2026-12-17-near-field-trackpad-design.md)。
+- 设备控制：[触摸板与控制权](docs/superpowers/specs/2026-12-27-trackpad-session-design.md)。

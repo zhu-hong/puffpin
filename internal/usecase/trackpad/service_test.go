@@ -143,17 +143,14 @@ func (f *fakeInput) KeyTap(key string) error {
 
 type fakeConn struct {
 	mu     sync.Mutex
-	sends  int
+	events []Control
 	code   int
 	reason string
 	closed bool
 }
 
-func (c *fakeConn) Send([]byte) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.sends++
-	return nil
+func (c *fakeConn) Notify(event Control) {
+	c.events = append(c.events, event)
 }
 
 func (c *fakeConn) Close(code int, reason string) {
@@ -194,7 +191,10 @@ func startService(t *testing.T, input *fakeInput) *Service {
 
 func joinSession(t *testing.T, svc *Service, conn Conn) uint64 {
 	t.Helper()
-	id, err := svc.Join(conn, false)
+	id, err := svc.Join(conn)
+	if err == nil {
+		err = svc.Acquire(id)
+	}
 	if err != nil {
 		t.Fatalf("join: %v", err)
 	}
@@ -242,7 +242,7 @@ func TestRefreshStartsOnlyWhenSupportedAndTrusted(t *testing.T) {
 
 func TestJoinRequiresRunningService(t *testing.T) {
 	svc := New(&fakeInput{supported: true, trusted: false})
-	if _, err := svc.Join(&fakeConn{}, false); !errors.Is(err, ErrNotRunning) {
+	if _, err := svc.Join(&fakeConn{}); !errors.Is(err, ErrNotRunning) {
 		t.Fatalf("join error = %v, want ErrNotRunning", err)
 	}
 }
@@ -259,14 +259,18 @@ func TestJoinControlledDoesNotReplaceCurrent(t *testing.T) {
 	}
 
 	blocked := &fakeConn{}
-	if _, err := svc.Join(blocked, false); !errors.Is(err, ErrControlled) {
-		t.Fatalf("join error = %v, want ErrControlled", err)
+	blockedID := joinSession(t, svc, blocked)
+	if blocked.events[0].State != Occupied || blocked.events[1].State != Occupied {
+		t.Fatalf("等待者状态：%v", blocked.events)
+	}
+	if _, err := svc.Handle(blockedID, domaintrackpad.Command{Type: domaintrackpad.CommandMove, DX: 1}); !errors.Is(err, ErrSuperseded) {
+		t.Fatalf("等待者输入：%v", err)
 	}
 	if len(input.ups) != 0 {
-		t.Fatalf("rejected join released buttons: %v", input.ups)
+		t.Fatalf("普通申请不应释放控制者按键：%v", input.ups)
 	}
 	if old.isClosed() || blocked.isClosed() {
-		t.Fatalf("rejected join closed connections: old=%v blocked=%v", old.isClosed(), blocked.isClosed())
+		t.Fatalf("普通申请不应断开连接：控制者=%v 等待者=%v", old.isClosed(), blocked.isClosed())
 	}
 	if _, err := svc.Handle(oldID, domaintrackpad.Command{
 		Type: domaintrackpad.CommandMove, DX: 1,
@@ -275,7 +279,54 @@ func TestJoinControlledDoesNotReplaceCurrent(t *testing.T) {
 	}
 }
 
-func TestJoinTakeoverReleasesPreviousButtonsAndClosesPreviousConn(t *testing.T) {
+func TestConcurrentAcquireHasOneController(t *testing.T) {
+	svc := startService(t, &fakeInput{supported: true, trusted: true})
+	a, b := &fakeConn{}, &fakeConn{}
+	ids := make([]uint64, 0, 2)
+	for _, conn := range []*fakeConn{a, b} {
+		id, err := svc.Join(conn)
+		if err != nil || conn.events[0].State != Available {
+			t.Fatalf("注册：%v %v", err, conn.events)
+		}
+		ids = append(ids, id)
+	}
+	var wg sync.WaitGroup
+	for _, id := range ids {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := svc.Acquire(id); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	var winner uint64
+	for _, id := range ids {
+		_, err := svc.Handle(id, domaintrackpad.Command{Type: domaintrackpad.CommandMove, DX: 1})
+		if err == nil {
+			if winner != 0 {
+				t.Fatal("同时授予两个控制者")
+			}
+			winner = id
+		} else if !errors.Is(err, ErrSuperseded) {
+			t.Fatal(err)
+		}
+	}
+	if winner == 0 {
+		t.Fatal("没有控制者")
+	}
+	if err := svc.Leave(winner); err != nil {
+		t.Fatal(err)
+	}
+	for i, conn := range []*fakeConn{a, b} {
+		if ids[i] != winner && conn.events[len(conn.events)-1].State != Available {
+			t.Fatalf("没有通知空闲：%v", conn.events)
+		}
+	}
+}
+
+func TestTakeoverReleasesPreviousButtonsAndKeepsPreviousConn(t *testing.T) {
 	input := &fakeInput{supported: true, trusted: true}
 	svc := startService(t, input)
 	old := &fakeConn{}
@@ -287,9 +338,12 @@ func TestJoinTakeoverReleasesPreviousButtonsAndClosesPreviousConn(t *testing.T) 
 	}
 
 	current := &fakeConn{}
-	newID, err := svc.Join(current, true)
+	newID, err := svc.Join(current)
+	if err == nil {
+		err = svc.Takeover(newID)
+	}
 	if err != nil {
-		t.Fatalf("takeover join: %v", err)
+		t.Fatalf("注册或接管失败：%v", err)
 	}
 	if newID == oldID {
 		t.Fatalf("new session id = old id %d", newID)
@@ -297,8 +351,8 @@ func TestJoinTakeoverReleasesPreviousButtonsAndClosesPreviousConn(t *testing.T) 
 	if got := input.ups; len(got) != 1 || got[0] != "left" {
 		t.Fatalf("released buttons = %v, want [left]", got)
 	}
-	if !old.isClosed() || old.closeCode() != CloseReplaced {
-		t.Fatalf("old conn closed=%v code=%d, want %d", old.isClosed(), old.closeCode(), CloseReplaced)
+	if old.isClosed() || len(old.events) != 3 || old.events[2] != (Control{State: Occupied, TakenOver: true}) {
+		t.Fatalf("原控制者：%v", old.events)
 	}
 
 	if _, err := svc.Handle(oldID, domaintrackpad.Command{Type: domaintrackpad.CommandMove, DX: 1}); !errors.Is(err, ErrSuperseded) {
@@ -311,9 +365,12 @@ func TestLeaveDoesNotReleaseButtonsOfReplacement(t *testing.T) {
 	svc := startService(t, input)
 	oldID := joinSession(t, svc, &fakeConn{})
 	newConn := &fakeConn{}
-	newID, err := svc.Join(newConn, true)
+	newID, err := svc.Join(newConn)
+	if err == nil {
+		err = svc.Takeover(newID)
+	}
 	if err != nil {
-		t.Fatalf("takeover join: %v", err)
+		t.Fatalf("注册或接管失败：%v", err)
 	}
 	if _, err := svc.Handle(newID, domaintrackpad.Command{
 		Type: domaintrackpad.CommandDown, Button: domaintrackpad.ButtonRight,
@@ -474,7 +531,7 @@ func TestRefreshStoppingReleasesAndClosesCurrentSession(t *testing.T) {
 	if !conn.isClosed() || conn.closeCode() != ClosePermission {
 		t.Fatalf("conn closed=%v code=%d, want %d", conn.isClosed(), conn.closeCode(), ClosePermission)
 	}
-	if _, err := svc.Join(&fakeConn{}, false); !errors.Is(err, ErrNotRunning) {
+	if _, err := svc.Join(&fakeConn{}); !errors.Is(err, ErrNotRunning) {
 		t.Fatalf("join after stop = %v, want ErrNotRunning", err)
 	}
 }

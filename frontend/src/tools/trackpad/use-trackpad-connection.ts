@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { toast } from '@/components/ui/toast'
 import {
 	createTrackpadConnection,
@@ -6,49 +6,53 @@ import {
 	type TrackpadConnectionSnapshot,
 } from './connection'
 
-export function useTrackpadConnection(url: string): {
-	connection: TrackpadConnection | null
-	snapshot: TrackpadConnectionSnapshot
-	awakeVersion: number
-} {
-	const [connection, setConnection] = useState<TrackpadConnection | null>(null)
-	const [snapshot, setSnapshot] = useState<TrackpadConnectionSnapshot>({
-		state: 'connecting',
-	})
-	const [awakeVersion, setAwakeVersion] = useState(0)
+// 一个文档只有一个会话。Activity 隐藏时仅取消订阅，不能关闭连接。
+let session: TrackpadConnection | undefined
+const initial: TrackpadConnectionSnapshot = { state: 'connecting' }
+const snapshot = () => session?.snapshot() ?? initial
 
-	useEffect(() => {
-		// 延后建连以跳过 StrictMode 的试挂载，卸载时则立即释放控制权。
-		let disposed = false
-		let disconnect: (() => void) | undefined
-		queueMicrotask(() => {
-			if (disposed) return
-			const current = createTrackpadConnection(url, {
-				onMessageRejected: (error) => {
-					toast.add({
-						type: 'error',
-						title: error.message,
-						description: '这条消息已忽略，连接保持。',
-					})
-				},
+function startSession(url: string) {
+	return createTrackpadConnection(url, {
+		onMessageRejected(error) {
+			toast.add({
+				type: 'error',
+				title: error.message,
+				description: '这条消息已忽略，连接保持。',
 			})
-			setConnection(current)
-			setSnapshot(current.snapshot())
-			const unsubscribeSnapshot = current.subscribe(setSnapshot)
-			const unsubscribeAwake = current.subscribeAwake(() => {
-				setAwakeVersion((version) => version + 1)
-			})
-			disconnect = () => {
-				unsubscribeSnapshot()
-				unsubscribeAwake()
-				current.close()
-			}
-		})
+		},
+	})
+}
+
+function subscribe(listener: () => void) {
+	return session!.subscribe(listener)
+}
+
+export function resumeAuthorizedSession() {
+	if (session?.snapshot().state === 'closed') session.reconnect()
+}
+
+window.addEventListener('pagehide', () => session?.close())
+window.addEventListener('pageshow', (event) => {
+	if (event.persisted) session?.reconnect()
+})
+if (import.meta.hot) import.meta.hot.dispose(() => session?.close())
+
+export function useTrackpadConnection(url: string) {
+	const [awakeVersion, setAwakeVersion] = useState(0)
+	useLayoutEffect(() => {
+		const connection = (session ??= startSession(url))
+		const syncVisibility = () => connection.setActive(!document.hidden)
+		syncVisibility()
+		document.addEventListener('visibilitychange', syncVisibility)
+		const unsubscribe = connection.subscribeAwake(() =>
+			setAwakeVersion((version) => version + 1),
+		)
 		return () => {
-			disposed = true
-			disconnect?.()
+			document.removeEventListener('visibilitychange', syncVisibility)
+			unsubscribe()
+			connection.setActive(false)
 		}
 	}, [url])
-
-	return { connection, snapshot, awakeVersion }
+	const current = useSyncExternalStore(subscribe, snapshot)
+	return { connection: session ?? null, snapshot: current, awakeVersion }
 }

@@ -43,6 +43,12 @@ type trackpadIncomingFrame struct {
 	Key    string  `json:"key,omitempty"`
 }
 
+type controlFrame struct {
+	Type   string                `json:"type"`
+	State  trackpad.ControlState `json:"state"`
+	Reason string                `json:"reason,omitempty"`
+}
+
 type typedFrame struct {
 	Type  string `json:"type"`
 	Chars int    `json:"chars"`
@@ -104,15 +110,11 @@ func trackpadSocketHandler(deps Deps) gin.HandlerFunc {
 		conn.SetReadLimit(trackpadReadLimit)
 		socket := newTrackpadSocket(conn)
 
-		sessionID, err := deps.Trackpad.Join(socket, c.Query("takeover") == "1")
+		sessionID, err := deps.Trackpad.Join(socket)
 		if err != nil {
 			if errors.Is(err, trackpad.ErrNotRunning) {
 				_ = sendTrackpadError(socket, "trackpad_permission_required", "需要辅助功能权限")
 				socket.Close(trackpad.ClosePermission, "permission required")
-				return
-			}
-			if errors.Is(err, trackpad.ErrControlled) {
-				socket.Close(trackpad.CloseControlled, "controlled by another device")
 				return
 			}
 			slog.Warn("trackpad session join failed", "err", err)
@@ -135,7 +137,10 @@ func trackpadSocketHandler(deps Deps) gin.HandlerFunc {
 			}
 		}()
 
-		stopPing := startTrackpadPing(conn)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		go socket.writeControls(ctx)
+		stopPing := startTrackpadPing(conn, deps.Trackpad)
 		defer stopPing()
 
 		readTrackpadMessages(deps.Trackpad, conn, socket, sessionID)
@@ -162,14 +167,27 @@ func readTrackpadMessages(svc *trackpad.Service, conn *websocket.Conn, socket *t
 			}
 			return
 		}
-		if frame.Type == "ping" {
+		switch frame.Type {
+		case "ping", "acquire", "takeover":
 			if frame.hasInputFields() {
-				if sendTrackpadError(socket, "trackpad_bad_message", "ping 不接受其他字段") {
-					continue
+				if !sendTrackpadError(socket, "trackpad_bad_message", frame.Type+" 不接受其他字段") {
+					return
 				}
-				return
+				continue
 			}
-			if !sendTrackpadFrame(socket, pongFrame{Type: "pong"}) {
+			switch frame.Type {
+			case "ping":
+				if !sendTrackpadFrame(socket, pongFrame{Type: "pong"}) {
+					return
+				}
+			case "acquire":
+				err = svc.Acquire(sessionID)
+			case "takeover":
+				err = svc.Takeover(sessionID)
+			}
+			if err != nil {
+				slog.Warn("触摸板控制权切换失败", "err", err)
+				_ = sendTrackpadError(socket, "trackpad_input_failed", "无法切换控制权，请检查辅助功能权限。")
 				return
 			}
 			continue
@@ -178,7 +196,8 @@ func readTrackpadMessages(svc *trackpad.Service, conn *websocket.Conn, socket *t
 		command := frame.command()
 		ack, err := svc.Handle(sessionID, command)
 		if errors.Is(err, trackpad.ErrSuperseded) {
-			return
+			// 失权通知到达前发出的输入可能仍在路上。
+			continue
 		}
 		if errors.Is(err, trackpad.ErrInvalidCommand) {
 			message := "消息格式不对"
@@ -246,7 +265,7 @@ func (f trackpadIncomingFrame) command() domaintrackpad.Command {
 	}
 }
 
-func startTrackpadPing(conn *websocket.Conn) func() {
+func startTrackpadPing(conn *websocket.Conn, svc *trackpad.Service) func() {
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
 		ticker := time.NewTicker(trackpadPingInterval)
@@ -256,8 +275,15 @@ func startTrackpadPing(conn *websocket.Conn) func() {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
+				status, err := svc.Recheck()
+				if err != nil {
+					slog.Warn("触摸板权限复查失败", "err", err)
+				}
+				if !status.Running {
+					return
+				}
 				pingCtx, pingCancel := context.WithTimeout(ctx, trackpadPingTimeout)
-				err := conn.Ping(pingCtx)
+				err = conn.Ping(pingCtx)
 				pingCancel()
 				if err != nil {
 					slog.Debug("trackpad ping failed", "err", err)
@@ -297,13 +323,41 @@ func trackpadErrorMessage(detail string) string {
 }
 
 type trackpadSocket struct {
+	controls  chan trackpad.Control
 	conn      *websocket.Conn
 	writeMu   sync.Mutex
 	closeOnce sync.Once
 }
 
 func newTrackpadSocket(conn *websocket.Conn) *trackpadSocket {
-	return &trackpadSocket{conn: conn}
+	return &trackpadSocket{conn: conn, controls: make(chan trackpad.Control, 16)}
+}
+
+// 每个会话独立顺序写入。积压时断开慢连接，不丢弃中间的失权事件。
+func (s *trackpadSocket) Notify(event trackpad.Control) {
+	select {
+	case s.controls <- event:
+	default:
+		s.Close(int(websocket.StatusTryAgainLater), "control queue full")
+	}
+}
+
+func (s *trackpadSocket) writeControls(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case event := <-s.controls:
+			frame := controlFrame{Type: "control", State: event.State}
+			if event.TakenOver {
+				frame.Reason = "takeover"
+			}
+			if !sendTrackpadFrame(s, frame) {
+				s.Close(int(websocket.StatusTryAgainLater), "control write failed")
+				return
+			}
+		}
+	}
 }
 
 func (s *trackpadSocket) Send(payload []byte) error {

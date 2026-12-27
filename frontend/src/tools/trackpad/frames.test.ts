@@ -33,6 +33,8 @@ describe('parseTrackpadFrame', () => {
 			'null',
 			'[]',
 			'{"type":"unknown"}',
+			'{"type":"control","state":"invalid"}',
+			'{"type":"control","state":"granted","reason":"takeover"}',
 			'{"type":"typed","chars":"5"}',
 			'{"type":"keyed","key":1}',
 			'{"type":"error","code":"x"}',

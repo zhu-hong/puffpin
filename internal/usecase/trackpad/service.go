@@ -15,8 +15,6 @@ var (
 	ErrNotRunning = errors.New("trackpad control service is not running")
 	// ErrSuperseded 表示当前连接已经被新的控制器接管。
 	ErrSuperseded = errors.New("trackpad controller was superseded")
-	// ErrControlled 表示控制权正在被另一个连接占用。
-	ErrControlled = errors.New("trackpad is controlled by another device")
 	// ErrInvalidCommand 表示命令没有通过字段校验，不是输入注入失败。
 	ErrInvalidCommand = errors.New("invalid trackpad command")
 )
@@ -33,9 +31,7 @@ func (e *InvalidCommandError) Unwrap() error { return ErrInvalidCommand }
 // 关闭码使用 WebSocket 标准范围和私有应用范围。
 const (
 	CloseGoingAway  = 1001
-	CloseReplaced   = 4003
 	ClosePermission = 4004
-	CloseControlled = 4005
 )
 
 // Input 是平台提供的输入注入和权限能力。
@@ -55,9 +51,22 @@ type Input interface {
 	KeyTap(key string) error
 }
 
-// Conn 是当前控制会话的写侧；Send 同步写帧，Close 负责让旧连接退出读循环。
+type ControlState string
+
+const (
+	Available ControlState = "available"
+	Occupied  ControlState = "occupied"
+	Granted   ControlState = "granted"
+)
+
+type Control struct {
+	State     ControlState
+	TakenOver bool
+}
+
+// Notify 在仲裁锁内按序调用，只能入队，不能等待网络。
 type Conn interface {
-	Send(payload []byte) error
+	Notify(Control)
 	Close(code int, reason string)
 }
 
@@ -76,21 +85,17 @@ type Ack struct {
 	Awake     bool
 }
 
-type session struct {
-	id   uint64
-	conn Conn
-}
-
-// Service 拥有唯一的控制会话和输入注入状态，所有部分注入都在同一把锁下串行化。
+// Service 允许多个在线会话，只有控制者可以注入输入。
 type Service struct {
-	// mu 只保护 status 和 current 这类短暂读写的状态：查询权限、状态时
+	// mu 只保护 status：查询权限、状态时
 	// 不会等一次点击的 hold 或整段文字注入。inputMu 串行化所有输入注入
 	// 以及位移累积、按下按键、显示器睡眠门这些输入状态。
-	mu      sync.Mutex
-	inputMu sync.Mutex
-	input   Input
-	status  Status
-	current *session
+	mu           sync.Mutex
+	inputMu      sync.Mutex
+	input        Input
+	status       Status
+	sessions     map[uint64]Conn
+	controllerID uint64
 
 	nextSession  uint64
 	moveX        float64
@@ -106,15 +111,31 @@ type Service struct {
 func New(input Input) *Service {
 	return &Service{
 		input:        input,
+		sessions:     make(map[uint64]Conn),
 		status:       Status{Supported: input.Supported()},
 		pressed:      make(map[domaintrackpad.Button]bool),
 		displaySleep: newDisplaySleepGate(input),
 	}
 }
 
-// Refresh 重新检查权限，并启动或停止输入注入。它只在有人显式触发检查时调用。
+// Refresh 由启动流程或用户显式检查权限时调用。
 func (s *Service) Refresh() (Status, error) {
+	return s.refresh(true)
+}
+
+// Recheck 只检查已运行的服务，避免退出时在途的心跳重新启动服务。
+func (s *Service) Recheck() (Status, error) {
+	return s.refresh(false)
+}
+
+func (s *Service) refresh(allowStart bool) (Status, error) {
 	s.inputMu.Lock()
+	if !allowStart {
+		if status := s.Status(); !status.Running {
+			s.inputMu.Unlock()
+			return status, nil
+		}
+	}
 	supported := s.input.Supported()
 	trusted := supported && s.input.Trusted()
 
@@ -123,15 +144,14 @@ func (s *Service) Refresh() (Status, error) {
 	s.status.Trusted = trusted
 
 	var releaseErr error
-	var previous *session
+	var previous map[uint64]Conn
 	if trusted && !s.status.Running {
 		s.status.Running = true
 		s.resetMotionLocked()
 	}
 	if !trusted && s.status.Running {
 		s.status.Running = false
-		previous = s.current
-		s.current = nil
+		previous = s.detachLocked()
 		releaseErr = s.releaseAllLocked()
 		s.resetMotionLocked()
 	}
@@ -139,8 +159,8 @@ func (s *Service) Refresh() (Status, error) {
 	s.mu.Unlock()
 	s.inputMu.Unlock()
 
-	if previous != nil {
-		previous.conn.Close(ClosePermission, "permission required")
+	for _, conn := range previous {
+		conn.Close(ClosePermission, "permission required")
 	}
 	return status, releaseErr
 }
@@ -159,51 +179,80 @@ func (s *Service) Supported() bool {
 	return s.status.Supported
 }
 
-// Join 让新连接成为当前控制器。没有 takeover 时，已有控制者会拒绝新连接，
-// 不释放按键也不关闭旧连接；只有显式 takeover 才直接替换。
-func (s *Service) Join(conn Conn, takeover bool) (uint64, error) {
-	s.inputMu.Lock()
-	defer s.inputMu.Unlock()
-
-	s.mu.Lock()
-	if !s.status.Running {
-		s.mu.Unlock()
-		return 0, ErrNotRunning
-	}
-
-	previous := s.current
-	if previous != nil && !takeover {
-		s.mu.Unlock()
-		return 0, ErrControlled
-	}
-	if err := s.releaseAllLocked(); err != nil {
-		s.mu.Unlock()
-		return 0, fmt.Errorf("释放旧控制器的按键失败：%w", err)
-	}
-	s.nextSession++
-	s.current = &session{id: s.nextSession, conn: conn}
-	s.resetMotionLocked()
-	id := s.nextSession
-	s.mu.Unlock()
-
-	if previous != nil {
-		previous.conn.Close(CloseReplaced, "replaced by another controller")
-	}
-	return id, nil
+func (s *Service) detachLocked() map[uint64]Conn {
+	previous := s.sessions
+	s.sessions = make(map[uint64]Conn)
+	s.controllerID = 0
+	return previous
 }
 
-// Leave 只在离开的连接仍是当前控制器时释放按键。
+// Join 只注册观察者，是否申请由客户端根据页面可见性决定。
+func (s *Service) Join(conn Conn) (uint64, error) {
+	s.inputMu.Lock()
+	defer s.inputMu.Unlock()
+	if !s.Status().Running {
+		return 0, ErrNotRunning
+	}
+	s.nextSession++
+	s.sessions[s.nextSession] = conn
+	state := Available
+	if s.controllerID != 0 {
+		state = Occupied
+	}
+	conn.Notify(Control{State: state})
+	return s.nextSession, nil
+}
+
+func (s *Service) Acquire(id uint64) error  { return s.claim(id, false) }
+func (s *Service) Takeover(id uint64) error { return s.claim(id, true) }
+
+func (s *Service) claim(id uint64, takeover bool) error {
+	s.inputMu.Lock()
+	defer s.inputMu.Unlock()
+	conn, ok := s.sessions[id]
+	if !ok {
+		return ErrSuperseded
+	}
+	old := s.controllerID
+	if old == id {
+		conn.Notify(Control{State: Granted})
+		return nil
+	}
+	if old != 0 && !takeover {
+		conn.Notify(Control{State: Occupied})
+		return nil
+	}
+	if err := s.releaseAllLocked(); err != nil {
+		return err
+	}
+	s.resetMotionLocked()
+	s.controllerID = id
+	if old != 0 {
+		s.sessions[old].Notify(Control{State: Occupied, TakenOver: true})
+	} else {
+		for other, observer := range s.sessions {
+			if other != id {
+				observer.Notify(Control{State: Occupied})
+			}
+		}
+	}
+	conn.Notify(Control{State: Granted})
+	return nil
+}
+
 func (s *Service) Leave(id uint64) error {
 	s.inputMu.Lock()
 	defer s.inputMu.Unlock()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.current == nil || s.current.id != id {
+	delete(s.sessions, id)
+	if s.controllerID == 0 || s.controllerID != id {
 		return nil
 	}
-	s.current = nil
+	s.controllerID = 0
 	err := s.releaseAllLocked()
 	s.resetMotionLocked()
+	for _, observer := range s.sessions {
+		observer.Notify(Control{State: Available})
+	}
 	return err
 }
 
@@ -218,12 +267,9 @@ func (s *Service) Handle(id uint64, command domaintrackpad.Command) (Ack, error)
 	s.inputMu.Lock()
 	defer s.inputMu.Unlock()
 
-	s.mu.Lock()
-	if !s.status.Running || s.current == nil || s.current.id != id {
-		s.mu.Unlock()
+	if id == 0 || s.controllerID != id {
 		return Ack{}, ErrSuperseded
 	}
-	s.mu.Unlock()
 
 	if s.displaySleep.shouldSuppressInput() {
 		s.resetMotionLocked()
@@ -281,14 +327,13 @@ func (s *Service) Close() error {
 	defer s.inputMu.Unlock()
 	s.mu.Lock()
 	s.status.Running = false
-	previous := s.current
-	s.current = nil
+	previous := s.detachLocked()
 	err := s.releaseAllLocked()
 	s.resetMotionLocked()
 	s.mu.Unlock()
 
-	if previous != nil {
-		previous.conn.Close(CloseGoingAway, "going away")
+	for _, conn := range previous {
+		conn.Close(CloseGoingAway, "going away")
 	}
 	return err
 }

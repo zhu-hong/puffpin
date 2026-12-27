@@ -14,8 +14,7 @@ import { getTool, type Tool } from '@/tools/registry'
 
 export const Route = createFileRoute('/tools/$toolId')({ component: ToolPage })
 
-// 工具页默认做常驻切换：访问过的页面留在页面栈里，切走时由 Activity 藏起来
-// 而不是卸载。keepAlive 为 false 的工具切走时不渲染，回来时重新挂载并检查状态。
+// 访问过的工具留在页面栈里，切走时由 Activity 隐藏。
 function ToolPage() {
 	const { toolId } = Route.useParams()
 	const [visited, setVisited] = useState<string[]>(() => {
@@ -45,9 +44,6 @@ function ToolPage() {
 			{visited.map((id) => {
 				const item = getTool(id)
 				if (!item || item.type !== 'internal') {
-					return null
-				}
-				if (item.keepAlive === false && id !== toolId) {
 					return null
 				}
 				return (

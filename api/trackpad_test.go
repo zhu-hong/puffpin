@@ -154,7 +154,19 @@ func newTrackpadServer(t *testing.T, input *stubTrackpadInput) (*httptest.Server
 
 func dialTrackpad(t *testing.T, server *httptest.Server, opts *websocket.DialOptions) *websocket.Conn {
 	t.Helper()
-	return dialTrackpadAt(t, server, "/api/trackpad/ws", opts)
+	conn := dialTrackpadAt(t, server, "/api/trackpad/ws", opts)
+	expectControl(t, conn, "available", "")
+	writeFrame(t, conn, `{"type":"acquire"}`)
+	expectControl(t, conn, "granted", "")
+	return conn
+}
+
+func expectControl(t *testing.T, conn *websocket.Conn, state trackpad.ControlState, reason string) {
+	t.Helper()
+	got := readFrame[controlFrame](t, conn)
+	if got.Type != "control" || got.State != state || got.Reason != reason {
+		t.Fatalf("控制帧：%+v，期望 %s %s", got, state, reason)
+	}
 }
 
 func dialTrackpadAt(t *testing.T, server *httptest.Server, path string, opts *websocket.DialOptions) *websocket.Conn {
@@ -511,45 +523,50 @@ func TestTrackpadSocketSuppressesInputForDisplayWake(t *testing.T) {
 }
 
 func TestTrackpadSocketControlledRequiresTakeover(t *testing.T) {
-	server, _ := newTrackpadServer(t, &stubTrackpadInput{supported: true, trusted: true})
+	input := &stubTrackpadInput{supported: true, trusted: true}
+	server, _ := newTrackpadServer(t, input)
 	old := dialTrackpad(t, server, nil)
-
-	blocked := dialTrackpadAt(t, server, "/api/trackpad/ws", nil)
-	if code := readCloseCode(t, blocked); int(code) != trackpad.CloseControlled {
-		t.Fatalf("blocked close code = %d, want %d", code, trackpad.CloseControlled)
-	}
-
-	// 被拒绝的连接不能关闭或干扰原来的控制器。
+	other := dialTrackpadAt(t, server, "/api/trackpad/ws", nil)
+	expectControl(t, other, "occupied", "")
+	writeFrame(t, other, `{"type":"click","button":"left"}`)
+	writeFrame(t, other, `{"type":"acquire"}`)
+	expectControl(t, other, "occupied", "")
+	writeFrame(t, other, `{"type":"takeover"}`)
+	expectControl(t, other, "granted", "")
+	expectControl(t, old, "occupied", "takeover")
+	writeFrame(t, old, `{"type":"click","button":"left"}`)
 	writeFrame(t, old, `{"type":"ping"}`)
-	if pong := readFrame[pongFrame](t, old); pong.Type != "pong" {
-		t.Fatalf("old controller pong = %+v", pong)
+	if readFrame[pongFrame](t, old).Type != "pong" || len(input.calls().clicks) != 0 {
+		t.Fatal("等待者必须保持在线但不能注入输入")
 	}
-
-	replacement := dialTrackpadAt(t, server, "/api/trackpad/ws?takeover=1", nil)
-	if code := readCloseCode(t, old); int(code) != trackpad.CloseReplaced {
-		t.Fatalf("old close code = %d, want %d", code, trackpad.CloseReplaced)
+	if err := other.CloseNow(); err != nil {
+		t.Fatal(err)
 	}
-	writeFrame(t, replacement, `{"type":"ping"}`)
-	if pong := readFrame[pongFrame](t, replacement); pong.Type != "pong" {
-		t.Fatalf("replacement controller pong = %+v", pong)
-	}
+	expectControl(t, old, "available", "")
+	writeFrame(t, old, `{"type":"acquire"}`)
+	expectControl(t, old, "granted", "")
 }
 
 func TestTrackpadSocketPermissionRevoked(t *testing.T) {
 	input := &stubTrackpadInput{supported: true, trusted: true}
 	server, svc := newTrackpadServer(t, input)
 	conn := dialTrackpad(t, server, nil)
+	observer := dialTrackpadAt(t, server, "/api/trackpad/ws", nil)
+	expectControl(t, observer, "occupied", "")
 	writeFrame(t, conn, `{"type":"down","button":"left"}`)
 	writeFrame(t, conn, `{"type":"ping"}`)
 	readFrame[pongFrame](t, conn)
 
 	input.trusted = false
-	status, err := svc.Refresh()
+	status, err := svc.Recheck()
 	if err != nil {
 		t.Fatalf("refresh: %v", err)
 	}
 	if status.Running {
 		t.Fatalf("status = %+v, want stopped", status)
+	}
+	if code := readCloseCode(t, observer); int(code) != trackpad.ClosePermission {
+		t.Fatalf("等待者关闭码：%d", code)
 	}
 	if code := readCloseCode(t, conn); int(code) != trackpad.ClosePermission {
 		t.Fatalf("close code = %d, want %d", code, trackpad.ClosePermission)

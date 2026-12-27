@@ -109,7 +109,7 @@ export function Touchpad({ onPermissionLost, onUnsupported }: TouchpadProps) {
 		momentumRef.current = new ScrollMomentum()
 	}
 
-	const isOnline = () => connectionRef.current?.snapshot().state === 'open'
+	const isOnline = () => connectionRef.current?.snapshot().control === 'granted'
 
 	const flushPending = () => {
 		const pending = pendingRef.current
@@ -125,7 +125,7 @@ export function Touchpad({ onPermissionLost, onUnsupported }: TouchpadProps) {
 		pending.zoomY = 0
 
 		const conn = connectionRef.current
-		if (!conn || conn.snapshot().state !== 'open') {
+		if (!conn || conn.snapshot().control !== 'granted') {
 			return
 		}
 		const dx = roundDelta(moveX)
@@ -206,7 +206,7 @@ export function Touchpad({ onPermissionLost, onUnsupported }: TouchpadProps) {
 
 	const sendClick = (button: 'left' | 'right') => {
 		const conn = connectionRef.current
-		if (!conn || conn.snapshot().state !== 'open') {
+		if (!conn || conn.snapshot().control !== 'granted') {
 			return
 		}
 		flushNow()
@@ -233,7 +233,7 @@ export function Touchpad({ onPermissionLost, onUnsupported }: TouchpadProps) {
 			return
 		}
 		const conn = connectionRef.current
-		if (conn && conn.snapshot().state === 'open') {
+		if (conn && conn.snapshot().control === 'granted') {
 			flushNow()
 			conn.send({ type: 'up', button: 'left' })
 		}
@@ -299,13 +299,13 @@ export function Touchpad({ onPermissionLost, onUnsupported }: TouchpadProps) {
 
 	const resetInput = () => {
 		stopInertia()
+		clearPending()
 		gesturesRef.current?.reset()
 		if (dragHeldRef.current) {
 			endGestureDrag()
 		}
 		padPointersRef.current.clear()
 		suppressSequenceRef.current = false
-		clearPending()
 	}
 
 	const updateSettings = (next: TrackpadSettings) => {
@@ -427,14 +427,19 @@ export function Touchpad({ onPermissionLost, onUnsupported }: TouchpadProps) {
 		}
 	}, [awakeVersion])
 
-	useEffect(() => {
-		if (snapshot.state !== 'open') {
+	const granted = snapshot.control === 'granted'
+	const occupied = snapshot.control === 'occupied'
+	useLayoutEffect(() => {
+		if (!granted) {
 			resetInput()
-		}
-		if (snapshot.state === 'closed' || snapshot.state === 'controlled') {
 			setKeyboardOpen(false)
 		}
-	}, [snapshot.state])
+	}, [granted])
+
+	useEffect(() => {
+		if (snapshot.error?.code === 'trackpad_permission_required')
+			onPermissionLost()
+	}, [snapshot.error, onPermissionLost])
 
 	useEffect(() => {
 		resetInput()
@@ -458,16 +463,7 @@ export function Touchpad({ onPermissionLost, onUnsupported }: TouchpadProps) {
 		}
 	}, [])
 
-	useEffect(() => {
-		return () => {
-			stopInertia()
-			if (frameRef.current !== null) {
-				window.cancelAnimationFrame(frameRef.current)
-			}
-			gesturesRef.current?.reset()
-			padPointersRef.current.clear()
-		}
-	}, [])
+	useLayoutEffect(() => () => resetInput(), [])
 
 	useEffect(() => {
 		const pad = padRef.current
@@ -483,24 +479,22 @@ export function Touchpad({ onPermissionLost, onUnsupported }: TouchpadProps) {
 		}
 	}, [])
 
-	const statusLabel =
-		snapshot.state === 'open'
-			? '已连接'
-			: snapshot.state === 'connecting'
-				? '连接中'
+	const statusLabel = granted
+		? '已连接'
+		: occupied
+			? '被其他设备控制'
+			: snapshot.state === 'closed'
+				? '已断开'
 				: snapshot.state === 'reconnecting'
 					? '重连中'
-					: snapshot.state === 'controlled'
-						? '被其他设备控制'
-						: '已断开'
-	const statusDot =
-		snapshot.state === 'open'
-			? 'bg-status-online'
-			: snapshot.state === 'closed'
-				? 'bg-destructive'
-				: snapshot.state === 'reconnecting' || snapshot.state === 'controlled'
-					? 'bg-status-warning'
-					: 'bg-muted-foreground'
+					: '连接中'
+	const statusDot = granted
+		? 'bg-status-online'
+		: snapshot.state === 'closed'
+			? 'bg-destructive'
+			: snapshot.state === 'reconnecting' || occupied
+				? 'bg-status-warning'
+				: 'bg-muted-foreground'
 	const errorCode = snapshot.error?.code
 	const needsPermissionCheck =
 		errorCode === 'trackpad_permission_required' ||
@@ -527,7 +521,7 @@ export function Touchpad({ onPermissionLost, onUnsupported }: TouchpadProps) {
 					onLostPointerCapture={(event) => finishPadPointer(event, true)}
 					onContextMenu={(event) => event.preventDefault()}
 				>
-					{snapshot.state === 'open' && (
+					{granted && (
 						<div
 							className="pointer-events-none absolute inset-0 z-0"
 							aria-hidden="true"
@@ -541,26 +535,22 @@ export function Touchpad({ onPermissionLost, onUnsupported }: TouchpadProps) {
 						</div>
 					)}
 				</div>
-				{snapshot.state !== 'open' && (
+				{!granted && (
 					<div className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-2xl bg-background/80 p-6 text-center">
-						{snapshot.state === 'controlled' ? (
+						{occupied ? (
 							<>
 								<MonitorSmartphone className="size-6 text-muted-foreground" />
-								<div className="space-y-1">
-									<p role="alert" className="text-sm font-medium">
-										触摸板正在被其他设备控制
-									</p>
-									<p className="text-xs text-muted-foreground">
-										接管后，对方的控制会立即断开。
-									</p>
-								</div>
+								<p role="status" className="text-sm font-medium">
+									触摸板正在被其他设备控制
+								</p>
 								<Button
 									type="button"
 									variant="outline"
 									size="sm"
+									disabled={snapshot.acquiring}
 									onClick={() => connection?.takeover()}
 								>
-									接管控制
+									{snapshot.acquiring ? '接管中…' : '接管控制'}
 								</Button>
 							</>
 						) : snapshot.state === 'closed' ? (
@@ -574,16 +564,7 @@ export function Touchpad({ onPermissionLost, onUnsupported }: TouchpadProps) {
 										{recheckError}
 									</p>
 								)}
-								{errorCode === 'trackpad_replaced' ? (
-									<Button
-										type="button"
-										variant="outline"
-										size="sm"
-										onClick={() => connection?.takeover()}
-									>
-										重新接管
-									</Button>
-								) : needsPermissionCheck ? (
+								{needsPermissionCheck ? (
 									<Button
 										type="button"
 										variant="outline"
@@ -630,7 +611,7 @@ export function Touchpad({ onPermissionLost, onUnsupported }: TouchpadProps) {
 							variant="ghost"
 							size="icon-sm"
 							aria-label="键盘输入"
-							disabled={snapshot.state !== 'open'}
+							disabled={!granted}
 							onClick={() => {
 								if (!isOnline()) {
 									return

@@ -1,6 +1,9 @@
+export type ControlState = 'granted' | 'occupied' | 'available'
+
 export type TrackpadServerFrame =
 	| { type: 'typed'; chars: number }
 	| { type: 'keyed'; key: string }
+	| { type: 'control'; state: ControlState; reason?: 'takeover' }
 	| { type: 'pong' }
 	| { type: 'awake' }
 	| { type: 'error'; code: string; message: string }
@@ -21,6 +24,18 @@ export function parseTrackpadFrame(raw: string): TrackpadServerFrame | null {
 	}
 
 	switch (value.type) {
+		case 'control':
+			if (
+				value.state !== 'available' &&
+				value.state !== 'occupied' &&
+				value.state !== 'granted'
+			)
+				return null
+			if (value.reason === undefined)
+				return { type: 'control', state: value.state }
+			return value.state === 'occupied' && value.reason === 'takeover'
+				? { type: 'control', state: value.state, reason: value.reason }
+				: null
 		case 'typed':
 			if (typeof value.chars !== 'number' || !Number.isFinite(value.chars)) {
 				return null
