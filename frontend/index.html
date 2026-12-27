@@ -12,6 +12,21 @@
 			const wails = location.protocol === 'wails:' || location.hostname === 'wails.localhost'
 			Object.defineProperty(win, 'hasWails', { value: wails })
 			if (wails) document.documentElement.dataset.wails = ''
+
+			// 构建后入口模块在 head 中加载，先监听脚本加载和执行错误。
+			const startup = new AbortController();
+			const { signal } = startup;
+			function fail(event) {
+				if (event.target !== win && !(event.target instanceof HTMLScriptElement && event.target.type === 'module')) return;
+				document.documentElement.classList.add('startup-failed');
+			}
+			win.addEventListener('error', fail, { capture: true, signal });
+			win.addEventListener('unhandledrejection', fail, { signal });
+			win.addEventListener('puffpin:ready', () => {
+				startup.abort();
+				document.documentElement.classList.remove('startup-failed');
+			}, { once: true });
+
 			try {
 				var stored = localStorage.getItem("puffpin-theme");
 				var theme = stored === "light" || stored === "dark" || stored === "system" ? stored : "system";
@@ -55,9 +70,26 @@
 		#splash .pin { transform-origin: 86px 76px; }
 		#splash .spark { transform-box: fill-box; transform-origin: center; }
 		#splash:not(.awake) .morning, #splash.awake .sleep { opacity: 0; }
+		html:not(.startup-failed) #splash .dizzy,
+		.startup-failed #splash .sleep,
+		.startup-failed #splash .zzz,
+		#splash.awake .zzz { display: none; }
 		@media (prefers-reduced-motion: no-preference) {
 			#splash svg { animation: puff-arrive 300ms ease-out; }
-			#splash:not(.awake) .puff { animation: puff-breathe 2.6s ease-in-out infinite; }
+			html:not(.startup-failed) #splash:not(.awake) .puff { animation: puff-breathe 2.6s ease-in-out infinite; }
+			html:not(.startup-failed) #splash:not(.awake) .zzz path {
+				transform-box: fill-box;
+				transform-origin: center;
+				animation: puff-zzz 3s ease-out var(--delay, 0ms) infinite;
+			}
+			#splash .zzz g:nth-child(2) { --delay: 700ms; }
+			#splash .zzz g:nth-child(3) { --delay: 1400ms; }
+			@keyframes puff-zzz {
+				from { transform: translateY(6px) scale(.6); opacity: 0; }
+				28% { transform: translateY(0) scale(.85); opacity: 1; }
+				68% { transform: translateY(-8px) scale(1); opacity: 1; }
+				to { transform: translateY(-16px) scale(1.08); opacity: 0; }
+			}
 			#splash.awake .puff { animation: puff-hop 880ms ease-in-out both; }
 			#splash.awake .pin { animation: puff-catch 430ms ease-out both; }
 			#splash.awake .sleep { animation: puff-doze 320ms step-end both; }
@@ -119,6 +151,7 @@
 				</linearGradient>
 				<path id="puff-wire" d="M-8 4V-17A8.5 8.5 0 0 1 9-17V12A14 14 0 0 1-19 12V-13"/>
 				<path id="puff-star" d="M0-11C2-3 3-2 9 0C3 2 2 3 0 11C-2 3-3 2-9 0C-3-2-2-3 0-11Z"/>
+				<path id="puff-swirl" d="M0 0c5-6 10 6 0 6C-12 6-10-10 0-10C16-10 16 13 0 13"/>
 				<g id="puff-eye">
 					<ellipse rx="10.8" ry="13.4" fill="url(#puff-iris)"/>
 					<ellipse cx="-2.8" cy="-4.5" rx="3" ry="2.7" fill="white"/>
@@ -136,6 +169,13 @@
 				<g transform="rotate(-8 126 123)">
 					<use href="#puff-cheek" x="81" y="139"/><use href="#puff-cheek" x="175" y="139"/>
 					<path class="sleep" d="M84 123q10 10 20 0M152 123q10 10 20 0M123 138q5 4 10 0" fill="none" stroke="#462743" stroke-width="4" stroke-linecap="round"/>
+					<g class="dizzy">
+						<g fill="none" stroke="#462743" stroke-width="4" stroke-linecap="round">
+							<use href="#puff-swirl" x="94" y="122"/><use href="#puff-swirl" x="162" y="122"/>
+						</g>
+						<ellipse cx="128" cy="141" rx="8" ry="9" fill="#462743"/>
+						<path d="M122.5 145Q128 140 133.5 145Q128 152 122.5 145Z" fill="#ff889d"/>
+					</g>
 					<g class="morning face">
 						<use href="#puff-eye" x="94" y="122"/><use href="#puff-eye" x="162" y="122"/>
 						<path d="M116 136C116 133 119 132 122 133Q128 135 134 133C137 132 140 133 140 136C140 156 116 156 116 136Z" fill="#462743"/>
@@ -151,6 +191,11 @@
 					</g>
 					<use class="spark" href="#puff-star" x="98" y="54" fill="white"/>
 				</g>
+			</g>
+			<g class="zzz" fill="none" stroke="#7fa8c9" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+				<g transform="translate(192 82)"><path d="M0 0h10l-10 12h10"/></g>
+				<g transform="translate(205 66)"><path d="M0 0h8l-8 9.6h8"/></g>
+				<g transform="translate(215 51)"><path d="M0 0h6l-6 7.2h6"/></g>
 			</g>
 			<g class="morning">
 				<use class="spark" href="#puff-star" x="201" y="63" fill="url(#puff-gold)"/>
