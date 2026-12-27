@@ -44,6 +44,19 @@ const PLAYLIST_ICON = `
 	</svg>
 `
 
+// Video.js 挂载后会给菜单项追加点击即关闭的监听器。这里保留原生表单提交，
+// 由 selectSource 在加载成功后关闭菜单，失败时仍能看到错误并重试。
+function createMenuButton(type: 'button' | 'submit', onClick?: () => void) {
+	const button = document.createElement('button')
+	button.type = type
+	button.setAttribute('role', 'menuitem')
+	button.addEventListener('click', (event) => {
+		event.stopImmediatePropagation()
+		onClick?.()
+	})
+	return button
+}
+
 function subscriptionURL(id: string): string {
 	return `${API_BASE}/api/bf/subscriptions/${encodeURIComponent(id)}/playlist.m3u?inline=1`
 }
@@ -91,8 +104,7 @@ export function mountSourceMenu(
 	status.hidden = true
 	const statusText = document.createElement('span')
 	statusText.className = 'puffpin-source-status-text'
-	const statusRetry = document.createElement('button')
-	statusRetry.type = 'button'
+	const statusRetry = createMenuButton('button', () => void syncSubscriptions())
 	statusRetry.className = 'puffpin-source-retry'
 	statusRetry.textContent = '重试'
 	statusRetry.hidden = true
@@ -113,8 +125,7 @@ export function mountSourceMenu(
 	manualInput.setAttribute('aria-label', '播放地址')
 	manualInput.autocomplete = 'off'
 	manualInput.spellcheck = false
-	const loadButton = document.createElement('button')
-	loadButton.type = 'submit'
+	const loadButton = createMenuButton('submit')
 	loadButton.className = 'puffpin-source-load'
 	loadButton.textContent = '加载'
 	form.append(manualInput, loadButton)
@@ -192,8 +203,10 @@ export function mountSourceMenu(
 	}
 
 	function createRow(item: SourceItem): HTMLButtonElement {
-		const row = document.createElement('button')
-		row.type = 'button'
+		const row = createMenuButton(
+			'button',
+			() => void selectSource(item.url, item.name),
+		)
 		row.className = 'puffpin-source-item'
 		row.dataset.sourceKey = item.key
 		row.dataset.sourceUrl = item.url
@@ -216,10 +229,6 @@ export function mountSourceMenu(
 			row.append(count)
 		}
 		row.append(check)
-		row.addEventListener('click', () => {
-			if (switching) return
-			void selectSource(item.url, item.name)
-		})
 		rows.set(item.key, row)
 		items.set(item.key, item)
 		return row
@@ -451,7 +460,7 @@ export function mountSourceMenu(
 		window.requestAnimationFrame(attempt)
 	}
 
-	// 列表里是普通按钮，v10 的方向键导航只认 media-menu-item，这里自己处理。
+	// 上下键只在可见播放源间移动，跳过重试和加载按钮。
 	function onArrowKeydown(event: KeyboardEvent): void {
 		if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
 		const target = event.target as HTMLElement | null
@@ -656,10 +665,6 @@ export function mountSourceMenu(
 	}
 
 	filter.addEventListener('input', renderList)
-	statusRetry.addEventListener('click', () => {
-		if (subscriptionsLoading) return
-		void syncSubscriptions()
-	})
 	// v10 的菜单会监听方向键/回车等按键，输入框需要自己截住，避免被当成菜单导航。
 	for (const field of [filter, manualInput]) {
 		field.addEventListener('keydown', (event) => {
