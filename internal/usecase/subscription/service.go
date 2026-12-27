@@ -1,16 +1,12 @@
-// Package subscription owns the 暴风资源 subscription workflow: fetch a detail
-// page, keep its episodes locally, refresh it, and export an ad-filtered m3u.
-// Nothing here touches the network or the disk directly; the ports are
-// implemented by the repo and platform layers.
+// Package subscription 管理暴风资源订阅、更新检查和本地播放列表导出。
 package subscription
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
+	model "local/puffpin/internal/domain/subscription"
+
 	"errors"
-	"fmt"
-	"net/url"
+
 	"strings"
 	"sync"
 	"time"
@@ -35,28 +31,18 @@ var (
 	ErrSaveFailed = errors.New("save file failed")
 )
 
-// Subscription is one detail page and the episodes parsed from it.
-type Subscription struct {
-	ID        string
-	Name      string
-	URL       string
-	Episodes  []bfzy.Episode
-	CreatedAt time.Time
-	UpdatedAt time.Time
-}
-
-// PageSource fetches a detail page and the URL it finally came from.
-type PageSource interface {
-	Fetch(ctx context.Context, rawURL string) ([]byte, *url.URL, error)
+type Catalog interface {
+	Resources(context.Context, []int, bool) (map[int]bfzy.Resource, error)
 }
 
 // Store persists subscriptions.
 type Store interface {
-	List() ([]Subscription, error)
-	Get(id string) (Subscription, bool, error)
-	Put(Subscription) error
-	Delete(id string) (bool, error)
-	Reorder(ids []string) error
+	Summaries() ([]model.Summary, error)
+	Get(id int) (model.Subscription, bool, error)
+	Put(model.Subscription) error
+	Update(map[int]Change) error
+	Delete(id int) (bool, error)
+	Reorder(ids []int) error
 }
 
 // FileSaver asks the user where to write an exported playlist. It is only
@@ -67,18 +53,17 @@ type FileSaver interface {
 
 // Service implements the subscription workflow.
 type Service struct {
-	source PageSource
+	source Catalog
 	store  Store
 	saver  FileSaver
 
-	// addMu serializes Add end to end: the duplicate check, the network fetch
-	// and the store write must be one step or two concurrent adds of the same
-	// URL both pass ensureUnique.
-	addMu sync.Mutex
+	// 查重、请求和落盘串行执行，避免不同镜像并发添加同一资源。
+	addMu   sync.Mutex
+	checkMu sync.Mutex
 }
 
 // New builds a Service.
-func New(source PageSource, store Store, saver FileSaver) *Service {
+func New(source Catalog, store Store, saver FileSaver) *Service {
 	return &Service{
 		source: source,
 		store:  store,
@@ -87,84 +72,52 @@ func New(source PageSource, store Store, saver FileSaver) *Service {
 }
 
 // List returns every subscription in the order the store keeps.
-func (s *Service) List() ([]Subscription, error) {
-	return s.store.List()
+func (s *Service) List() ([]model.Summary, error) {
+	return s.store.Summaries()
 }
 
 // Reorder replaces the display order with ids, which must name every stored
 // subscription exactly once.
-func (s *Service) Reorder(ids []string) error {
+func (s *Service) Reorder(ids []int) error {
 	return s.store.Reorder(ids)
 }
 
-// Add fetches pageURL, parses it, and stores a new subscription named after
-// the page title.
-func (s *Service) Add(ctx context.Context, pageURL string) (Subscription, error) {
+// Add 按资源编号去重，不保存原始链接。
+func (s *Service) Add(ctx context.Context, pageURL string) (model.Subscription, error) {
 	s.addMu.Lock()
 	defer s.addMu.Unlock()
 
 	pageURL = strings.TrimSpace(pageURL)
-	if err := validatePageURL(pageURL); err != nil {
-		return Subscription{}, err
+	resourceID := bfzy.ResourceID(pageURL)
+	if resourceID == 0 {
+		return model.Subscription{}, ErrBadURL
 	}
-	if err := s.ensureUnique(pageURL); err != nil {
-		return Subscription{}, err
-	}
-	page, err := s.fetch(ctx, pageURL)
+	subs, err := s.store.Summaries()
 	if err != nil {
-		return Subscription{}, err
+		return model.Subscription{}, err
 	}
-
-	name := strings.TrimSpace(page.Title)
-	if name == "" {
-		name = "暴风资源订阅"
+	for _, sub := range subs {
+		if sub.ID == resourceID {
+			return model.Subscription{}, ErrDuplicate
+		}
 	}
-	id, err := newID()
+	page, err := s.detail(ctx, resourceID)
 	if err != nil {
-		return Subscription{}, err
+		return model.Subscription{}, err
 	}
 	now := time.Now()
-	sub := Subscription{
-		ID:        id,
-		Name:      name,
-		URL:       pageURL,
-		Episodes:  page.Episodes,
-		CreatedAt: now,
-		UpdatedAt: now,
+	sub := model.Subscription{ID: resourceID, Resource: model.Resource{Name: "暴风资源订阅"}}
+	if err := apply(&sub, page, true, now); err != nil {
+		return model.Subscription{}, err
 	}
 	if err := s.store.Put(sub); err != nil {
-		return Subscription{}, err
-	}
-	return sub, nil
-}
-
-// Refresh re-parses the stored page, replaces the episode list and syncs the
-// name from the page title. A failure keeps the old record.
-func (s *Service) Refresh(ctx context.Context, id string) (Subscription, error) {
-	sub, ok, err := s.store.Get(id)
-	if err != nil {
-		return Subscription{}, err
-	}
-	if !ok {
-		return Subscription{}, ErrNotFound
-	}
-	page, err := s.fetch(ctx, sub.URL)
-	if err != nil {
-		return Subscription{}, err
-	}
-	if name := strings.TrimSpace(page.Title); name != "" {
-		sub.Name = name
-	}
-	sub.Episodes = page.Episodes
-	sub.UpdatedAt = time.Now()
-	if err := s.store.Put(sub); err != nil {
-		return Subscription{}, err
+		return model.Subscription{}, err
 	}
 	return sub, nil
 }
 
 // Delete removes a subscription from local storage.
-func (s *Service) Delete(id string) error {
+func (s *Service) Delete(id int) error {
 	deleted, err := s.store.Delete(id)
 	if err != nil {
 		return err
@@ -173,119 +126,4 @@ func (s *Service) Delete(id string) error {
 		return ErrNotFound
 	}
 	return nil
-}
-
-// Export renders the cached episodes as an m3u. It never fetches anything.
-// baseURL is how the current caller reaches this API, so every entry in the
-// file works from where it was requested.
-func (s *Service) Export(id, baseURL string) ([]byte, string, error) {
-	sub, ok, err := s.store.Get(id)
-	if err != nil {
-		return nil, "", err
-	}
-	if !ok {
-		return nil, "", ErrNotFound
-	}
-	return []byte(s.renderM3U(sub, baseURL)), sanitizeFileName(sub.Name) + ".m3u", nil
-}
-
-// Download exports the playlist and asks the native save dialog for a path.
-// Only the Wails frontend calls this; a browser uses the HTTP playlist link.
-func (s *Service) Download(id, baseURL string) (string, bool, error) {
-	content, filename, err := s.Export(id, baseURL)
-	if err != nil {
-		return "", false, err
-	}
-	path, cancelled, err := s.saver.Save(filename, content)
-	if err != nil {
-		return "", false, fmt.Errorf("%w: %v", ErrSaveFailed, err)
-	}
-	return path, cancelled, nil
-}
-
-// fetch gets the page and parses it, mapping each failure to its sentinel.
-func (s *Service) fetch(ctx context.Context, pageURL string) (bfzy.Page, error) {
-	body, final, err := s.source.Fetch(ctx, pageURL)
-	if err != nil {
-		return bfzy.Page{}, fmt.Errorf("%w: %v", ErrUpstream, err)
-	}
-	page, err := bfzy.Parse(body, final)
-	if err != nil {
-		return bfzy.Page{}, fmt.Errorf("%w: %v", ErrInvalidPage, err)
-	}
-	return page, nil
-}
-
-// ensureUnique rejects a page URL another subscription already uses.
-func (s *Service) ensureUnique(pageURL string) error {
-	subs, err := s.store.List()
-	if err != nil {
-		return err
-	}
-	for _, sub := range subs {
-		if sub.URL == pageURL {
-			return ErrDuplicate
-		}
-	}
-	return nil
-}
-
-var episodeNameReplacer = strings.NewReplacer("\r", " ", "\n", " ")
-
-func (s *Service) renderM3U(sub Subscription, baseURL string) string {
-	var builder strings.Builder
-	builder.WriteString("#EXTM3U\n")
-	for _, episode := range sub.Episodes {
-		name := episodeNameReplacer.Replace(episode.Name)
-		builder.WriteString("#EXTINF:-1,")
-		builder.WriteString(name)
-		builder.WriteString("\n")
-		builder.WriteString(s.playURL(episode.URL, baseURL))
-		builder.WriteString("\n")
-	}
-	return builder.String()
-}
-
-func (s *Service) playURL(episodeURL, baseURL string) string {
-	return strings.TrimSuffix(baseURL, "/") + "/api/bf/adblock/playlist?url=" + url.QueryEscape(episodeURL)
-}
-
-func validatePageURL(rawURL string) error {
-	parsed, err := url.Parse(rawURL)
-	if err != nil || parsed.Host == "" {
-		return ErrBadURL
-	}
-	if parsed.Scheme != "http" && parsed.Scheme != "https" {
-		return ErrBadURL
-	}
-	return nil
-}
-
-func newID() (string, error) {
-	var buf [8]byte
-	if _, err := rand.Read(buf[:]); err != nil {
-		return "", fmt.Errorf("generate id: %w", err)
-	}
-	return "sub_" + hex.EncodeToString(buf[:]), nil
-}
-
-// sanitizeFileName makes a subscription name safe for both macOS and Windows.
-func sanitizeFileName(name string) string {
-	var builder strings.Builder
-	for _, r := range name {
-		if r < 0x20 || strings.ContainsRune(`\/:*?"<>|`, r) {
-			builder.WriteRune('_')
-			continue
-		}
-		builder.WriteRune(r)
-	}
-	cleaned := strings.Trim(builder.String(), " .")
-	if cleaned == "" {
-		cleaned = "暴风资源订阅"
-	}
-	runes := []rune(cleaned)
-	if len(runes) > 100 {
-		cleaned = string(runes[:100])
-	}
-	return cleaned
 }

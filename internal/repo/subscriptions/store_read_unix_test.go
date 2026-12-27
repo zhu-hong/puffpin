@@ -12,7 +12,7 @@ import (
 
 func TestStoreListDoesNotWaitForWriteLock(t *testing.T) {
 	store, path := newTestStore(t)
-	sub := testSubscription("sub_1", "某剧", time.Now())
+	sub := testSubscription(1, "某剧", time.Now())
 	if err := store.Put(sub); err != nil {
 		t.Fatalf("Put: %v", err)
 	}

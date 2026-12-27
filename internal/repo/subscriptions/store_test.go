@@ -2,9 +2,9 @@ package subscriptions_test
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
-	"fmt"
+	model "local/puffpin/internal/domain/subscription"
+
 	"os"
 	"path/filepath"
 	"runtime"
@@ -24,21 +24,13 @@ func newTestStore(t *testing.T) (*subscriptions.Store, string) {
 	return subscriptions.NewStore(path), path
 }
 
-func testSubscription(id, name string, created time.Time, episodes ...bfzy.Episode) subscription.Subscription {
-	return subscription.Subscription{
-		ID:        id,
-		Name:      name,
-		URL:       "https://example.com/detail/" + id + ".html",
-		Episodes:  episodes,
-		CreatedAt: created,
-		UpdatedAt: created.Add(time.Minute),
-	}
+func testSubscription(id int, name string, created time.Time, episodes ...bfzy.Episode) model.Subscription {
+	return model.Subscription{ID: id, Resource: model.Resource{Name: name, Cover: "https://img.example/p.jpg", UpdatedAt: created}, SyncedAt: created.Add(time.Minute), Episodes: episodes}
 }
-
 func TestStorePersistsAcrossInstances(t *testing.T) {
 	store, path := newTestStore(t)
-	first := testSubscription("sub_1", "某剧", time.Now(), bfzy.Episode{Name: "第一集", URL: "https://cdn/1.m3u8"})
-	second := testSubscription("sub_2", "另一部", time.Now(), bfzy.Episode{Name: "第二集", URL: "https://cdn/2.m3u8"})
+	first := testSubscription(1, "某剧", time.Now(), bfzy.Episode{Name: "第一集", URL: "https://cdn/1.m3u8"})
+	second := testSubscription(2, "另一部", time.Now(), bfzy.Episode{Name: "第二集", URL: "https://cdn/2.m3u8"})
 	if err := store.Put(first); err != nil {
 		t.Fatalf("Put first: %v", err)
 	}
@@ -54,24 +46,24 @@ func TestStorePersistsAcrossInstances(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("subscriptions = %d, want 2", len(got))
 	}
-	byID := map[string]subscription.Subscription{}
+	byID := map[int]model.Subscription{}
 	for _, sub := range got {
 		byID[sub.ID] = sub
 	}
-	if byID["sub_1"].Name != "某剧" || byID["sub_1"].Episodes[0].Name != "第一集" {
-		t.Fatalf("sub_1 = %+v", byID["sub_1"])
+	if byID[1].Resource.Name != "某剧" || byID[1].Episodes[0].Name != "第一集" {
+		t.Fatalf("sub_1 = %+v", byID[1])
 	}
-	if byID["sub_2"].URL != "https://example.com/detail/sub_2.html" {
-		t.Fatalf("sub_2 url = %q", byID["sub_2"].URL)
+	if byID[2].Resource.Cover != "https://img.example/p.jpg" {
+		t.Fatalf("sub_2 url = %q", byID[2].Resource.Cover)
 	}
 }
 
 func TestStorePrependsNewSubscription(t *testing.T) {
 	store, _ := newTestStore(t)
-	if err := store.Put(testSubscription("sub_new", "新", time.Now())); err != nil {
+	if err := store.Put(testSubscription(6, "新", time.Now())); err != nil {
 		t.Fatalf("Put new: %v", err)
 	}
-	if err := store.Put(testSubscription("sub_old", "旧", time.Now().Add(-time.Hour))); err != nil {
+	if err := store.Put(testSubscription(1, "旧", time.Now().Add(-time.Hour))); err != nil {
 		t.Fatalf("Put old: %v", err)
 	}
 
@@ -79,23 +71,23 @@ func TestStorePrependsNewSubscription(t *testing.T) {
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
-	if len(got) != 2 || got[0].ID != "sub_old" || got[1].ID != "sub_new" {
+	if len(got) != 2 || got[0].ID != 1 || got[1].ID != 6 {
 		t.Fatalf("order = %+v", got)
 	}
 }
 
 func TestStoreReorderPersistsAcrossInstances(t *testing.T) {
 	store, path := newTestStore(t)
-	for _, sub := range []subscription.Subscription{
-		testSubscription("sub_a", "A", time.Now().Add(-2*time.Hour)),
-		testSubscription("sub_b", "B", time.Now().Add(-time.Hour)),
-		testSubscription("sub_c", "C", time.Now()),
+	for _, sub := range []model.Subscription{
+		testSubscription(3, "A", time.Now().Add(-2*time.Hour)),
+		testSubscription(4, "B", time.Now().Add(-time.Hour)),
+		testSubscription(5, "C", time.Now()),
 	} {
 		if err := store.Put(sub); err != nil {
-			t.Fatalf("Put %s: %v", sub.ID, err)
+			t.Fatalf("Put %d: %v", sub.ID, err)
 		}
 	}
-	if err := store.Reorder([]string{"sub_a", "sub_c", "sub_b"}); err != nil {
+	if err := store.Reorder([]int{3, 5, 4}); err != nil {
 		t.Fatalf("Reorder: %v", err)
 	}
 
@@ -104,23 +96,23 @@ func TestStoreReorderPersistsAcrossInstances(t *testing.T) {
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
-	want := []string{"sub_a", "sub_c", "sub_b"}
+	want := []int{3, 5, 4}
 	if len(got) != len(want) {
 		t.Fatalf("subscriptions = %d, want %d", len(got), len(want))
 	}
 	for i, id := range want {
 		if got[i].ID != id {
-			t.Fatalf("order[%d] = %q, want %q", i, got[i].ID, id)
+			t.Fatalf("order[%d] = %d, want %d", i, got[i].ID, id)
 		}
 	}
 }
 
 func TestStoreReorderRejectsBadIDs(t *testing.T) {
 	store, path := newTestStore(t)
-	if err := store.Put(testSubscription("sub_a", "A", time.Now())); err != nil {
+	if err := store.Put(testSubscription(3, "A", time.Now())); err != nil {
 		t.Fatalf("Put a: %v", err)
 	}
-	if err := store.Put(testSubscription("sub_b", "B", time.Now())); err != nil {
+	if err := store.Put(testSubscription(4, "B", time.Now())); err != nil {
 		t.Fatalf("Put b: %v", err)
 	}
 	before, err := os.ReadFile(path)
@@ -128,10 +120,10 @@ func TestStoreReorderRejectsBadIDs(t *testing.T) {
 		t.Fatalf("read file: %v", err)
 	}
 
-	for _, ids := range [][]string{
-		{"sub_a"},
-		{"sub_a", "missing"},
-		{"sub_a", "sub_a"},
+	for _, ids := range [][]int{
+		{3},
+		{3, 99},
+		{3, 3},
 		nil,
 	} {
 		if err := store.Reorder(ids); !errors.Is(err, subscription.ErrBadOrder) {
@@ -150,104 +142,55 @@ func TestStoreReorderRejectsBadIDs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
-	if len(got) != 2 || got[0].ID != "sub_b" || got[1].ID != "sub_a" {
+	if len(got) != 2 || got[0].ID != 4 || got[1].ID != 3 {
 		t.Fatalf("order after rejected reorder = %+v", got)
-	}
-}
-
-func TestStoreMigratesLegacyOrder(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "subscriptions.json")
-	legacy := []byte(`{
-  "version": 1,
-  "subscriptions": [
-    {"id":"sub_old","name":"旧","url":"https://example.com/old","episodes":[],"createdAt":"2026-12-01T00:00:00Z","updatedAt":"2026-12-01T00:00:00Z"},
-    {"id":"sub_new","name":"新","url":"https://example.com/new","episodes":[],"createdAt":"2026-12-02T00:00:00Z","updatedAt":"2026-12-02T00:00:00Z"}
-  ]
-}`)
-	if err := os.WriteFile(path, legacy, 0o600); err != nil {
-		t.Fatalf("write file: %v", err)
-	}
-
-	store := subscriptions.NewStore(path)
-	got, err := store.List()
-	if err != nil {
-		t.Fatalf("List: %v", err)
-	}
-	if len(got) != 2 || got[0].ID != "sub_new" || got[1].ID != "sub_old" {
-		t.Fatalf("legacy order = %+v", got)
-	}
-
-	if err := store.Put(testSubscription("sub_latest", "最新", time.Now())); err != nil {
-		t.Fatalf("Put: %v", err)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read file: %v", err)
-	}
-	var stored struct {
-		Version       int `json:"version"`
-		Subscriptions []struct {
-			ID string `json:"id"`
-		} `json:"subscriptions"`
-	}
-	if err := json.Unmarshal(data, &stored); err != nil {
-		t.Fatalf("decode file: %v", err)
-	}
-	if stored.Version != 2 {
-		t.Fatalf("version = %d, want 2", stored.Version)
-	}
-	want := []string{"sub_latest", "sub_new", "sub_old"}
-	for i, id := range want {
-		if stored.Subscriptions[i].ID != id {
-			t.Fatalf("file order[%d] = %q, want %q", i, stored.Subscriptions[i].ID, id)
-		}
 	}
 }
 
 func TestStorePutKeepsPositionWhenUpdating(t *testing.T) {
 	store, _ := newTestStore(t)
-	for _, sub := range []subscription.Subscription{
-		testSubscription("sub_a", "A", time.Now().Add(-2*time.Hour)),
-		testSubscription("sub_b", "B", time.Now().Add(-time.Hour)),
-		testSubscription("sub_c", "C", time.Now()),
+	for _, sub := range []model.Subscription{
+		testSubscription(3, "A", time.Now().Add(-2*time.Hour)),
+		testSubscription(4, "B", time.Now().Add(-time.Hour)),
+		testSubscription(5, "C", time.Now()),
 	} {
 		if err := store.Put(sub); err != nil {
-			t.Fatalf("Put %s: %v", sub.ID, err)
+			t.Fatalf("Put %d: %v", sub.ID, err)
 		}
 	}
 
-	if err := store.Put(testSubscription("sub_a", "A 改了名", time.Now())); err != nil {
+	if err := store.Put(testSubscription(3, "A 改了名", time.Now())); err != nil {
 		t.Fatalf("Put updated: %v", err)
 	}
 	got, err := store.List()
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
-	want := []string{"sub_c", "sub_b", "sub_a"}
+	want := []int{5, 4, 3}
 	for i, id := range want {
 		if got[i].ID != id {
-			t.Fatalf("order[%d] = %q, want %q", i, got[i].ID, id)
+			t.Fatalf("order[%d] = %d, want %d", i, got[i].ID, id)
 		}
 	}
-	if got[2].Name != "A 改了名" {
-		t.Fatalf("updated name = %q", got[2].Name)
+	if got[2].Resource.Name != "A 改了名" {
+		t.Fatalf("updated name = %q", got[2].Resource.Name)
 	}
 }
 
 func TestStoreDelete(t *testing.T) {
 	store, _ := newTestStore(t)
-	if err := store.Put(testSubscription("sub_1", "某剧", time.Now())); err != nil {
+	if err := store.Put(testSubscription(1, "某剧", time.Now())); err != nil {
 		t.Fatalf("Put: %v", err)
 	}
 
-	deleted, err := store.Delete("sub_1")
+	deleted, err := store.Delete(1)
 	if err != nil || !deleted {
 		t.Fatalf("Delete = %v, %v", deleted, err)
 	}
-	if _, ok, err := store.Get("sub_1"); err != nil || ok {
+	if _, ok, err := store.Get(1); err != nil || ok {
 		t.Fatalf("Get after delete = ok %v, err %v", ok, err)
 	}
-	deleted, err = store.Delete("sub_1")
+	deleted, err = store.Delete(1)
 	if err != nil || deleted {
 		t.Fatalf("second Delete = %v, %v", deleted, err)
 	}
@@ -275,7 +218,7 @@ func TestStoreCorruptFileFailsClosed(t *testing.T) {
 	if _, err := store.List(); err == nil {
 		t.Fatal("List succeeded on a corrupt file")
 	}
-	if err := store.Put(testSubscription("sub_1", "某剧", time.Now())); err == nil {
+	if err := store.Put(testSubscription(1, "某剧", time.Now())); err == nil {
 		t.Fatal("Put succeeded on a corrupt file")
 	}
 	after, err := os.ReadFile(path)
@@ -290,7 +233,7 @@ func TestStoreCorruptFileFailsClosed(t *testing.T) {
 func TestStoreCreatesParentDirectory(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "one", "two", "subscriptions.json")
 	store := subscriptions.NewStore(path)
-	if err := store.Put(testSubscription("sub_1", "某剧", time.Now())); err != nil {
+	if err := store.Put(testSubscription(1, "某剧", time.Now())); err != nil {
 		t.Fatalf("Put: %v", err)
 	}
 	if _, err := os.Stat(path); err != nil {
@@ -312,7 +255,7 @@ func TestStoreRejectsUnknownVersion(t *testing.T) {
 func TestStoreListReturnsCopy(t *testing.T) {
 	store, _ := newTestStore(t)
 	episode := bfzy.Episode{Name: "第一集", URL: "https://cdn/1.m3u8"}
-	if err := store.Put(testSubscription("sub_1", "某剧", time.Now(), episode)); err != nil {
+	if err := store.Put(testSubscription(1, "某剧", time.Now(), episode)); err != nil {
 		t.Fatalf("Put: %v", err)
 	}
 
@@ -320,14 +263,14 @@ func TestStoreListReturnsCopy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
-	first[0].Name = "改坏了"
+	first[0].Resource.Name = "改坏了"
 	first[0].Episodes[0].Name = "改坏了"
 
 	second, err := store.List()
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
-	if second[0].Name != "某剧" || second[0].Episodes[0].Name != "第一集" {
+	if second[0].Resource.Name != "某剧" || second[0].Episodes[0].Name != "第一集" {
 		t.Fatalf("store was mutated through List: %+v", second[0])
 	}
 }
@@ -337,9 +280,9 @@ func TestTwoStoresDoNotLoseEachOthersUpdates(t *testing.T) {
 	first := subscriptions.NewStore(path)
 	second := subscriptions.NewStore(path)
 
-	subA := testSubscription("sub_a", "甲", time.Now())
-	subB := testSubscription("sub_b", "乙", time.Now())
-	subC := testSubscription("sub_c", "丙", time.Now())
+	subA := testSubscription(3, "甲", time.Now())
+	subB := testSubscription(4, "乙", time.Now())
+	subC := testSubscription(5, "丙", time.Now())
 	if err := first.Put(subA); err != nil {
 		t.Fatalf("first Put: %v", err)
 	}
@@ -351,31 +294,31 @@ func TestTwoStoresDoNotLoseEachOthersUpdates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("first List: %v", err)
 	}
-	if ids := subscriptionIDs(list); !slices.Equal(ids, []string{"sub_b", "sub_a"}) {
+	if ids := subscriptionIDs(list); !slices.Equal(ids, []int{4, 3}) {
 		t.Fatalf("ids after two-store writes = %v, want [sub_b sub_a]", ids)
 	}
 
 	if err := first.Put(subC); err != nil {
 		t.Fatalf("first Put sub_c: %v", err)
 	}
-	if _, err := second.Delete("sub_a"); err != nil {
+	if _, err := second.Delete(3); err != nil {
 		t.Fatalf("second Delete: %v", err)
 	}
 	list, err = first.List()
 	if err != nil {
 		t.Fatalf("first List after delete: %v", err)
 	}
-	if ids := subscriptionIDs(list); !slices.Equal(ids, []string{"sub_c", "sub_b"}) {
+	if ids := subscriptionIDs(list); !slices.Equal(ids, []int{5, 4}) {
 		t.Fatalf("ids after cross-instance delete = %v, want [sub_c sub_b]", ids)
 	}
-	if err := second.Reorder([]string{"sub_b", "sub_c"}); err != nil {
+	if err := second.Reorder([]int{4, 5}); err != nil {
 		t.Fatalf("second Reorder: %v", err)
 	}
 	list, err = first.List()
 	if err != nil {
 		t.Fatalf("first List after reorder: %v", err)
 	}
-	if ids := subscriptionIDs(list); !slices.Equal(ids, []string{"sub_b", "sub_c"}) {
+	if ids := subscriptionIDs(list); !slices.Equal(ids, []int{4, 5}) {
 		t.Fatalf("ids after cross-instance reorder = %v, want [sub_b sub_c]", ids)
 	}
 }
@@ -393,13 +336,13 @@ func TestConcurrentWritesFromTwoStoresKeepAll(t *testing.T) {
 		wg.Add(2)
 		go func() {
 			defer wg.Done()
-			if err := first.Put(testSubscription(fmt.Sprintf("a%02d", index), "甲", time.Now())); err != nil {
+			if err := first.Put(testSubscription(index+1, "甲", time.Now())); err != nil {
 				errs <- err
 			}
 		}()
 		go func() {
 			defer wg.Done()
-			if err := second.Put(testSubscription(fmt.Sprintf("b%02d", index), "乙", time.Now())); err != nil {
+			if err := second.Put(testSubscription(index+1+perStore, "乙", time.Now())); err != nil {
 				errs <- err
 			}
 		}()
@@ -414,7 +357,7 @@ func TestConcurrentWritesFromTwoStoresKeepAll(t *testing.T) {
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
-	seen := make(map[string]bool, len(list))
+	seen := make(map[int]bool, len(list))
 	for _, sub := range list {
 		seen[sub.ID] = true
 	}
@@ -423,8 +366,8 @@ func TestConcurrentWritesFromTwoStoresKeepAll(t *testing.T) {
 	}
 }
 
-func subscriptionIDs(list []subscription.Subscription) []string {
-	ids := make([]string, 0, len(list))
+func subscriptionIDs(list []model.Subscription) []int {
+	ids := make([]int, 0, len(list))
 	for _, sub := range list {
 		ids = append(ids, sub.ID)
 	}
@@ -436,7 +379,7 @@ func TestStoreListSkipsReadWhenFileUnchanged(t *testing.T) {
 		t.Skip("chmod 不能阻止 Windows 读取文件")
 	}
 	store, path := newTestStore(t)
-	sub := testSubscription("sub_1", "某剧", time.Now(), bfzy.Episode{Name: "第一集", URL: "https://cdn/1.m3u8"})
+	sub := testSubscription(1, "某剧", time.Now(), bfzy.Episode{Name: "第一集", URL: "https://cdn/1.m3u8"})
 	if err := store.Put(sub); err != nil {
 		t.Fatalf("Put: %v", err)
 	}
@@ -459,7 +402,7 @@ func TestStoreListSkipsReadWhenFileUnchanged(t *testing.T) {
 
 func TestStoreRefreshSurfacesCorruptFileRepeatedly(t *testing.T) {
 	store, path := newTestStore(t)
-	if err := store.Put(testSubscription("sub_1", "某剧", time.Now())); err != nil {
+	if err := store.Put(testSubscription(1, "某剧", time.Now())); err != nil {
 		t.Fatalf("Put: %v", err)
 	}
 	if _, err := store.List(); err != nil {
@@ -474,7 +417,7 @@ func TestStoreRefreshSurfacesCorruptFileRepeatedly(t *testing.T) {
 			t.Fatalf("List %d succeeded after the file became corrupt", i+1)
 		}
 	}
-	if err := store.Put(testSubscription("sub_2", "另一部", time.Now())); err == nil {
+	if err := store.Put(testSubscription(2, "另一部", time.Now())); err == nil {
 		t.Fatal("Put succeeded after the file became corrupt")
 	}
 	after, err := os.ReadFile(path)

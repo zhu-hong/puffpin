@@ -24,6 +24,8 @@ import {
 	Check,
 	Copy,
 	Download,
+	Ellipsis,
+	Film,
 	Loader2,
 	Play,
 	Plus,
@@ -34,6 +36,7 @@ import {
 	type ComponentProps,
 	useCallback,
 	useEffect,
+	useEffectEvent,
 	useRef,
 	useState,
 } from 'react'
@@ -48,21 +51,29 @@ import {
 	DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import {
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
+} from '@/components/ui/popover'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from '@/components/ui/toast'
 import { copyText } from '@/lib/clipboard'
-import { openExternal } from '@/lib/open-external'
 import { play as openPlayer } from '@/lib/player'
 import { formatRelativeTime, useRelativeTimeClock } from '@/lib/relative-time'
+import {
+	playlistUrl,
+	type Subscription,
+	subscriptionsPath,
+} from '@/lib/subscription'
 import {
 	addSubscription,
 	deleteSubscription,
 	listSubscriptions,
-	playlistUrl,
 	refreshSubscription,
 	reorderSubscriptions,
-	type Subscription,
 	saveSubscription,
+	syncSubscriptions,
 } from './api'
 
 function formatTime(value: string): string {
@@ -86,6 +97,7 @@ function ActionButton({
 			type="button"
 			variant="ghost"
 			size="icon-sm"
+			className="pointer-coarse:size-11"
 			{...props}
 			aria-label={label}
 		>
@@ -98,9 +110,9 @@ type RowProps = {
 	sub: Subscription
 	now: number
 	lockOrder: boolean
-	savingId: string | null
-	playingId: string | null
-	copyingId: string | null
+	savingId: number | null
+	playingId: number | null
+	copyingId: number | null
 	refreshing: boolean
 	copied: boolean
 	onRefresh: () => void
@@ -125,6 +137,9 @@ function SubscriptionRow({
 	onPlay,
 	onDelete,
 }: RowProps) {
+	const [menu, setMenu] = useState(false)
+	const [failedCover, setFailedCover] = useState('')
+	const pending = sub.updateAvailableAt !== null
 	const saving = savingId === sub.id
 	const playing = playingId === sub.id
 	const copying = copyingId === sub.id
@@ -165,26 +180,43 @@ function SubscriptionRow({
 				isDragging ? 'cursor-grabbing shadow-lg ring-2 ring-ring/40' : '',
 			].join(' ')}
 		>
-			<CardContent className="flex flex-col gap-2">
-				<div className="flex flex-col items-start justify-between gap-2 sm:flex-row sm:gap-3">
-					<div className="min-w-0 max-w-full">
-						<a
-							href={sub.url}
+			<CardContent className="flex items-start gap-4">
+				<div className="flex aspect-2/3 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted text-muted-foreground sm:w-20">
+					{sub.cover && failedCover !== sub.cover ? (
+						<img
+							src={sub.cover}
+							alt=""
+							loading="lazy"
+							referrerPolicy="no-referrer"
 							draggable={false}
-							target="_blank"
-							rel="noreferrer"
-							className="block max-w-full truncate rounded-sm text-sm font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none max-md:leading-11 pointer-coarse:leading-11"
-							onClick={(event) => {
-								if (hasWails) {
-									event.preventDefault()
-									void openExternal(sub.url, '详情页')
-								}
-							}}
+							className="size-full object-cover"
+							onError={() => setFailedCover(sub.cover)}
+						/>
+					) : (
+						<Film aria-hidden="true" />
+					)}
+				</div>
+				<div className="grid min-w-0 flex-1 items-center gap-1 self-stretch sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-3">
+					<span className="truncate font-medium" title={sub.name}>
+						{sub.name}
+					</span>
+					<span className="text-sm text-muted-foreground tabular-nums sm:col-start-1 sm:row-start-2">
+						{sub.episodeCount} 个条目
+					</span>
+					<span
+						className="text-xs text-muted-foreground tabular-nums sm:col-start-1 sm:row-start-3"
+						title={formatTime(sub.syncedAt)}
+					>
+						本地更新于 {formatRelativeTime(sub.syncedAt, now)}
+					</span>
+					<div className="flex flex-wrap gap-1 sm:col-start-2 sm:row-start-1 sm:justify-self-end">
+						<ActionButton
+							label="播放"
+							disabled={busy || playingId !== null}
+							onClick={onPlay}
 						>
-							{sub.name}
-						</a>
-					</div>
-					<div className="flex shrink-0 gap-1">
+							{playing ? <Loader2 className="animate-spin" /> : <Play />}
+						</ActionButton>
 						<ActionButton
 							label="下载"
 							disabled={busy || savingId !== null}
@@ -205,37 +237,77 @@ function SubscriptionRow({
 								<Copy />
 							)}
 						</ActionButton>
-						<ActionButton
-							label="播放"
-							disabled={busy || playingId !== null}
-							onClick={onPlay}
-						>
-							{playing ? <Loader2 className="animate-spin" /> : <Play />}
-						</ActionButton>
-						<ActionButton
-							label="删除"
-							disabled={busy || copying || lockOrder}
-							onClick={onDelete}
-						>
-							<Trash2 className="text-destructive" />
-						</ActionButton>
+						<Popover open={menu} onOpenChange={setMenu}>
+							<PopoverTrigger
+								render={
+									<Button
+										variant="ghost"
+										size="icon-sm"
+										className="pointer-coarse:size-11"
+										aria-label="更多操作"
+									/>
+								}
+							>
+								{refreshing && !pending ? (
+									<Loader2 className="animate-spin" />
+								) : (
+									<Ellipsis />
+								)}
+							</PopoverTrigger>
+							<PopoverContent
+								align="end"
+								className="w-36 gap-1 p-1"
+								aria-label="订阅操作"
+							>
+								<Button
+									variant="ghost"
+									className="justify-start pointer-coarse:h-11"
+									disabled={busy || lockOrder}
+									onClick={() => {
+										setMenu(false)
+										onRefresh()
+									}}
+								>
+									<RefreshCw />
+									强制刷新
+								</Button>
+								<Button
+									variant="ghost"
+									className="justify-start text-destructive pointer-coarse:h-11"
+									disabled={busy || copying || lockOrder}
+									onClick={() => {
+										setMenu(false)
+										onDelete()
+									}}
+								>
+									<Trash2 />
+									删除
+								</Button>
+							</PopoverContent>
+						</Popover>
 					</div>
-				</div>
-				<div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-					<span>{sub.episodeCount} 个条目</span>
-					<span className="flex items-center gap-1">
-						<span title={formatTime(sub.updatedAt)}>
-							上次抓取 {formatRelativeTime(sub.updatedAt, now)}
-						</span>
-						<ActionButton
-							label="更新"
-							size="icon-xs"
-							disabled={busy || lockOrder}
-							onClick={onRefresh}
-						>
-							<RefreshCw className={refreshing ? 'animate-spin' : undefined} />
-						</ActionButton>
-					</span>
+					{sub.updateAvailableAt !== null && (
+						<div className="flex flex-wrap items-center gap-2 sm:col-start-2 sm:row-start-3 sm:justify-self-end">
+							<span
+								className="text-xs text-muted-foreground tabular-nums"
+								title={formatTime(sub.updateAvailableAt)}
+							>
+								官方 {formatRelativeTime(sub.updateAvailableAt, now)}更新
+							</span>
+							<Button
+								size="sm"
+								className="pointer-coarse:h-11"
+								disabled={busy || lockOrder}
+								onClick={onRefresh}
+							>
+								<RefreshCw
+									data-icon="inline-start"
+									className={refreshing ? 'animate-spin' : undefined}
+								/>
+								{refreshing ? '更新中' : '有更新'}
+							</Button>
+						</div>
+					)}
 				</div>
 			</CardContent>
 		</Card>
@@ -245,24 +317,61 @@ function SubscriptionRow({
 export function BfSubscriptions() {
 	const { data, error, isLoading, isValidating, mutate } = useSWR<
 		Subscription[]
-	>('/api/bf/subscriptions', () => listSubscriptions())
+	>(subscriptionsPath, () => listSubscriptions())
 	const [url, setUrl] = useState('')
 	const [adding, setAdding] = useState(false)
 	const [addError, setAddError] = useState<string | null>(null)
 
-	const [refreshingIds, setRefreshingIds] = useState<string[]>([])
-	const [copyingId, setCopyingId] = useState<string | null>(null)
+	const [refreshingIds, setRefreshingIds] = useState<number[]>([])
+	const [copyingId, setCopyingId] = useState<number | null>(null)
 
-	const [playingId, setPlayingId] = useState<string | null>(null)
+	const [playingId, setPlayingId] = useState<number | null>(null)
 
 	const [deleting, setDeleting] = useState<Subscription | null>(null)
 	const [deletingBusy, setDeletingBusy] = useState(false)
 
-	const [savingId, setSavingId] = useState<string | null>(null)
-	const [copiedId, setCopiedId] = useState<string | null>(null)
+	const [savingId, setSavingId] = useState<number | null>(null)
+	const [copiedId, setCopiedId] = useState<number | null>(null)
 	const [reordering, setReordering] = useState(false)
 	const copiedTimer = useRef<number | null>(null)
-	const lockOrder = reordering || adding || deletingBusy
+	const [batch, setBatch] = useState<'check' | 'refresh' | null>(null)
+	const lastCheck = useRef(0)
+	const pending = data?.filter((sub) => sub.updateAvailableAt !== null) ?? []
+	const canCheck = (data?.length ?? 0) > pending.length
+	const lockOrder = reordering || adding || deletingBusy || batch !== null
+	const batchBusy =
+		lockOrder ||
+		refreshingIds.length > 0 ||
+		playingId !== null ||
+		savingId !== null
+	const sync = async (action: 'check' | 'refresh') => {
+		if (batchBusy || (action === 'check' ? !canCheck : !pending.length)) return
+		if (action === 'check') lastCheck.current = Date.now()
+		setBatch(action)
+		try {
+			await syncSubscriptions(action)
+		} catch (cause) {
+			console.error('同步订阅失败', cause)
+		} finally {
+			try {
+				await mutate()
+			} finally {
+				setBatch(null)
+			}
+		}
+	}
+	const autoCheck = useEffectEvent(() => {
+		if (!document.hidden && Date.now() - lastCheck.current >= 5 * 60_000)
+			void sync('check')
+	})
+	const ready = data !== undefined
+	useEffect(() => {
+		if (!ready) return
+		const onVisible = () => autoCheck()
+		onVisible()
+		document.addEventListener('visibilitychange', onVisible)
+		return () => document.removeEventListener('visibilitychange', onVisible)
+	}, [ready])
 	const now = useRelativeTimeClock()
 
 	const sensors = useSensors(
@@ -283,7 +392,7 @@ export function BfSubscriptions() {
 		}
 	}, [])
 
-	const markCopied = (id: string) => {
+	const markCopied = (id: number) => {
 		setCopiedId(id)
 		if (copiedTimer.current !== null) {
 			window.clearTimeout(copiedTimer.current)
@@ -413,26 +522,6 @@ export function BfSubscriptions() {
 	}
 
 	const handleDragEnd = (event: DragEndEvent) => {
-		// 只挡拖动指针松开后合成的链接跳转。新按下、键盘点击都不属于这次拖动。
-		const start = event.activatorEvent
-		const link =
-			start.target instanceof Element ? start.target.closest('a') : null
-		if (link && !(start instanceof KeyboardEvent)) {
-			const controller = new AbortController()
-			const options = { capture: true, signal: controller.signal }
-			window.addEventListener('pointerdown', () => controller.abort(), options)
-			window.addEventListener(
-				'click',
-				(click) => {
-					controller.abort()
-					if (click.detail > 0 && click.composedPath().includes(link)) {
-						click.preventDefault()
-						click.stopPropagation()
-					}
-				},
-				options,
-			)
-		}
 		if (!data || reordering) {
 			return
 		}
@@ -488,6 +577,7 @@ export function BfSubscriptions() {
 					}}
 				>
 					<Input
+						name="subscriptionURL"
 						value={url}
 						onChange={(event) => setUrl(event.target.value)}
 						placeholder="https://bfzy5.tv/index.php/vod/detail/id/…"
@@ -516,6 +606,35 @@ export function BfSubscriptions() {
 					</p>
 				) : null}
 
+				{data && data.length > 0 && (
+					<div className="flex flex-wrap items-center gap-2">
+						<span className="mr-auto text-sm text-muted-foreground tabular-nums">
+							{data.length} 个订阅
+						</span>
+						<Button
+							size="sm"
+							variant="outline"
+							className="pointer-coarse:h-11"
+							disabled={batchBusy || !canCheck}
+							onClick={() => void sync('check')}
+						>
+							{batch === 'check' && <Loader2 className="animate-spin" />}
+							检查更新
+						</Button>
+						{pending.length > 0 && (
+							<Button
+								size="sm"
+								variant="secondary"
+								className="pointer-coarse:h-11"
+								disabled={batchBusy}
+								onClick={() => void sync('refresh')}
+							>
+								{batch === 'refresh' && <Loader2 className="animate-spin" />}
+								全部更新 ({pending.length})
+							</Button>
+						)}
+					</div>
+				)}
 				{listError ? (
 					<div className="flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
 						<span className="min-w-0 truncate">{listError}</span>
@@ -556,7 +675,10 @@ export function BfSubscriptions() {
 										sub={sub}
 										now={now}
 										lockOrder={lockOrder}
-										refreshing={refreshingIds.includes(sub.id)}
+										refreshing={
+											refreshingIds.includes(sub.id) ||
+											(batch === 'refresh' && sub.updateAvailableAt !== null)
+										}
 										savingId={savingId}
 										playingId={playingId}
 										copyingId={copyingId}

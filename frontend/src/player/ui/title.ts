@@ -10,7 +10,7 @@ export interface SourceTitle {
 	/** 标题前缀。订阅列表要等订阅名，拿不到时为空。 */
 	label: string
 	/** 订阅导出的播放列表地址里的订阅 id。 */
-	subscriptionID: string | null
+	subscriptionID: number | null
 }
 
 /** 主机加路径，用来描述认不出来的地址。 */

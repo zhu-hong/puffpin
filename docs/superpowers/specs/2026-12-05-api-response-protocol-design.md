@@ -61,11 +61,11 @@ Wails 窗口通过回环地址访问本机服务，浏览器使用当前页面�
 | `adblock_invalid_playlist` | 422 | 上游内容不是可解析的 m3u8 |
 | `adblock_unsupported` | 422 | 直播流、分离音轨等无法改写的形式 |
 | `adblock_upstream_error` | 502 | 上游非 2xx、超时、重定向超限 |
-| `subscription_bad_url` | 400 | 订阅链接不是 http(s) |
-| `subscription_duplicate` | 409 | 同一详情页已订阅 |
+| `subscription_bad_url` | 400 | 不是暴风资源详情页链接 |
+| `subscription_duplicate` | 409 | 同一资源已订阅，包括镜像站链接 |
 | `subscription_not_found` | 404 | 订阅 ID 不存在 |
-| `subscription_upstream_error` | 502 | 详情页抓取失败 |
-| `subscription_invalid_page` | 422 | 详情页里没有 bfzym3u8 播放列表 |
+| `subscription_upstream_error` | 502 | 官方采集接口请求失败 |
+| `subscription_invalid_page` | 422 | 资源信息无效或没有可用的 bfzym3u8 播放列表 |
 | `subscription_save_failed` | 500 | Wails 原生保存写文件失败 |
 | `internal_error` | 500 | 未分类的内部错误，不透传原始 err.Error() |
 | `forbidden_origin` | 403 | Origin 不在可信来源内 |

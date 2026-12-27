@@ -83,7 +83,7 @@ describe('classifySource', () => {
 		expect(
 			classifySource(
 				new URL(
-					'http://127.0.0.1:12138/api/bf/subscriptions/a/playlist.m3u?inline=1',
+					'http://127.0.0.1:12138/api/bf/subscriptions/161114/playlist.m3u?inline=1',
 				),
 			),
 		).toBe('playlist')

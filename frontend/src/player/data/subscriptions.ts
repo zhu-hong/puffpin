@@ -1,25 +1,21 @@
 import { API_BASE } from '../../config/app'
 import { fetchJSON } from '../../lib/http-core'
 
-export interface SubscriptionSummary {
-	id: string
-	name: string
-	episodeCount?: number
-}
+import { type Subscription, subscriptionsPath } from '../../lib/subscription'
 
 const LIST_TIMEOUT_MS = 10_000
 
-let cached: SubscriptionSummary[] | null = null
-let pending: Promise<SubscriptionSummary[]> | null = null
+let cached: Subscription[] | null = null
+let pending: Promise<Subscription[]> | null = null
 
 /** 有缓存就直接用，没有才请求。播放器标题在打开时用它。 */
-export function loadSubscriptions(): Promise<SubscriptionSummary[]> {
+export function loadSubscriptions(): Promise<Subscription[]> {
 	if (cached) return Promise.resolve(cached)
 	return refreshSubscriptions()
 }
 
 /** 强制重新拉取；成功才更新缓存，失败保留上一次的数据。 */
-export function refreshSubscriptions(): Promise<SubscriptionSummary[]> {
+export function refreshSubscriptions(): Promise<Subscription[]> {
 	if (!pending) {
 		pending = fetchSubscriptions()
 			.then((data) => {
@@ -33,9 +29,9 @@ export function refreshSubscriptions(): Promise<SubscriptionSummary[]> {
 	return pending
 }
 
-async function fetchSubscriptions(): Promise<SubscriptionSummary[]> {
-	const data = await fetchJSON<SubscriptionSummary[]>(
-		`${API_BASE}/api/bf/subscriptions`,
+async function fetchSubscriptions(): Promise<Subscription[]> {
+	const data = await fetchJSON<Subscription[]>(
+		`${API_BASE}${subscriptionsPath}`,
 		{ headers: { Accept: 'application/json' } },
 		{
 			timeoutMs: LIST_TIMEOUT_MS,

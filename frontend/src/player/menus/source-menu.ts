@@ -1,5 +1,5 @@
-import { API_BASE } from '../../config/app'
 import { IPTV_PLAYLIST_URL } from '../../config/iptv'
+import { playlistUrl } from '../../lib/subscription'
 import { loadSubscriptions as loadSubscriptionList } from '../data/subscriptions'
 import { injectShadowStyle } from '../shared/shadow-style'
 import { describeSourceURL } from '../ui/title'
@@ -55,10 +55,6 @@ function createMenuButton(type: 'button' | 'submit', onClick?: () => void) {
 		onClick?.()
 	})
 	return button
-}
-
-function subscriptionURL(id: string): string {
-	return `${API_BASE}/api/bf/subscriptions/${encodeURIComponent(id)}/playlist.m3u?inline=1`
 }
 
 /**
@@ -366,7 +362,7 @@ export function mountSourceMenu(
 				list.map((subscription) => ({
 					key: `sub:${subscription.id}`,
 					name: subscription.name,
-					url: subscriptionURL(subscription.id),
+					url: playlistUrl(subscription.id, true),
 					episodeCount: subscription.episodeCount,
 				})),
 			)

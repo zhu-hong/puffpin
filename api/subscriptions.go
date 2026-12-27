@@ -3,8 +3,10 @@ package api
 import (
 	"errors"
 	"fmt"
+	model "local/puffpin/internal/domain/subscription"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -17,18 +19,17 @@ type createSubscriptionRequest struct {
 }
 
 type reorderSubscriptionsRequest struct {
-	IDs []string `json:"ids"`
+	IDs []int `json:"ids"`
 }
 
 type subscriptionDTO struct {
-	ID           string    `json:"id"`
-	Name         string    `json:"name"`
-	URL          string    `json:"url"`
-	EpisodeCount int       `json:"episodeCount"`
-	CreatedAt    time.Time `json:"createdAt"`
-	UpdatedAt    time.Time `json:"updatedAt"`
+	ID                int        `json:"id"`
+	Name              string     `json:"name"`
+	Cover             string     `json:"cover"`
+	EpisodeCount      int        `json:"episodeCount"`
+	SyncedAt          time.Time  `json:"syncedAt"`
+	UpdateAvailableAt *time.Time `json:"updateAvailableAt"`
 }
-
 type saveResponse struct {
 	Path string `json:"path"`
 }
@@ -39,11 +40,23 @@ func registerSubscriptionRoutes(engine *gin.Engine, deps Deps) {
 	api := engine.Group("/api")
 	api.GET("/bf/subscriptions", listSubscriptions(deps))
 	api.POST("/bf/subscriptions", createSubscription(deps))
+	api.POST("/bf/subscriptions/check", syncSubscriptions(deps, false))
+	api.POST("/bf/subscriptions/refresh", syncSubscriptions(deps, true))
 	api.PUT("/bf/subscriptions/order", reorderSubscriptions(deps))
 	api.DELETE("/bf/subscriptions/:id", deleteSubscription(deps))
 	api.POST("/bf/subscriptions/:id/refresh", refreshSubscription(deps))
 	api.POST("/bf/subscriptions/:id/save", saveSubscription(deps))
 	api.GET("/bf/subscriptions/:id/playlist.m3u", serveSubscriptionPlaylist(deps))
+}
+
+func syncSubscriptions(deps Deps, refresh bool) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if err := deps.Subscriptions.SyncPending(c.Request.Context(), refresh); err != nil {
+			abortWithSubscriptionError(c, err)
+			return
+		}
+		c.Status(http.StatusNoContent)
+	}
 }
 
 func listSubscriptions(deps Deps) gin.HandlerFunc {
@@ -74,7 +87,7 @@ func createSubscription(deps Deps) gin.HandlerFunc {
 			abortWithSubscriptionError(c, err)
 			return
 		}
-		c.JSON(http.StatusCreated, newSubscriptionDTO(sub))
+		c.JSON(http.StatusCreated, newSubscriptionDTO(sub.Summary()))
 	}
 }
 
@@ -96,7 +109,7 @@ func reorderSubscriptions(deps Deps) gin.HandlerFunc {
 
 func deleteSubscription(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if err := deps.Subscriptions.Delete(c.Param("id")); err != nil {
+		if err := deps.Subscriptions.Delete(subscriptionID(c)); err != nil {
 			abortWithSubscriptionError(c, err)
 			return
 		}
@@ -106,18 +119,18 @@ func deleteSubscription(deps Deps) gin.HandlerFunc {
 
 func refreshSubscription(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		sub, err := deps.Subscriptions.Refresh(c.Request.Context(), c.Param("id"))
+		sub, err := deps.Subscriptions.Refresh(c.Request.Context(), subscriptionID(c))
 		if err != nil {
 			abortWithSubscriptionError(c, err)
 			return
 		}
-		c.JSON(http.StatusOK, newSubscriptionDTO(sub))
+		c.JSON(http.StatusOK, newSubscriptionDTO(sub.Summary()))
 	}
 }
 
 func saveSubscription(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		path, _, err := deps.Subscriptions.Download(c.Param("id"), requestBaseURL(c))
+		path, _, err := deps.Subscriptions.Download(subscriptionID(c), requestBaseURL(c))
 		if err != nil {
 			abortWithSubscriptionError(c, err)
 			return
@@ -128,7 +141,7 @@ func saveSubscription(deps Deps) gin.HandlerFunc {
 
 func serveSubscriptionPlaylist(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		content, filename, err := deps.Subscriptions.Export(c.Param("id"), requestBaseURL(c))
+		content, filename, err := deps.Subscriptions.Export(subscriptionID(c), requestBaseURL(c))
 		if err != nil {
 			abortWithSubscriptionError(c, err)
 			return
@@ -144,15 +157,15 @@ func serveSubscriptionPlaylist(deps Deps) gin.HandlerFunc {
 	}
 }
 
-func newSubscriptionDTO(sub subscription.Subscription) subscriptionDTO {
-	return subscriptionDTO{
-		ID:           sub.ID,
-		Name:         sub.Name,
-		URL:          sub.URL,
-		EpisodeCount: len(sub.Episodes),
-		CreatedAt:    sub.CreatedAt,
-		UpdatedAt:    sub.UpdatedAt,
+func newSubscriptionDTO(sub model.Summary) subscriptionDTO {
+	return subscriptionDTO{ID: sub.ID, Name: sub.Resource.Name, Cover: sub.Resource.Cover, EpisodeCount: sub.EpisodeCount, SyncedAt: sub.SyncedAt, UpdateAvailableAt: sub.UpdateAvailableAt()}
+}
+func subscriptionID(c *gin.Context) int {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil || id <= 0 {
+		return 0
 	}
+	return id
 }
 
 // abortWithSubscriptionError maps usecase errors to the protocol's stable
@@ -160,15 +173,15 @@ func newSubscriptionDTO(sub subscription.Subscription) subscriptionDTO {
 func abortWithSubscriptionError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, subscription.ErrBadURL):
-		abortWithError(c, http.StatusBadRequest, CodeSubscriptionBadURL, "链接必须是 http(s) 地址")
+		abortWithError(c, http.StatusBadRequest, CodeSubscriptionBadURL, "请输入暴风资源详情页链接")
 	case errors.Is(err, subscription.ErrDuplicate):
 		abortWithError(c, http.StatusConflict, CodeSubscriptionDuplicate, "这个页面已经订阅过了")
 	case errors.Is(err, subscription.ErrNotFound):
 		abortWithError(c, http.StatusNotFound, CodeSubscriptionNotFound, "订阅不存在")
 	case errors.Is(err, subscription.ErrUpstream):
-		abortWithError(c, http.StatusBadGateway, CodeSubscriptionUpstream, "打开页面失败，请检查链接或稍后重试")
+		abortWithError(c, http.StatusBadGateway, CodeSubscriptionUpstream, "暴风资源接口请求失败，请稍后重试")
 	case errors.Is(err, subscription.ErrInvalidPage):
-		abortWithError(c, http.StatusUnprocessableEntity, CodeSubscriptionInvalidPage, "页面里没有找到暴风资源的播放列表")
+		abortWithError(c, http.StatusUnprocessableEntity, CodeSubscriptionInvalidPage, "未获取到有效的暴风资源信息，请稍后重试")
 	case errors.Is(err, subscription.ErrSaveFailed):
 		abortWithError(c, http.StatusInternalServerError, CodeSubscriptionSaveFailed, "保存文件失败")
 	case errors.Is(err, subscription.ErrBadOrder):

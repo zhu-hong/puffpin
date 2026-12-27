@@ -7,24 +7,24 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	model "local/puffpin/internal/domain/subscription"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"sync"
 	"time"
 
-	"local/puffpin/internal/domain/bfzy"
 	"local/puffpin/internal/usecase/subscription"
 )
 
-const fileVersion = 2
+const fileVersion = 3
 
 // Store loads and writes subscriptions.json. A failed load is sticky: every
 // method returns that error and the file is never overwritten.
 type Store struct {
 	mu   sync.Mutex
 	path string
-	subs []subscription.Subscription
+	subs []model.Subscription
 	err  error
 	// raw 是最近一次读取或写入的文件内容；fileInfo 是那次读到的文件状态。
 	// 读路径先 stat 比较它，未变就不再全量读盘；另一个实例的写是原子
@@ -44,37 +44,50 @@ func NewStore(path string) *Store {
 }
 
 // List returns copies of every subscription in display order.
-func (s *Store) List() ([]subscription.Subscription, error) {
+func (s *Store) List() ([]model.Subscription, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.refreshLocked(); err != nil {
 		return nil, err
 	}
-	out := make([]subscription.Subscription, len(s.subs))
+	out := make([]model.Subscription, len(s.subs))
 	for i, sub := range s.subs {
 		out[i] = clone(sub)
 	}
 	return out, nil
 }
 
-// Get returns one subscription and whether it exists.
-func (s *Store) Get(id string) (subscription.Subscription, bool, error) {
+func (s *Store) Summaries() ([]model.Summary, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.refreshLocked(); err != nil {
-		return subscription.Subscription{}, false, err
+		return nil, err
+	}
+	out := make([]model.Summary, len(s.subs))
+	for i, sub := range s.subs {
+		out[i] = sub.Summary()
+	}
+	return out, nil
+}
+
+// Get returns one subscription and whether it exists.
+func (s *Store) Get(id int) (model.Subscription, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.refreshLocked(); err != nil {
+		return model.Subscription{}, false, err
 	}
 	for _, sub := range s.subs {
 		if sub.ID == id {
 			return clone(sub), true, nil
 		}
 	}
-	return subscription.Subscription{}, false, nil
+	return model.Subscription{}, false, nil
 }
 
 // Put inserts or replaces a subscription. The in-memory list changes only
 // after the file was written.
-func (s *Store) Put(sub subscription.Subscription) error {
+func (s *Store) Put(sub model.Subscription) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.err != nil {
@@ -89,7 +102,7 @@ func (s *Store) Put(sub subscription.Subscription) error {
 		return err
 	}
 
-	next := make([]subscription.Subscription, len(s.subs))
+	next := make([]model.Subscription, len(s.subs))
 	copy(next, s.subs)
 	replaced := false
 	for i := range next {
@@ -100,14 +113,47 @@ func (s *Store) Put(sub subscription.Subscription) error {
 		}
 	}
 	if !replaced {
-		next = append([]subscription.Subscription{clone(sub)}, next...)
+		next = append([]model.Subscription{clone(sub)}, next...)
+	}
+	return s.commitLocked(next)
+}
+
+// Update 在文件锁内合并同一批变化，避免旧检查覆盖刚刷新的分集或复活已删除的订阅。
+func (s *Store) Update(changes map[int]subscription.Change) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return s.err
+	}
+	unlock, err := s.lockFile()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if err := s.refreshLocked(); err != nil {
+		return err
+	}
+	next := append([]model.Subscription(nil), s.subs...)
+	changed := false
+	for i, sub := range next {
+		if change, ok := changes[sub.ID]; ok && change.Before.Equal(sub.SyncedAt) {
+			if change.Sub.Episodes == nil {
+				next[i].Resource = change.Sub.Resource
+			} else {
+				next[i] = clone(change.Sub)
+			}
+			changed = true
+		}
+	}
+	if !changed {
+		return subscription.ErrNotFound
 	}
 	return s.commitLocked(next)
 }
 
 // Reorder replaces the display order with ids. The list must name every
 // stored subscription exactly once; anything else leaves the store untouched.
-func (s *Store) Reorder(ids []string) error {
+func (s *Store) Reorder(ids []int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.err != nil {
@@ -125,12 +171,12 @@ func (s *Store) Reorder(ids []string) error {
 		return subscription.ErrBadOrder
 	}
 
-	byID := make(map[string]subscription.Subscription, len(s.subs))
+	byID := make(map[int]model.Subscription, len(s.subs))
 	for _, sub := range s.subs {
 		byID[sub.ID] = sub
 	}
-	next := make([]subscription.Subscription, 0, len(ids))
-	seen := make(map[string]bool, len(ids))
+	next := make([]model.Subscription, 0, len(ids))
+	seen := make(map[int]bool, len(ids))
 	for _, id := range ids {
 		sub, ok := byID[id]
 		if !ok || seen[id] {
@@ -143,7 +189,7 @@ func (s *Store) Reorder(ids []string) error {
 }
 
 // Delete removes a subscription and reports whether it existed.
-func (s *Store) Delete(id string) (bool, error) {
+func (s *Store) Delete(id int) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.err != nil {
@@ -158,7 +204,7 @@ func (s *Store) Delete(id string) (bool, error) {
 		return false, err
 	}
 
-	next := make([]subscription.Subscription, 0, len(s.subs))
+	next := make([]model.Subscription, 0, len(s.subs))
 	found := false
 	for _, sub := range s.subs {
 		if sub.ID == id {
@@ -213,23 +259,17 @@ func (s *Store) load() {
 	s.fileInfo = info
 }
 
-func decodeSubscriptions(data []byte) ([]subscription.Subscription, error) {
+func decodeSubscriptions(data []byte) ([]model.Subscription, error) {
 	var stored file
 	if err := json.Unmarshal(data, &stored); err != nil {
 		return nil, fmt.Errorf("decode subscriptions: %w", err)
 	}
-	if stored.Version != 0 && stored.Version != 1 && stored.Version != fileVersion {
+	if stored.Version != fileVersion {
 		return nil, fmt.Errorf("unsupported subscriptions version %d", stored.Version)
 	}
-	subs := make([]subscription.Subscription, 0, len(stored.Subscriptions))
+	subs := make([]model.Subscription, 0, len(stored.Subscriptions))
 	for _, record := range stored.Subscriptions {
 		subs = append(subs, record.subscription())
-	}
-	if stored.Version < fileVersion {
-		// version 1 及更早的文件只记新增顺序，显示顺序是读取时按创建时间倒序算的。
-		sort.SliceStable(subs, func(i, j int) bool {
-			return subs[i].CreatedAt.After(subs[j].CreatedAt)
-		})
 	}
 	return subs, nil
 }
@@ -308,7 +348,7 @@ func (s *Store) lockFile() (func(), error) {
 
 // commitLocked writes next, then updates the in-memory snapshot and the raw
 // bytes it came from. Callers hold s.mu and hold the file lock.
-func (s *Store) commitLocked(next []subscription.Subscription) error {
+func (s *Store) commitLocked(next []model.Subscription) error {
 	data, err := s.write(next)
 	if err != nil {
 		return err
@@ -325,7 +365,7 @@ func (s *Store) commitLocked(next []subscription.Subscription) error {
 }
 
 // write marshals next and replaces the file atomically.
-func (s *Store) write(next []subscription.Subscription) ([]byte, error) {
+func (s *Store) write(next []model.Subscription) ([]byte, error) {
 	stored := file{
 		Version:       fileVersion,
 		Subscriptions: make([]record, 0, len(next)),
@@ -365,57 +405,8 @@ func (s *Store) write(next []subscription.Subscription) ([]byte, error) {
 	return data, nil
 }
 
-func clone(sub subscription.Subscription) subscription.Subscription {
+func clone(sub model.Subscription) model.Subscription {
 	copied := sub
-	copied.Episodes = append([]bfzy.Episode(nil), sub.Episodes...)
+	copied.Episodes = slices.Clone(sub.Episodes)
 	return copied
-}
-
-type file struct {
-	Version       int      `json:"version"`
-	Subscriptions []record `json:"subscriptions"`
-}
-
-type record struct {
-	ID        string          `json:"id"`
-	Name      string          `json:"name"`
-	URL       string          `json:"url"`
-	Episodes  []episodeRecord `json:"episodes"`
-	CreatedAt time.Time       `json:"createdAt"`
-	UpdatedAt time.Time       `json:"updatedAt"`
-}
-
-type episodeRecord struct {
-	Name string `json:"name"`
-	URL  string `json:"url"`
-}
-
-func recordOf(sub subscription.Subscription) record {
-	episodes := make([]episodeRecord, 0, len(sub.Episodes))
-	for _, episode := range sub.Episodes {
-		episodes = append(episodes, episodeRecord{Name: episode.Name, URL: episode.URL})
-	}
-	return record{
-		ID:        sub.ID,
-		Name:      sub.Name,
-		URL:       sub.URL,
-		Episodes:  episodes,
-		CreatedAt: sub.CreatedAt,
-		UpdatedAt: sub.UpdatedAt,
-	}
-}
-
-func (r record) subscription() subscription.Subscription {
-	episodes := make([]bfzy.Episode, 0, len(r.Episodes))
-	for _, episode := range r.Episodes {
-		episodes = append(episodes, bfzy.Episode{Name: episode.Name, URL: episode.URL})
-	}
-	return subscription.Subscription{
-		ID:        r.ID,
-		Name:      r.Name,
-		URL:       r.URL,
-		Episodes:  episodes,
-		CreatedAt: r.CreatedAt,
-		UpdatedAt: r.UpdatedAt,
-	}
 }

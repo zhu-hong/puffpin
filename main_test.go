@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"io"
+	catalogapi "local/puffpin/internal/repo/bfzy"
 	"net/http"
 	"path/filepath"
 	"regexp"
@@ -91,7 +92,7 @@ func newTestAdBlockService() *adblock.Service {
 func newTestSubscriptionService(t *testing.T) *subscription.Service {
 	t.Helper()
 	return subscription.New(
-		remotehttp.New(remotehttp.NewClient(15*time.Second)),
+		catalogapi.New(remotehttp.New(remotehttp.NewClient(15*time.Second))),
 		subscriptions.NewStore(filepath.Join(t.TempDir(), "subscriptions.json")),
 		filesaver.New(),
 	)

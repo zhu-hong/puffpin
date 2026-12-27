@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	catalogapi "local/puffpin/internal/repo/bfzy"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -139,47 +140,51 @@ var apiEndpoints = []apiProbe{
 		skipFailure: true,
 	},
 	{
+		method: http.MethodPost, path: func(string) string { return "/api/bf/subscriptions/check" }, want: "empty", skipFailure: true,
+	}, {
+		method: http.MethodPost, path: func(string) string { return "/api/bf/subscriptions/refresh" }, want: "empty", skipFailure: true,
+	}, {
 		// 排序探针放在创建之前：创建会往测试 store 里加一条，ids 就对不上了。
 		method: http.MethodPut,
 		path:   func(string) string { return "/api/bf/subscriptions/order" },
-		body:   func(string) string { return `{"ids":["probe"]}` },
+		body:   func(string) string { return `{"ids":[1]}` },
 		want:   "empty",
 	},
 	{
 		method: http.MethodPost,
 		path:   func(string) string { return "/api/bf/subscriptions" },
-		body:   func(u string) string { return `{"url":"` + u + `/detail"}` },
+		body:   func(string) string { return `{"url":"https://bfzy.tv/index.php/vod/detail/id/2.html"}` },
 		want:   "json",
 		status: http.StatusCreated,
 	},
 	{
 		method:      http.MethodPost,
-		path:        func(string) string { return "/api/bf/subscriptions/probe/refresh" },
+		path:        func(string) string { return "/api/bf/subscriptions/1/refresh" },
 		route:       "/api/bf/subscriptions/:id/refresh",
 		want:        "json",
-		failurePath: "/api/bf/subscriptions/missing/refresh",
+		failurePath: "/api/bf/subscriptions/99/refresh",
 	},
 	{
 		method:      http.MethodPost,
-		path:        func(string) string { return "/api/bf/subscriptions/probe/save" },
+		path:        func(string) string { return "/api/bf/subscriptions/1/save" },
 		route:       "/api/bf/subscriptions/:id/save",
 		want:        "json",
-		failurePath: "/api/bf/subscriptions/missing/save",
+		failurePath: "/api/bf/subscriptions/99/save",
 	},
 	{
 		method:      http.MethodGet,
-		path:        func(string) string { return "/api/bf/subscriptions/probe/playlist.m3u" },
+		path:        func(string) string { return "/api/bf/subscriptions/1/playlist.m3u" },
 		route:       "/api/bf/subscriptions/:id/playlist.m3u",
 		want:        "raw",
 		contentType: "audio/x-mpegurl",
-		failurePath: "/api/bf/subscriptions/missing/playlist.m3u",
+		failurePath: "/api/bf/subscriptions/99/playlist.m3u",
 	},
 	{
 		method:      http.MethodDelete,
-		path:        func(string) string { return "/api/bf/subscriptions/probe" },
+		path:        func(string) string { return "/api/bf/subscriptions/1" },
 		route:       "/api/bf/subscriptions/:id",
 		want:        "empty",
-		failurePath: "/api/bf/subscriptions/missing",
+		failurePath: "/api/bf/subscriptions/99",
 	},
 	{
 		method: http.MethodGet,
@@ -499,17 +504,17 @@ func TestEveryProtocolCodeIsProduced(t *testing.T) {
 	htmlEngine := newTestEngine(html, &stubLauncher{})
 	liveEngine := newTestEngine(live, &stubLauncher{})
 	subscriptionUpstreamEngine := newSubscriptionEngine(subscription.New(
-		&fakePageSource{err: errors.New("boom")},
+		catalogapi.New(&fakePageSource{err: errors.New("boom")}),
 		newMemoryStore(),
 		&fakeSaver{},
 	))
 	subscriptionInvalidEngine := newSubscriptionEngine(subscription.New(
-		&fakePageSource{body: []byte(`<html><body>no playlist</body></html>`), final: mustParseURL()},
+		catalogapi.New(&fakePageSource{body: []byte(`<html><body>no playlist</body></html>`), final: mustParseURL()}),
 		newMemoryStore(),
 		&fakeSaver{},
 	))
 	subscriptionSaveEngine := newSubscriptionEngine(subscription.New(
-		&fakePageSource{body: subscriptionPageHTML("某剧", "第1集$https://cdn.example.com/1.m3u8"), final: mustParseURL()},
+		catalogapi.New(&fakePageSource{body: subscriptionJSON("某剧", "第1集$https://cdn.example.com/1.m3u8"), final: mustParseURL()}),
 		newMemoryStore(seedSubscription()),
 		&fakeSaver{err: errors.New("disk full")},
 	))
@@ -648,11 +653,11 @@ func TestEveryProtocolCodeIsProduced(t *testing.T) {
 		{CodeAdBlockUnsupported, liveEngine, analyze(live.URL)},
 		{CodeAdBlockUpstreamError, notFoundEngine, analyze(notFound.URL)},
 		{CodeSubscriptionBadURL, okEngine, newTestRequest(http.MethodPost, "/api/bf/subscriptions", strings.NewReader(`{"url":"ftp://x"}`))},
-		{CodeSubscriptionDuplicate, okEngine, newTestRequest(http.MethodPost, "/api/bf/subscriptions", strings.NewReader(`{"url":"https://example.com/detail"}`))},
-		{CodeSubscriptionNotFound, okEngine, newTestRequest(http.MethodDelete, "/api/bf/subscriptions/missing", nil)},
-		{CodeSubscriptionUpstream, subscriptionUpstreamEngine, newTestRequest(http.MethodPost, "/api/bf/subscriptions", strings.NewReader(`{"url":"https://example.com/new"}`))},
-		{CodeSubscriptionInvalidPage, subscriptionInvalidEngine, newTestRequest(http.MethodPost, "/api/bf/subscriptions", strings.NewReader(`{"url":"https://example.com/new"}`))},
-		{CodeSubscriptionSaveFailed, subscriptionSaveEngine, newTestRequest(http.MethodPost, "/api/bf/subscriptions/probe/save", nil)},
+		{CodeSubscriptionDuplicate, okEngine, newTestRequest(http.MethodPost, "/api/bf/subscriptions", strings.NewReader(`{"url":"https://bfzy.tv/index.php/vod/detail/id/1.html"}`))},
+		{CodeSubscriptionNotFound, okEngine, newTestRequest(http.MethodDelete, "/api/bf/subscriptions/99", nil)},
+		{CodeSubscriptionUpstream, subscriptionUpstreamEngine, newTestRequest(http.MethodPost, "/api/bf/subscriptions", strings.NewReader(`{"url":"https://bfzy.tv/index.php/vod/detail/id/2.html"}`))},
+		{CodeSubscriptionInvalidPage, subscriptionInvalidEngine, newTestRequest(http.MethodPost, "/api/bf/subscriptions", strings.NewReader(`{"url":"https://bfzy.tv/index.php/vod/detail/id/2.html"}`))},
+		{CodeSubscriptionSaveFailed, subscriptionSaveEngine, newTestRequest(http.MethodPost, "/api/bf/subscriptions/1/save", nil)},
 		{CodeTrackpadPermissionRequired, permissionEngine, newTestRequest(http.MethodGet, "/api/trackpad/ws", nil)},
 		{CodeFileBadRequest, badRequestFileEngine, postFile(badRequestFileEngine, `{"name":"a/b","size":1,"hash":"`+hashA+`"}`)},
 		{CodeFileDiskFull, diskFullFileEngine, postFile(diskFullFileEngine, `{"name":"a.bin","size":2,"hash":"`+hashA+`"}`)},

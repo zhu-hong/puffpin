@@ -10,11 +10,11 @@ describe('describeSourceURL', () => {
 
 	it('订阅列表先留空并给出订阅 id', () => {
 		const url = new URL(
-			'http://127.0.0.1:12138/api/bf/subscriptions/abc%20123/playlist.m3u?inline=1',
+			'http://127.0.0.1:12138/api/bf/subscriptions/161114/playlist.m3u?inline=1',
 		)
 		expect(describeSourceURL(url)).toEqual({
 			label: '',
-			subscriptionID: 'abc 123',
+			subscriptionID: 161114,
 		})
 	})
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	catalogapi "local/puffpin/internal/repo/bfzy"
 	"log"
 	"time"
 
@@ -42,9 +43,9 @@ func registerServices(app *application.App) services {
 	adblockService := adblock.New(remoteHTTP, player.New(), adblock.WithPlaylistCacheTTL(3*time.Second))
 	app.RegisterService(application.NewService(service.NewPlayer(adblockService, app)))
 
-	// 订阅把详情页解析结果存在本机 JSON 文件里；下载由 HTTP 端点直接吐文件。
+	// 订阅保存官方资源信息和分集，下载时只读本地数据。
 	subscriptionService := subscription.New(
-		remoteHTTP,
+		catalogapi.New(remoteHTTP),
 		subscriptions.NewStore(subscriptionStorePath()),
 		filesaver.New(),
 	)

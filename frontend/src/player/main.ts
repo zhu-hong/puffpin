@@ -106,7 +106,7 @@ function updatePageTitle() {
 }
 
 /** 订阅名是异步拿的，回来后只更新仍然在播的那个源。 */
-async function resolveSourceLabel(id: string, request: number) {
+async function resolveSourceLabel(id: number, request: number) {
 	try {
 		const subscriptions = await loadSubscriptions()
 		if (request !== sourceRequest) return

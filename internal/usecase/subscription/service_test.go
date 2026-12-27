@@ -2,7 +2,10 @@ package subscription_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	model "local/puffpin/internal/domain/subscription"
+	catalogapi "local/puffpin/internal/repo/bfzy"
 	"net/url"
 	"slices"
 	"strings"
@@ -45,42 +48,42 @@ func (f *fakeSaver) Save(name string, content []byte) (string, bool, error) {
 }
 
 type fakeStore struct {
-	subs       map[string]subscription.Subscription
+	subs       map[int]model.Subscription
 	err        error
-	reordered  []string
+	reordered  []int
 	reorderErr error
 }
 
-func newFakeStore(subs ...subscription.Subscription) *fakeStore {
-	store := &fakeStore{subs: map[string]subscription.Subscription{}}
+func newFakeStore(subs ...model.Subscription) *fakeStore {
+	store := &fakeStore{subs: map[int]model.Subscription{}}
 	for _, sub := range subs {
 		store.subs[sub.ID] = sub
 	}
 	return store
 }
 
-func (f *fakeStore) List() ([]subscription.Subscription, error) {
+func (f *fakeStore) List() ([]model.Subscription, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
-	out := make([]subscription.Subscription, 0, len(f.subs))
+	out := make([]model.Subscription, 0, len(f.subs))
 	for _, sub := range f.subs {
 		out = append(out, sub)
 	}
 	return out, nil
 }
 
-func (f *fakeStore) Get(id string) (subscription.Subscription, bool, error) {
+func (f *fakeStore) Get(id int) (model.Subscription, bool, error) {
 	sub, ok := f.subs[id]
 	return sub, ok, nil
 }
 
-func (f *fakeStore) Put(sub subscription.Subscription) error {
+func (f *fakeStore) Put(sub model.Subscription) error {
 	f.subs[sub.ID] = sub
 	return nil
 }
 
-func (f *fakeStore) Delete(id string) (bool, error) {
+func (f *fakeStore) Delete(id int) (bool, error) {
 	if _, ok := f.subs[id]; !ok {
 		return false, nil
 	}
@@ -88,25 +91,25 @@ func (f *fakeStore) Delete(id string) (bool, error) {
 	return true, nil
 }
 
-func (f *fakeStore) Reorder(ids []string) error {
+func (f *fakeStore) Reorder(ids []int) error {
 	if f.reorderErr != nil {
 		return f.reorderErr
 	}
-	f.reordered = append([]string(nil), ids...)
+	f.reordered = append([]int(nil), ids...)
 	return nil
 }
 
 func TestReorderPassesIDsToStore(t *testing.T) {
 	store := newFakeStore(
-		oldSubscription("sub_a", "A", "https://example.com/a"),
-		oldSubscription("sub_b", "B", "https://example.com/b"),
+		oldSubscription(3, "A"),
+		oldSubscription(4, "B"),
 	)
 	svc := newService(&fakeSource{}, store)
 
-	if err := svc.Reorder([]string{"sub_b", "sub_a"}); err != nil {
+	if err := svc.Reorder([]int{4, 3}); err != nil {
 		t.Fatalf("Reorder: %v", err)
 	}
-	if !slices.Equal(store.reordered, []string{"sub_b", "sub_a"}) {
+	if !slices.Equal(store.reordered, []int{4, 3}) {
 		t.Fatalf("reordered = %v", store.reordered)
 	}
 }
@@ -116,7 +119,7 @@ func TestReorderReturnsStoreError(t *testing.T) {
 	store.reorderErr = subscription.ErrBadOrder
 	svc := newService(&fakeSource{}, store)
 
-	if err := svc.Reorder([]string{"missing"}); !errors.Is(err, subscription.ErrBadOrder) {
+	if err := svc.Reorder([]int{99}); !errors.Is(err, subscription.ErrBadOrder) {
 		t.Fatalf("Reorder = %v, want ErrBadOrder", err)
 	}
 }
@@ -130,60 +133,53 @@ func mustURL(t *testing.T, raw string) *url.URL {
 	return parsed
 }
 
-// pageHTML builds a page the parser accepts. Each episode is "name$url".
-func pageHTML(title string, episodes ...string) []byte {
-	var builder strings.Builder
-	builder.WriteString(`<html><head><title>` + title + `</title></head><body>`)
-	builder.WriteString(`<div class="playlist wbox bfzym3u8">`)
-	for _, episode := range episodes {
-		name, rawURL, _ := strings.Cut(episode, "$")
-		builder.WriteString(`<input name="copy_bfzym3u8[]" value="` + name + `$` + rawURL + `">`)
+func resourceJSON(title string, episodes ...string) []byte {
+	body, err := json.Marshal(map[string]any{"code": 1, "list": []bfzy.Resource{{ID: 1, Name: title, Time: "2026-01-01 08:00:00", Cover: "https://img.example.com/1.jpg", Sources: "bfzym3u8", PlayURL: strings.Join(episodes, "#")}}})
+	if err != nil {
+		panic(err)
 	}
-	builder.WriteString(`</div></body></html>`)
-	return []byte(builder.String())
+	return body
 }
 
-func newService(src subscription.PageSource, store subscription.Store, savers ...subscription.FileSaver) *subscription.Service {
+func (f *fakeStore) Update(changes map[int]subscription.Change) error {
+	for id, c := range changes {
+		f.subs[id] = c.Sub
+	}
+	return nil
+}
+
+func newService(src catalogapi.Source, store subscription.Store, savers ...subscription.FileSaver) *subscription.Service {
 	saver := subscription.FileSaver(&fakeSaver{})
 	if len(savers) > 0 {
 		saver = savers[0]
 	}
-	return subscription.New(src, store, saver)
+	return subscription.New(catalogapi.New(src), store, saver)
 }
 
-func oldSubscription(id, name, pageURL string, episodes ...bfzy.Episode) subscription.Subscription {
-	created := time.Now().Add(-time.Hour)
-	return subscription.Subscription{
-		ID:        id,
-		Name:      name,
-		URL:       pageURL,
-		Episodes:  episodes,
-		CreatedAt: created,
-		UpdatedAt: created,
-	}
+func oldSubscription(id int, name string, episodes ...bfzy.Episode) model.Subscription {
+	return model.Subscription{ID: id, Resource: model.Resource{Name: name}, SyncedAt: time.Now().Add(-time.Hour), Episodes: episodes}
 }
-
 func TestAddParsesPageAndStores(t *testing.T) {
 	src := &fakeSource{
-		body:  pageHTML("某剧", "第1集$https://cdn.example.com/1.m3u8"),
-		final: mustURL(t, "https://example.com/detail/1.html"),
+		body:  resourceJSON("某剧", "第1集$https://cdn.example.com/1.m3u8"),
+		final: mustURL(t, "https://bfzy.tv/index.php/vod/detail/id/1.html"),
 	}
 	store := newFakeStore()
 
-	got, err := newService(src, store).Add(context.Background(), "https://example.com/detail/1.html")
+	got, err := newService(src, store).Add(context.Background(), "https://bfzy.tv/index.php/vod/detail/id/1.html")
 	if err != nil {
 		t.Fatalf("Add: %v", err)
 	}
-	if got.Name != "某剧" {
-		t.Fatalf("name = %q, want %q", got.Name, "某剧")
+	if got.Resource.Name != "某剧" {
+		t.Fatalf("name = %q, want %q", got.Resource.Name, "某剧")
 	}
-	if !strings.HasPrefix(got.ID, "sub_") {
-		t.Fatalf("id = %q, want sub_ prefix", got.ID)
+	if got.ID != 1 {
+		t.Fatalf("id = %d, want 1", got.ID)
 	}
 	if len(got.Episodes) != 1 || got.Episodes[0].URL != "https://cdn.example.com/1.m3u8" {
 		t.Fatalf("episodes = %+v", got.Episodes)
 	}
-	if got.CreatedAt.IsZero() || got.UpdatedAt.IsZero() {
+	if got.SyncedAt.IsZero() {
 		t.Fatal("timestamps are zero")
 	}
 	if _, ok := store.subs[got.ID]; !ok {
@@ -193,15 +189,15 @@ func TestAddParsesPageAndStores(t *testing.T) {
 
 func TestAddDefaultsNameWhenPageTitleEmpty(t *testing.T) {
 	src := &fakeSource{
-		body:  pageHTML("", "第1集$https://cdn.example.com/1.m3u8"),
-		final: mustURL(t, "https://example.com/detail/1.html"),
+		body:  resourceJSON("", "第1集$https://cdn.example.com/1.m3u8"),
+		final: mustURL(t, "https://bfzy.tv/index.php/vod/detail/id/1.html"),
 	}
-	got, err := newService(src, newFakeStore()).Add(context.Background(), "https://example.com/detail/1.html")
+	got, err := newService(src, newFakeStore()).Add(context.Background(), "https://bfzy.tv/index.php/vod/detail/id/1.html")
 	if err != nil {
 		t.Fatalf("Add: %v", err)
 	}
-	if got.Name != "暴风资源订阅" {
-		t.Fatalf("name = %q, want 暴风资源订阅", got.Name)
+	if got.Resource.Name != "暴风资源订阅" {
+		t.Fatalf("name = %q, want 暴风资源订阅", got.Resource.Name)
 	}
 }
 
@@ -222,7 +218,7 @@ func TestAddRejectsBadURL(t *testing.T) {
 
 func TestAddMapsUpstreamError(t *testing.T) {
 	src := &fakeSource{err: errors.New("boom")}
-	_, err := newService(src, newFakeStore()).Add(context.Background(), "https://example.com/detail/1.html")
+	_, err := newService(src, newFakeStore()).Add(context.Background(), "https://bfzy.tv/index.php/vod/detail/id/1.html")
 	if !errors.Is(err, subscription.ErrUpstream) {
 		t.Fatalf("err = %v, want ErrUpstream", err)
 	}
@@ -231,98 +227,98 @@ func TestAddMapsUpstreamError(t *testing.T) {
 func TestAddMapsInvalidPage(t *testing.T) {
 	src := &fakeSource{
 		body:  []byte(`<html><body>no playlist</body></html>`),
-		final: mustURL(t, "https://example.com/detail/1.html"),
+		final: mustURL(t, "https://bfzy.tv/index.php/vod/detail/id/1.html"),
 	}
-	_, err := newService(src, newFakeStore()).Add(context.Background(), "https://example.com/detail/1.html")
+	_, err := newService(src, newFakeStore()).Add(context.Background(), "https://bfzy.tv/index.php/vod/detail/id/1.html")
 	if !errors.Is(err, subscription.ErrInvalidPage) {
 		t.Fatalf("err = %v, want ErrInvalidPage", err)
 	}
 }
 
 func TestAddRejectsDuplicateURL(t *testing.T) {
-	store := newFakeStore(oldSubscription("sub_old", "旧", "https://example.com/detail/1.html"))
+	store := newFakeStore(oldSubscription(1, "旧"))
 	src := &fakeSource{
-		body:  pageHTML("新", "第1集$https://cdn.example.com/1.m3u8"),
-		final: mustURL(t, "https://example.com/detail/1.html"),
+		body:  resourceJSON("新", "第1集$https://cdn.example.com/1.m3u8"),
+		final: mustURL(t, "https://bfzy.tv/index.php/vod/detail/id/1.html"),
 	}
 
-	_, err := newService(src, store).Add(context.Background(), "https://example.com/detail/1.html")
+	_, err := newService(src, store).Add(context.Background(), "https://bfzy.tv/index.php/vod/detail/id/1.html")
 	if !errors.Is(err, subscription.ErrDuplicate) {
 		t.Fatalf("err = %v, want ErrDuplicate", err)
 	}
 }
 
 func TestRefreshReplacesEpisodesAndName(t *testing.T) {
-	existing := oldSubscription("sub_1", "旧标题", "https://example.com/detail/1.html",
+	existing := oldSubscription(1, "旧标题",
 		bfzy.Episode{Name: "旧集", URL: "https://cdn.example.com/old.m3u8"})
 	store := newFakeStore(existing)
 	src := &fakeSource{
-		body:  pageHTML("页面标题", "第1集$https://cdn.example.com/new.m3u8", "第2集$https://cdn.example.com/2.m3u8"),
-		final: mustURL(t, "https://example.com/detail/1.html"),
+		body:  resourceJSON("页面标题", "第1集$https://cdn.example.com/new.m3u8", "第2集$https://cdn.example.com/2.m3u8"),
+		final: mustURL(t, "https://bfzy.tv/index.php/vod/detail/id/1.html"),
 	}
 
-	got, err := newService(src, store).Refresh(context.Background(), "sub_1")
+	got, err := newService(src, store).Refresh(context.Background(), 1)
 	if err != nil {
 		t.Fatalf("Refresh: %v", err)
 	}
-	if got.Name != "页面标题" {
-		t.Fatalf("name = %q, want 页面标题", got.Name)
+	if got.Resource.Name != "页面标题" {
+		t.Fatalf("name = %q, want 页面标题", got.Resource.Name)
 	}
 	if len(got.Episodes) != 2 || got.Episodes[0].URL != "https://cdn.example.com/new.m3u8" {
 		t.Fatalf("episodes = %+v", got.Episodes)
 	}
-	if !got.UpdatedAt.After(existing.UpdatedAt) {
+	if !got.SyncedAt.After(existing.SyncedAt) {
 		t.Fatalf("updatedAt did not advance")
 	}
 }
 
 func TestRefreshKeepsNameWhenPageTitleEmpty(t *testing.T) {
-	existing := oldSubscription("sub_1", "旧标题", "https://example.com/detail/1.html",
+	existing := oldSubscription(1, "旧标题",
 		bfzy.Episode{Name: "旧集", URL: "https://cdn.example.com/old.m3u8"})
 	store := newFakeStore(existing)
 	src := &fakeSource{
-		body:  pageHTML("", "第1集$https://cdn.example.com/new.m3u8"),
-		final: mustURL(t, "https://example.com/detail/1.html"),
+		body:  resourceJSON("", "第1集$https://cdn.example.com/new.m3u8"),
+		final: mustURL(t, "https://bfzy.tv/index.php/vod/detail/id/1.html"),
 	}
 
-	got, err := newService(src, store).Refresh(context.Background(), "sub_1")
+	got, err := newService(src, store).Refresh(context.Background(), 1)
 	if err != nil {
 		t.Fatalf("Refresh: %v", err)
 	}
-	if got.Name != "旧标题" {
-		t.Fatalf("name = %q, want 旧标题", got.Name)
+	if got.Resource.Name != "旧标题" {
+		t.Fatalf("name = %q, want 旧标题", got.Resource.Name)
 	}
 }
 
 func TestRefreshFailureKeepsEpisodes(t *testing.T) {
-	existing := oldSubscription("sub_1", "某剧", "https://example.com/detail/1.html",
+	existing := oldSubscription(1, "某剧",
 		bfzy.Episode{Name: "第一集", URL: "https://cdn.example.com/1.m3u8"})
 	store := newFakeStore(existing)
 	src := &fakeSource{err: errors.New("boom")}
 
-	_, err := newService(src, store).Refresh(context.Background(), "sub_1")
+	_, err := newService(src, store).Refresh(context.Background(), 1)
 	if !errors.Is(err, subscription.ErrUpstream) {
 		t.Fatalf("err = %v, want ErrUpstream", err)
 	}
-	if got := store.subs["sub_1"]; got.Name != existing.Name || !slices.Equal(got.Episodes, existing.Episodes) {
+	if got := store.subs[1]; got.Resource.Name != existing.Resource.Name || !slices.Equal(got.Episodes, existing.Episodes) {
 		t.Fatalf("record changed on failure: %+v", got)
 	}
 }
 
 func TestDeleteMissing(t *testing.T) {
-	err := newService(&fakeSource{}, newFakeStore()).Delete("nope")
+	err := newService(&fakeSource{}, newFakeStore()).Delete(8)
 	if !errors.Is(err, subscription.ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
 	}
 }
 
 func TestExportPlainList(t *testing.T) {
-	sub := oldSubscription("sub_1", "剧名", "https://example.com/detail/1.html",
+	sub := oldSubscription(1, "剧名",
 		bfzy.Episode{Name: "第一集", URL: "https://example.com/1.m3u8"},
 		bfzy.Episode{Name: "第二集", URL: "https://example.com/2.m3u8"})
 	store := newFakeStore(sub)
 
-	content, filename, err := newService(&fakeSource{}, store).Export("sub_1", testBaseURL)
+	content, filename, err := newService(&fakeSource{}, store).Export(1, testBaseURL)
 	if err != nil {
 		t.Fatalf("Export: %v", err)
 	}
@@ -343,9 +339,9 @@ func TestExportPlainList(t *testing.T) {
 }
 
 func TestExportSanitizesFilename(t *testing.T) {
-	sub := oldSubscription("sub_1", `a/b:c*d?e`, "https://example.com/detail/1.html",
+	sub := oldSubscription(1, `a/b:c*d?e`,
 		bfzy.Episode{Name: "第一集", URL: "https://example.com/1.m3u8"})
-	_, filename, err := newService(&fakeSource{}, newFakeStore(sub)).Export("sub_1", testBaseURL)
+	_, filename, err := newService(&fakeSource{}, newFakeStore(sub)).Export(1, testBaseURL)
 	if err != nil {
 		t.Fatalf("Export: %v", err)
 	}
@@ -355,9 +351,9 @@ func TestExportSanitizesFilename(t *testing.T) {
 }
 
 func TestExportReplacesNewlinesInNames(t *testing.T) {
-	sub := oldSubscription("sub_1", "剧名", "https://example.com/detail/1.html",
+	sub := oldSubscription(1, "剧名",
 		bfzy.Episode{Name: "第一\n集", URL: "https://example.com/1.m3u8"})
-	content, _, err := newService(&fakeSource{}, newFakeStore(sub)).Export("sub_1", testBaseURL)
+	content, _, err := newService(&fakeSource{}, newFakeStore(sub)).Export(1, testBaseURL)
 	if err != nil {
 		t.Fatalf("Export: %v", err)
 	}
@@ -367,18 +363,18 @@ func TestExportReplacesNewlinesInNames(t *testing.T) {
 }
 
 func TestExportMissing(t *testing.T) {
-	_, _, err := newService(&fakeSource{}, newFakeStore()).Export("nope", testBaseURL)
+	_, _, err := newService(&fakeSource{}, newFakeStore()).Export(8, testBaseURL)
 	if !errors.Is(err, subscription.ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
 	}
 }
 
 func TestDownloadSavesContent(t *testing.T) {
-	sub := oldSubscription("sub_1", "剧名", "https://example.com/detail/1.html",
+	sub := oldSubscription(1, "剧名",
 		bfzy.Episode{Name: "第一集", URL: "https://example.com/1.m3u8"})
 	saver := &fakeSaver{path: "/tmp/剧名.m3u"}
 
-	path, cancelled, err := newService(&fakeSource{}, newFakeStore(sub), saver).Download("sub_1", testBaseURL)
+	path, cancelled, err := newService(&fakeSource{}, newFakeStore(sub), saver).Download(1, testBaseURL)
 	if err != nil {
 		t.Fatalf("Download: %v", err)
 	}
@@ -394,11 +390,11 @@ func TestDownloadSavesContent(t *testing.T) {
 }
 
 func TestDownloadCancel(t *testing.T) {
-	sub := oldSubscription("sub_1", "剧名", "https://example.com/detail/1.html",
+	sub := oldSubscription(1, "剧名",
 		bfzy.Episode{Name: "第一集", URL: "https://example.com/1.m3u8"})
 	saver := &fakeSaver{cancelled: true}
 
-	path, cancelled, err := newService(&fakeSource{}, newFakeStore(sub), saver).Download("sub_1", testBaseURL)
+	path, cancelled, err := newService(&fakeSource{}, newFakeStore(sub), saver).Download(1, testBaseURL)
 	if err != nil {
 		t.Fatalf("Download: %v", err)
 	}
@@ -408,11 +404,11 @@ func TestDownloadCancel(t *testing.T) {
 }
 
 func TestDownloadSaveFailure(t *testing.T) {
-	sub := oldSubscription("sub_1", "剧名", "https://example.com/detail/1.html",
+	sub := oldSubscription(1, "剧名",
 		bfzy.Episode{Name: "第一集", URL: "https://example.com/1.m3u8"})
 	saver := &fakeSaver{err: errors.New("disk full")}
 
-	_, _, err := newService(&fakeSource{}, newFakeStore(sub), saver).Download("sub_1", testBaseURL)
+	_, _, err := newService(&fakeSource{}, newFakeStore(sub), saver).Download(1, testBaseURL)
 	if !errors.Is(err, subscription.ErrSaveFailed) {
 		t.Fatalf("err = %v, want ErrSaveFailed", err)
 	}
@@ -437,13 +433,13 @@ type lockedStore struct {
 	*fakeStore
 }
 
-func (s *lockedStore) List() ([]subscription.Subscription, error) {
+func (s *lockedStore) Summaries() ([]model.Summary, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.fakeStore.List()
+	return s.fakeStore.Summaries()
 }
 
-func (s *lockedStore) Put(sub subscription.Subscription) error {
+func (s *lockedStore) Put(sub model.Subscription) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.fakeStore.Put(sub)
@@ -453,8 +449,8 @@ func TestConcurrentAddStoresOnlyOneSubscription(t *testing.T) {
 	source := &gatedPageSource{
 		started: make(chan struct{}),
 		gate:    make(chan struct{}),
-		body:    pageHTML("某剧", "第1集$https://cdn.example.com/1.m3u8"),
-		final:   mustURL(t, "https://example.com/detail"),
+		body:    resourceJSON("某剧", "第1集$https://cdn.example.com/1.m3u8"),
+		final:   mustURL(t, "https://bfzy.tv/index.php/vod/detail/id/1.html"),
 	}
 	store := &lockedStore{fakeStore: newFakeStore()}
 	svc := newService(source, store)
@@ -462,7 +458,7 @@ func TestConcurrentAddStoresOnlyOneSubscription(t *testing.T) {
 	results := make(chan error, 2)
 	for i := 0; i < 2; i++ {
 		go func() {
-			_, err := svc.Add(context.Background(), "https://example.com/detail")
+			_, err := svc.Add(context.Background(), "https://bfzy.tv/index.php/vod/detail/id/1.html")
 			results <- err
 		}()
 	}
@@ -491,4 +487,16 @@ func TestConcurrentAddStoresOnlyOneSubscription(t *testing.T) {
 	if len(store.subs) != 1 {
 		t.Fatalf("stored subscriptions = %d, want 1", len(store.subs))
 	}
+}
+
+func (m *fakeStore) Summaries() ([]model.Summary, error) {
+	subs, err := m.List()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]model.Summary, len(subs))
+	for i, sub := range subs {
+		out[i] = sub.Summary()
+	}
+	return out, nil
 }
