@@ -107,6 +107,7 @@ export function AppLogo({
 		<button
 			ref={ref}
 			type="button"
+			data-app-logo=""
 			aria-label={compact ? '返回首页' : '和泡芙玩'}
 			aria-description={`传纸条：${connectionLabel[state]}`}
 			className="z-10 grid size-11 shrink-0 cursor-grab touch-none grid-cols-1 grid-rows-1 place-items-center rounded-full select-none [--wails-draggable:no-drag] focus-visible:outline-2 focus-visible:outline-ring active:cursor-grabbing data-[compact=false]:fixed"

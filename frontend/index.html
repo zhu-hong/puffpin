@@ -73,7 +73,16 @@
 		.startup-failed #splash .sleep,
 		.startup-failed #splash .zzz,
 		#splash.awake .zzz { display: none; }
+		/* 开屏移除后才让页面泡芙入场，飞行动画仍由内部 SVG 处理。 */
+		#splash ~ #root [data-app-logo] {
+			visibility: hidden;
+			opacity: 0;
+		}
 		@media (prefers-reduced-motion: no-preference) {
+			#splash ~ #root [data-app-logo] { scale: .96; }
+			[data-app-logo] {
+				transition: opacity 420ms ease-out 80ms, scale 420ms ease-out 80ms, visibility 0s 80ms;
+			}
 			#splash svg { animation: puff-arrive 300ms ease-out; }
 			html:not(.startup-failed) #splash:not(.awake) .puff { animation: puff-breathe 2.6s ease-in-out infinite; }
 			html:not(.startup-failed) #splash:not(.awake) .zzz path {
