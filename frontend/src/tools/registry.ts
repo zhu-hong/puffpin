@@ -69,7 +69,7 @@ export const tools: Tool[] = [
 	{
 		type: 'internal',
 		id: 'bf-subscriptions',
-		name: '暴风资源订阅',
+		name: '资源订阅',
 		group: '暴风资源',
 		icon: ListVideo,
 		component: lazy(() => import('./bf-subscriptions')),
@@ -77,7 +77,7 @@ export const tools: Tool[] = [
 	{
 		type: 'internal',
 		id: 'bf-adblock',
-		name: '暴风资源去广告',
+		name: '资源去广告',
 		group: '暴风资源',
 		icon: Scissors,
 		component: lazy(() => import('./bf-adblock')),
