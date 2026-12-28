@@ -48,7 +48,6 @@ const allSettingsSections: SettingsSection[] = [
 				default: module.CacheSection,
 			})),
 		),
-		wailsOnly: true,
 	},
 	{
 		id: 'https',

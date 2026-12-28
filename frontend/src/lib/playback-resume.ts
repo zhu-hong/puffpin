@@ -59,3 +59,34 @@ export function clearSavedEpisode(playlistURL: string): void {
 		console.warn('清除播放位置失败', error)
 	}
 }
+
+/** 统计当前的播放列表续播记录数量。 */
+export function countSavedEpisodes(): number {
+	try {
+		let count = 0
+		for (let index = 0; index < localStorage.length; index += 1) {
+			const key = localStorage.key(index)
+			if (key?.startsWith(LAST_EPISODE_PREFIX)) count += 1
+		}
+		return count
+	} catch (error) {
+		console.warn('统计播放位置失败', error)
+		return 0
+	}
+}
+
+/** 清除所有播放列表的续播记录，返回清除的条数。 */
+export function clearAllSavedEpisodes(): number {
+	try {
+		const keys: string[] = []
+		for (let index = 0; index < localStorage.length; index += 1) {
+			const key = localStorage.key(index)
+			if (key?.startsWith(LAST_EPISODE_PREFIX)) keys.push(key)
+		}
+		for (const key of keys) localStorage.removeItem(key)
+		return keys.length
+	} catch (error) {
+		console.warn('清除所有播放位置失败', error)
+		return 0
+	}
+}
