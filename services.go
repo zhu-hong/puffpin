@@ -11,14 +11,17 @@ import (
 	"local/puffpin/internal/platform/input"
 	"local/puffpin/internal/platform/player"
 	catalogapi "local/puffpin/internal/repo/bfzy"
+	"local/puffpin/internal/repo/cikeee"
 	"local/puffpin/internal/repo/filedownload"
 	"local/puffpin/internal/repo/filestore"
 	"local/puffpin/internal/repo/remotehttp"
 	"local/puffpin/internal/repo/subscriptions"
 	"local/puffpin/internal/service"
 	"local/puffpin/internal/usecase/adblock"
+	"local/puffpin/internal/usecase/bfsearch"
 	"local/puffpin/internal/usecase/chat"
 	"local/puffpin/internal/usecase/chatfile"
+	"local/puffpin/internal/usecase/daily"
 	"local/puffpin/internal/usecase/subscription"
 	"local/puffpin/internal/usecase/trackpad"
 )
@@ -29,6 +32,8 @@ type services struct {
 	closing       chan struct{}
 	adBlock       *adblock.Service
 	subscriptions *subscription.Service
+	search        *bfsearch.Service
+	daily         *daily.Service
 	chat          *chat.Hub
 	chatFiles     *chatfile.Service
 	trackpad      *trackpad.Service
@@ -56,8 +61,9 @@ func registerServices(app *application.App) (services, error) {
 	app.RegisterService(application.NewService(service.NewPlayer(adblockService, app)))
 
 	// 订阅保存官方资源信息和分集，下载时只读本地数据。
+	catalog := catalogapi.New(remoteHTTP)
 	subscriptionService := subscription.New(
-		catalogapi.New(remoteHTTP),
+		catalog,
 		subscriptions.NewStore(subscriptionStorePath()),
 	)
 	dialogs := filedialog.New(app)
@@ -85,6 +91,8 @@ func registerServices(app *application.App) (services, error) {
 		closing:       make(chan struct{}),
 		adBlock:       adblockService,
 		subscriptions: subscriptionService,
+		search:        bfsearch.New(catalog),
+		daily:         daily.New(cikeee.NewSource(), cikeee.NewCache(configFilePath("daily"))),
 		chat:          chatHub,
 		chatFiles:     chatFiles,
 		trackpad:      trackpadService,

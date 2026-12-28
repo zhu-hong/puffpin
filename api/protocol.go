@@ -18,6 +18,8 @@ const (
 	CodeAdBlockInvalidPlaylist     = "adblock_invalid_playlist"
 	CodeAdBlockUnsupported         = "adblock_unsupported"
 	CodeAdBlockUpstreamError       = "adblock_upstream_error"
+	CodeSearchUpstream             = "search_upstream_error"
+	CodeDailyUpstream              = "daily_upstream_error"
 	CodeSubscriptionBadURL         = "subscription_bad_url"
 	CodeSubscriptionDuplicate      = "subscription_duplicate"
 	CodeSubscriptionNotFound       = "subscription_not_found"

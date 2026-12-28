@@ -20,6 +20,8 @@ type Deps struct {
 	Closing       <-chan struct{}
 	AdBlock       *adblock.Service
 	Subscriptions *subscription.Service
+	Search        searcher
+	Daily         dailyProvider
 	Chat          *chat.Hub
 	ChatFiles     *chatfile.Service
 	Trackpad      *trackpad.Service

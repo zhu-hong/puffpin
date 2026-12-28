@@ -94,6 +94,16 @@ type apiProbe struct {
 }
 
 var apiEndpoints = []apiProbe{
+	{method: http.MethodGet, path: func(string) string { return "/api/bf/search?q=test&page=1" }, want: "json"},
+	{method: http.MethodGet, path: func(string) string { return "/api/bf/daily" }, want: "json", skipFailure: true},
+	{
+		method:      http.MethodGet,
+		path:        func(string) string { return "/api/bf/search/2/playlist.m3u" },
+		route:       "/api/bf/search/:id/playlist.m3u",
+		want:        "raw",
+		contentType: "audio/x-mpegurl",
+		failurePath: "/api/bf/search/0/playlist.m3u",
+	},
 	{
 		method:      http.MethodGet,
 		path:        func(string) string { return "/api/https" },
@@ -426,6 +436,8 @@ var protocolCodes = []string{
 	CodeAdBlockInvalidPlaylist,
 	CodeAdBlockUnsupported,
 	CodeAdBlockUpstreamError,
+	CodeSearchUpstream,
+	CodeDailyUpstream,
 	CodeSubscriptionBadURL,
 	CodeSubscriptionDuplicate,
 	CodeSubscriptionNotFound,
@@ -460,6 +472,7 @@ func TestEveryProtocolCodeIsProduced(t *testing.T) {
 	defer live.Close()
 
 	okEngine := newTestEngine(ok, &stubLauncher{})
+	searchFailure := NewRouter(http.NotFoundHandler(), Deps{Search: failingSearch{}, Daily: testDaily{err: errors.New("offline")}})
 	notFoundEngine := newTestEngine(notFound, &stubLauncher{})
 	htmlEngine := newTestEngine(html, &stubLauncher{})
 	liveEngine := newTestEngine(live, &stubLauncher{})
@@ -605,6 +618,8 @@ func TestEveryProtocolCodeIsProduced(t *testing.T) {
 		{CodeAdBlockInvalidPlaylist, htmlEngine, analyze(html.URL)},
 		{CodeAdBlockUnsupported, liveEngine, analyze(live.URL)},
 		{CodeAdBlockUpstreamError, notFoundEngine, analyze(notFound.URL)},
+		{CodeSearchUpstream, searchFailure, newTestRequest(http.MethodGet, "/api/bf/search?q=test&page=1", nil)},
+		{CodeDailyUpstream, searchFailure, newTestRequest(http.MethodGet, "/api/bf/daily", nil)},
 		{CodeSubscriptionBadURL, okEngine, newTestRequest(http.MethodPost, "/api/bf/subscriptions", strings.NewReader(`{"url":"ftp://x"}`))},
 		{CodeSubscriptionDuplicate, okEngine, newTestRequest(http.MethodPost, "/api/bf/subscriptions", strings.NewReader(`{"url":"https://bfzy.tv/index.php/vod/detail/id/1.html"}`))},
 		{CodeSubscriptionNotFound, okEngine, newTestRequest(http.MethodDelete, "/api/bf/subscriptions/99", nil)},

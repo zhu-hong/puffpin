@@ -3,6 +3,7 @@ import {
 	type LucideIcon,
 	MessagesSquare,
 	Scissors,
+	Search,
 	Touchpad,
 	Tv,
 } from 'lucide-react'
@@ -61,6 +62,14 @@ export const tools: Tool[] = [
 		capability: 'trackpad',
 		layout: 'fill',
 		component: lazy(() => import('./trackpad')),
+	},
+	{
+		type: 'internal',
+		id: 'bf-search',
+		name: '资源搜索',
+		group: '暴风资源',
+		icon: Search,
+		component: lazy(() => import('./bf-search')),
 	},
 	{
 		type: 'internal',

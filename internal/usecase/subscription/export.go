@@ -1,7 +1,9 @@
 package subscription
 
 import (
-	model "local/puffpin/internal/domain/subscription"
+	"context"
+	"fmt"
+	"local/puffpin/internal/domain/bfzy"
 	"net/url"
 	"strings"
 )
@@ -17,15 +19,28 @@ func (s *Service) Export(id int, baseURL string) ([]byte, string, error) {
 	if !ok {
 		return nil, "", ErrNotFound
 	}
-	return []byte(s.renderM3U(sub, baseURL)), sanitizeFileName(sub.Resource.Name) + ".m3u", nil
+	return []byte(s.renderM3U(sub.Episodes, baseURL)), sanitizeFileName(sub.Resource.Name) + ".m3u", nil
+}
+
+// Preview 只取当前播放的分集，不创建或修改订阅。
+func (s *Service) Preview(ctx context.Context, id int, baseURL string) ([]byte, error) {
+	row, err := s.detail(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	episodes, err := row.Episodes()
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrInvalidPage, err)
+	}
+	return []byte(s.renderM3U(episodes, baseURL)), nil
 }
 
 var episodeNameReplacer = strings.NewReplacer("\r", " ", "\n", " ")
 
-func (s *Service) renderM3U(sub model.Subscription, baseURL string) string {
+func (s *Service) renderM3U(episodes []bfzy.Episode, baseURL string) string {
 	var builder strings.Builder
 	builder.WriteString("#EXTM3U\n")
-	for _, episode := range sub.Episodes {
+	for _, episode := range episodes {
 		name := episodeNameReplacer.Replace(episode.Name)
 		builder.WriteString("#EXTINF:-1,")
 		builder.WriteString(name)

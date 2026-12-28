@@ -38,6 +38,8 @@ func newHTTPServer(web http.Handler, svc services, https httpsConfig) *server.Se
 		Closing:       svc.closing,
 		AdBlock:       svc.adBlock,
 		Subscriptions: svc.subscriptions,
+		Search:        svc.search,
+		Daily:         svc.daily,
 		Chat:          svc.chat,
 		ChatFiles:     svc.chatFiles,
 		Trackpad:      svc.trackpad,

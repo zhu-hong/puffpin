@@ -61,6 +61,8 @@ Wails 窗口通过回环地址访问本机服务，浏览器使用当前页面�
 | `adblock_invalid_playlist` | 422 | 上游内容不是可解析的 m3u8 |
 | `adblock_unsupported` | 422 | 直播流、分离音轨等无法改写的形式 |
 | `adblock_upstream_error` | 502 | 上游非 2xx、超时、重定向超限 |
+| `search_upstream_error` | 502 | 暴风资源搜索请求失败或响应无效 |
+| `daily_upstream_error` | 502 | 每日推荐更新失败且没有可用缓存 |
 | `subscription_bad_url` | 400 | 不是暴风资源详情页链接 |
 | `subscription_duplicate` | 409 | 同一资源已订阅，包括镜像站链接 |
 | `subscription_not_found` | 404 | 订阅 ID 不存在 |
@@ -70,13 +72,19 @@ Wails 窗口通过回环地址访问本机服务，浏览器使用当前页面�
 | `forbidden_origin` | 403 | Origin 不在可信来源内 |
 | `forbidden_host` | 403 | Host 不是本机地址或 IP 字面量 |
 
-本表只列协议提出时已有的 adblock、subscription 和 internal 域错误码；后续加入的 chat、chatfile、trackpad 等域的错误码在 `api/protocol_test.go` 的 `protocolCodes` 中登记，以那里为准。
+本表列出部分错误码，完整清单以 `api/protocol_test.go` 的 `protocolCodes` 为准。
 
 前端也用 `ApiError` 表示本地错误：`network_error`（网络失败）、`timeout`（超过设定时限）、`aborted`（主动取消）、`protocol_error`（响应不符合协议）、`unknown_error`（错误信封缺 `code`）。
 
 ### 4.4 例外端点
 
-body 的 Content-Type 不是 `application/json` 的端点属于例外：`GET /api/bf/adblock/playlist`（`application/vnd.apple.mpegurl`，IINA 直接取）、`GET /api/bf/subscriptions/:id/playlist.m3u`（`audio/x-mpegurl`，浏览器按链接下载）、`GET`/`HEAD /api/chat/files/:id/content` 与 `/preview`（文件字节和预览）、`GET /api/https/ca.crt`（CA 证书）。以 `api/protocol_test.go` 的 `apiEndpoints` 登记为准。
+以下端点成功时不返回 JSON，完整清单以 `api/protocol_test.go` 的 `apiEndpoints` 为准：
+
+- `GET /api/bf/adblock/playlist`：去广告播放列表，`application/vnd.apple.mpegurl`。
+- `GET /api/bf/search/:id/playlist.m3u`：搜索结果的临时播放列表，`audio/x-mpegurl`，不创建订阅。
+- `GET /api/bf/subscriptions/:id/playlist.m3u`：已订阅的播放列表，`audio/x-mpegurl`，默认下载，`inline=1` 时直接播放。
+- `GET`/`HEAD /api/chat/files/:id/content` 与 `/preview`：文件内容和预览。
+- `GET /api/https/ca.crt`：CA 证书。
 
 例外规则：
 
