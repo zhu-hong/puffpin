@@ -31,6 +31,7 @@ import {
 	Plus,
 	RefreshCw,
 	Trash2,
+	Tv,
 } from 'lucide-react'
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { PhotoSlider } from 'react-photo-view'
@@ -52,6 +53,7 @@ import {
 } from '@/components/ui/popover'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from '@/components/ui/toast'
+import { IPTV_PLAYLIST_URL } from '@/config/iptv'
 import { copyText } from '@/lib/clipboard'
 import { isWails } from '@/lib/platform'
 import { play as openPlayer } from '@/lib/player'
@@ -89,7 +91,7 @@ type RowProps = {
 	now: number
 	lockOrder: boolean
 	savingId: number | null
-	playingId: number | null
+	playingKey: PlayKey | null
 	copyingId: number | null
 	refreshing: boolean
 	copied: boolean
@@ -107,7 +109,7 @@ function SubscriptionRow({
 	lockOrder,
 	refreshing,
 	savingId,
-	playingId,
+	playingKey,
 	copyingId,
 	copied,
 	onRefresh,
@@ -120,7 +122,7 @@ function SubscriptionRow({
 	const [failedCover, setFailedCover] = useState('')
 	const pending = sub.updateAvailableAt !== null
 	const saving = savingId === sub.id
-	const playing = playingId === sub.id
+	const playing = playingKey === sub.id
 	const copying = copyingId === sub.id
 	const busy = refreshing || saving || playing
 	const {
@@ -218,7 +220,7 @@ function SubscriptionRow({
 						<Button
 							variant="ghost"
 							className="min-w-20 bg-primary/10 text-link hover:bg-primary/20 hover:text-link"
-							disabled={busy || playingId !== null}
+							disabled={busy || playingKey !== null}
 							onClick={onPlay}
 						>
 							{playing ? (
@@ -308,6 +310,50 @@ function SubscriptionRow({
 	)
 }
 
+function IptvRow({
+	playing,
+	disabled,
+	onPlay,
+}: {
+	playing: boolean
+	disabled: boolean
+	onPlay: () => void
+}) {
+	return (
+		<Card size="sm" role="group" aria-label="IPTV">
+			<CardContent className="@container flex items-start gap-4">
+				<div className="flex h-24 w-16 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+					<Tv aria-hidden="true" />
+				</div>
+				<div className="flex min-w-0 flex-1 flex-col justify-center gap-2 self-stretch @md:flex-row @md:items-center @md:gap-4">
+					<div className="flex min-w-0 flex-1 flex-col gap-1.5">
+						<span className="line-clamp-2 min-w-0 text-base font-semibold leading-snug wrap-anywhere">
+							IPTV
+						</span>
+					</div>
+					<div className="flex items-center gap-2">
+						<Button
+							variant="ghost"
+							className="min-w-20 bg-primary/10 text-link hover:bg-primary/20 hover:text-link"
+							disabled={disabled}
+							onClick={onPlay}
+						>
+							{playing ? (
+								<Loader2 data-icon="inline-start" className="animate-spin" />
+							) : (
+								<Play data-icon="inline-start" fill="currentColor" />
+							)}
+							播放
+						</Button>
+					</div>
+				</div>
+			</CardContent>
+		</Card>
+	)
+}
+
+type PlayKey = number | 'iptv'
+
 export function BfSubscriptions() {
 	const { data, error, isLoading, isValidating, mutate } = useSWR<
 		Subscription[]
@@ -321,7 +367,7 @@ export function BfSubscriptions() {
 	const [copyingId, setCopyingId] = useState<number | null>(null)
 	const [manualLink, setManualLink] = useState('')
 
-	const [playingId, setPlayingId] = useState<number | null>(null)
+	const [playingKey, setPlayingKey] = useState<PlayKey | null>(null)
 
 	const [deleting, setDeleting] = useState<Subscription | null>(null)
 	const [deletingBusy, setDeletingBusy] = useState(false)
@@ -338,7 +384,7 @@ export function BfSubscriptions() {
 	const batchBusy =
 		lockOrder ||
 		refreshingIds.length > 0 ||
-		playingId !== null ||
+		playingKey !== null ||
 		savingId !== null
 	const sync = async (action: 'check' | 'refresh') => {
 		if (batchBusy || (action === 'check' ? !canCheck : !pending.length)) return
@@ -482,17 +528,32 @@ export function BfSubscriptions() {
 	}
 
 	const play = async (sub: Subscription) => {
-		if (playingId !== null) {
+		if (playingKey !== null) {
 			return
 		}
-		setPlayingId(sub.id)
+		setPlayingKey(sub.id)
 		try {
 			await openPlayer(playlistUrl(sub.id, true))
 		} catch (cause) {
 			console.error('打开播放器失败', cause)
 			toast.add({ type: 'error', title: '打开播放器失败' })
 		} finally {
-			setPlayingId(null)
+			setPlayingKey(null)
+		}
+	}
+
+	const playIptv = async () => {
+		if (playingKey !== null) {
+			return
+		}
+		setPlayingKey('iptv')
+		try {
+			await openPlayer(IPTV_PLAYLIST_URL)
+		} catch (cause) {
+			console.error('打开播放器失败', cause)
+			toast.add({ type: 'error', title: '打开播放器失败' })
+		} finally {
+			setPlayingKey(null)
 		}
 	}
 
@@ -619,6 +680,12 @@ export function BfSubscriptions() {
 					</p>
 				) : null}
 
+				<IptvRow
+					playing={playingKey === 'iptv'}
+					disabled={playingKey !== null}
+					onPlay={() => void playIptv()}
+				/>
+
 				{data && data.length > 0 && (
 					<div className="flex flex-wrap items-center gap-2">
 						<span className="mr-auto text-sm text-muted-foreground tabular-nums">
@@ -692,7 +759,7 @@ export function BfSubscriptions() {
 											(batch === 'refresh' && sub.updateAvailableAt !== null)
 										}
 										savingId={savingId}
-										playingId={playingId}
+										playingKey={playingKey}
 										copyingId={copyingId}
 										copied={copiedId === sub.id}
 										onRefresh={() => void refresh(sub)}
