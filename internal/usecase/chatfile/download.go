@@ -79,8 +79,8 @@ type DownloadSink interface {
 	// rawURL; a part from another source must not be resumed.
 	PartSize(savePath, rawURL string) (int64, error)
 	OpenPart(savePath, rawURL string, appendMode bool) (PartFile, error)
-	// DiscardPart removes the .part file and its source metadata.
-	DiscardPart(savePath string) error
+	// 只删除属于本次下载来源的断点。
+	DiscardPart(savePath, rawURL string) error
 }
 
 // downloadTask is one active download; active is keyed by save path so two
@@ -227,6 +227,12 @@ func (d *Downloader) Start(rawURL, savePath string) (string, error) {
 		d.mu.Unlock()
 		return "", ErrPathBusy
 	}
+	for _, active := range d.active {
+		if active.snapshot.URL == rawURL {
+			d.mu.Unlock()
+			return "", ErrDownloadBusy
+		}
+	}
 	taskCtx, taskCancel := context.WithCancel(d.ctx)
 	// 聊天消息按 URL 共享状态，重试时不重复展示之前的失败记录。
 	d.recent = slices.DeleteFunc(d.recent, func(item Download) bool { return item.URL == rawURL })
@@ -304,7 +310,7 @@ func (d *Downloader) run(parent context.Context, task *downloadTask, rawURL, sav
 		download.State = DownloadStateCancelled
 		download.Message = ""
 		download.Path = ""
-		if err := d.sink.DiscardPart(savePath); err != nil {
+		if err := d.sink.DiscardPart(savePath, rawURL); err != nil {
 			slog.Warn("chatfile download: discard part", "path", savePath, "err", err)
 		}
 		emit(true)

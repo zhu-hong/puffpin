@@ -29,7 +29,8 @@ func Setup(app *application.App, window *application.WebviewWindow, icon, templa
 
 	// Left click brings the window forward; the menu is right-click only.
 	statusItem.OnClick(func() {
-		show(app, window)
+		traceTrayFocus(window)
+		Show(app, window)
 	})
 	statusItem.OnRightClick(func() {
 		statusItem.OpenMenu()
@@ -53,9 +54,8 @@ func hideWindow(window *application.WebviewWindow) {
 	window.Hide()
 }
 
-// show 处理托盘左键唤起主窗口。
-func show(app *application.App, window *application.WebviewWindow) {
-	traceTrayFocus(window)
+// Show 从托盘或重复启动通知唤起主窗口。
+func Show(app *application.App, window *application.WebviewWindow) {
 	// Cmd+H hides the whole application. Unhide it on the main thread first
 	// or the window stays invisible no matter how it is ordered in.
 	application.InvokeSync(func() {

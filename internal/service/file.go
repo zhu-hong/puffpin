@@ -198,6 +198,8 @@ func fileErrorMessage(err error) error {
 		return errors.New("文件名不合法")
 	case errors.Is(err, chatfile.ErrBadURL):
 		return errors.New("文件地址不合法")
+	case errors.Is(err, chatfile.ErrDownloadBusy):
+		return errors.New("这个文件正在下载")
 	case errors.Is(err, chatfile.ErrPathBusy):
 		return errors.New("这个保存位置正在下载，等它结束再试")
 	case errors.Is(err, chatfile.ErrCacheBusy):

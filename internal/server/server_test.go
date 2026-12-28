@@ -8,6 +8,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"runtime"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -66,6 +68,60 @@ func TestStartReportsBusyPort(t *testing.T) {
 	srv := New(occupied.Addr().String(), http.NotFoundHandler())
 	if err := srv.Start(); err == nil {
 		t.Fatal("Start succeeded on an address that is already in use")
+	}
+}
+
+func TestWildcardListenerRejectsOccupiedLoopback(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("仅 macOS 需要验证重叠监听")
+	}
+	occupied, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := occupied.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	addr := ":" + strconv.Itoa(occupied.Addr().(*net.TCPAddr).Port)
+	srv := New(addr, http.NotFoundHandler())
+	if err := srv.Start(); err == nil {
+		srv.ForceClose()
+		t.Fatal("已有进程接收桌面请求时不应启动")
+	}
+	// 失败只释放新建的通配监听，不关闭其他进程的回环监听。
+	rebound, err := net.Listen("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := rebound.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestWildcardListenerServesLoopback(t *testing.T) {
+	srv := New(":0", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	if err := srv.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer srv.ForceClose()
+	_, port, err := net.SplitHostPort(srv.Addr())
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := http.Client{Timeout: 2 * time.Second}
+	resp, err := client.Get("http://127.0.0.1:" + port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := resp.Body.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("收到其他服务的响应：%d", resp.StatusCode)
 	}
 }
 

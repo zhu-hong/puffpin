@@ -14,11 +14,12 @@ vi.mock('@/components/ui/toast', () => ({
 vi.mock('../../bindings/local/puffpin/internal/service/fileservice', () => ({
 	CancelDownload: (...args: unknown[]) => cancelDownloadMock(...args),
 	OpenFileLocation: (...args: unknown[]) => openFileLocationMock(...args),
-	StartDownload: vi.fn(),
+	StartDownload: startDownload,
 	ListDownloads: listDownloads,
 }))
 
-const { subscribe, listDownloads } = vi.hoisted(() => ({
+const { subscribe, listDownloads, startDownload } = vi.hoisted(() => ({
+	startDownload: vi.fn(),
 	subscribe: vi.fn(),
 	listDownloads: vi.fn(),
 }))
@@ -29,6 +30,7 @@ import {
 	applyChatDownloadEvent,
 	cancelChatDownload,
 	openChatDownloadLocation,
+	startChatDownload,
 	startChatDownloadEvents,
 } from './chat-download'
 import { useChatFileStore } from './chat-file-store'
@@ -174,6 +176,18 @@ it('重载时先订阅，快照不能覆盖更新的终态或恢复已取消的�
 		}
 		const done = { ...active, url: 'done', taskId: 'b', sequence: 2 }
 		const cancelled = { ...active, url: 'cancelled', taskId: 'c', sequence: 3 }
+		const failure = new Error('快照读取失败')
+		const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
+		try {
+			listDownloads.mockRejectedValueOnce(failure)
+			await startChatDownloadEvents()
+			expect(errorLog).toHaveBeenCalledWith('chat: 恢复下载状态失败', failure)
+			const onEvent = subscribe.mock.calls[0][1]
+			onEvent({ data: { ...active, url: 'live', sequence: 6 } })
+			expect(useChatFileStore.getState().downloads.live.received).toBe(3)
+		} finally {
+			errorLog.mockRestore()
+		}
 		listDownloads.mockImplementationOnce(async () => {
 			const onEvent = subscribe.mock.calls[0][1]
 			onEvent({
@@ -203,6 +217,18 @@ it('重载时先订阅，快照不能覆盖更新的终态或恢复已取消的�
 			received: 8,
 		})
 		expect(downloads.cancelled).toBeUndefined()
+		startDownload.mockResolvedValueOnce({ TaskID: '' })
+		await startChatDownload({
+			url: 'done',
+			name: '测试.zip',
+			size: 8,
+			mime: '',
+		})
+		expect(startDownload).toHaveBeenCalledWith('done', '测试.zip')
+		expect(useChatFileStore.getState().downloads.done).toMatchObject({
+			state: 'done',
+			path: '/tmp/测试.zip',
+		})
 	} finally {
 		vi.unstubAllGlobals()
 	}
@@ -224,6 +250,32 @@ it('只保留最近 20 条终态，进行中不占名额，迟到的旧终态不
 	expect(items['file-2'].state).toBe('failed')
 	expect(items['file-21'].state).toBe('done')
 	expect(Object.keys(items)).toHaveLength(21)
+})
+
+it('淘汰旧终态后不恢复已取消任务，仍接收其他活跃任务的乱序进度', () => {
+	useChatFileStore.setState({ downloads: {} })
+	applyChatDownloadEvent({ url: 'long', state: 'downloading', sequence: 1 })
+	for (let i = 0; i < 100; i++) {
+		applyChatDownloadEvent({
+			url: `cancel-${i}`,
+			state: 'cancelled',
+			sequence: 100 + i,
+		})
+	}
+	applyChatDownloadEvent({
+		url: 'cancel-0',
+		state: 'downloading',
+		sequence: 99,
+	})
+	applyChatDownloadEvent({
+		url: 'long',
+		state: 'downloading',
+		sequence: 2,
+		received: 42,
+	})
+	const downloads = useChatFileStore.getState().downloads
+	expect(downloads['cancel-0']).toBeUndefined()
+	expect(downloads.long.received).toBe(42)
 })
 
 describe('cancelChatDownload', () => {

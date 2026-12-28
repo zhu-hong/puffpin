@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/popover'
 import { Scroller } from '@/components/ui/scroller'
 import { formatBytes } from '@/lib/bytes'
+import { startChatDownload } from '@/lib/chat-download'
 import { type DownloadTask, useChatFileStore } from '@/lib/chat-file-store'
 import { FileTag } from './file-badge'
 import { FileDownloadAction, FileDownloadStatus } from './file-download'
@@ -52,6 +53,17 @@ function DownloadRow({ url }: { url: string }) {
 				)}
 			</div>
 			<FileDownloadAction file={file} className="shrink-0" />
+			{task.state === 'done' && (
+				<Button
+					variant="ghost"
+					size="icon-sm"
+					aria-label={`再次下载：${name}`}
+					title="再次下载"
+					onClick={() => void startChatDownload(file)}
+				>
+					<Download aria-hidden="true" />
+				</Button>
+			)}
 		</li>
 	)
 }

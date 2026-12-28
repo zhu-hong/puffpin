@@ -9,12 +9,31 @@ import {
 import { errorMessage } from './error-message'
 
 let eventsReady: Promise<void> | undefined
-// 取消后任务从界面移除，仍要拦住迟到的进度和快照。
-const lastSequence = new Map<string, number>()
+let subscribed = false
+// 进行中的序号由 store 持有。终态只保留有限的去重记录，避免长期驻留时累积 URL。
+const terminalSequences = new Map<string, number>()
+const terminalLimit = 64
+let retiredThrough = 0
+
+function rememberTerminal(url: string, sequence: number) {
+	terminalSequences.delete(url)
+	terminalSequences.set(url, sequence)
+	if (terminalSequences.size > terminalLimit) {
+		const oldest = terminalSequences.entries().next().value
+		if (oldest) {
+			retiredThrough = Math.max(retiredThrough, oldest[1])
+			terminalSequences.delete(oldest[0])
+		}
+	}
+}
 
 // applyChatDownloadEvent 把 Wails 事件负载写进按 url 索引的下载状态。
 // 负载来自绑定层，逐字段校验类型，坏数据只记录不写 store。
 export function applyChatDownloadEvent(raw: unknown): void {
+	mergeDownload(raw, false)
+}
+
+function mergeDownload(raw: unknown, snapshot: boolean): void {
 	if (!raw || typeof raw !== 'object') {
 		console.warn('chat: 下载事件格式不对', raw)
 		return
@@ -36,11 +55,17 @@ export function applyChatDownloadEvent(raw: unknown): void {
 		console.warn('chat: 下载事件缺少字段', raw)
 		return
 	}
-	if (sequence <= (lastSequence.get(url) ?? 0)) return
-	lastSequence.set(url, sequence)
+	const current = useChatFileStore.getState().downloads[url]
+	if (
+		sequence <=
+		Math.max(current?.sequence ?? 0, terminalSequences.get(url) ?? 0)
+	)
+		return
+	// 仅拒绝已经没有记录的过期事件；快照中的长时间停滞任务仍需恢复。
+	if (!snapshot && !current && sequence <= retiredThrough) return
+	if (state !== 'downloading') rememberTerminal(url, sequence)
 	if (state === 'cancelled') {
 		const taskId = typeof payload.taskId === 'string' ? payload.taskId : ''
-		const current = useChatFileStore.getState().downloads[url]
 		// 终态事件与进度事件走同一队列；迟到的旧任务取消事件不能清掉新任务。
 		if (current && (!taskId || !current.taskId || current.taskId === taskId)) {
 			clearDownloadTask(url)
@@ -68,17 +93,21 @@ async function restoreDownloads(): Promise<void> {
 		import('@wailsio/runtime'),
 		import('../../bindings/local/puffpin/internal/service/fileservice'),
 	])
-	const unsubscribe = Events.On('chat:download', (event) => {
-		applyChatDownloadEvent(event.data)
-	})
-	try {
-		for (const item of (await ListDownloads()) ?? []) {
-			applyChatDownloadEvent(item)
-		}
-	} catch (cause) {
-		unsubscribe()
-		throw cause
+	if (!subscribed) {
+		Events.On('chat:download', (event) => applyChatDownloadEvent(event.data))
+		subscribed = true
 	}
+	// 快照期间若有终态被淘汰，只对可能过期的记录重新取快照。
+	// 旧的活跃任务可能长时间没有进度，不能直接按全局序号丢弃。
+	const floor = retiredThrough
+	const items = await ListDownloads()
+	if (
+		floor !== retiredThrough &&
+		items?.some((item) => item.sequence <= retiredThrough)
+	) {
+		throw new Error('下载记录已更新，请重新获取')
+	}
+	for (const item of items ?? []) mergeDownload(item, true)
 }
 
 export function startChatDownloadEvents(): Promise<void> | undefined {
@@ -87,21 +116,29 @@ export function startChatDownloadEvents(): Promise<void> | undefined {
 		eventsReady = undefined
 		console.error('chat: 恢复下载状态失败', cause)
 		toast.add({ type: 'error', title: '恢复下载状态失败' })
+		if (typeof window !== 'undefined') {
+			window.addEventListener('focus', retryRestore, { once: true })
+		}
 	})
 	return eventsReady
+}
+
+function retryRestore() {
+	void startChatDownloadEvents()
 }
 
 // 保存框打开前先合并已有任务，避免重载时重复启动同一文件。
 export async function startChatDownload(file: ChatFile): Promise<void> {
 	if (typeof hasWails === 'undefined' || !hasWails) return
 	await startChatDownloadEvents()
-	if (!eventsReady) return
+	if (!subscribed) return
 	const current = useChatFileStore.getState().downloads[file.url]
-	if (current && current.state !== 'failed') {
+	if (current?.state === 'starting' || current?.state === 'downloading') {
 		return
 	}
 	setDownloadTask(file.url, {
 		state: 'starting',
+		sequence: Math.max(current?.sequence ?? 0, retiredThrough),
 		name: file.name,
 		received: 0,
 		total: file.size,
@@ -114,29 +151,25 @@ export async function startChatDownload(file: ChatFile): Promise<void> {
 			'../../bindings/local/puffpin/internal/service/fileservice'
 		)
 		const started = await StartDownload(file.url, file.name)
+		const after = useChatFileStore.getState().downloads[file.url]
+		if (after?.state !== 'starting') return
 		if (!started.TaskID) {
 			if (current) setDownloadTask(file.url, current)
 			else clearDownloadTask(file.url)
 			return
 		}
-		// 事件通常在返回前就到了；没有事件时先进入下载态。
-		const after = useChatFileStore.getState().downloads[file.url]
-		if (after && after.state === 'starting') {
-			setDownloadTask(file.url, {
-				state: 'downloading',
-				received: 0,
-				total: file.size,
-				taskId: started.TaskID,
-			})
-		} else if (after && !after.taskId) {
-			// 事件可能先于 StartDownload 返回到达；taskId 由返回值补上，
-			// 取消按钮才有可用的 id。
-			setDownloadTask(file.url, { taskId: started.TaskID })
-		}
+		setDownloadTask(file.url, {
+			state: 'downloading',
+			received: 0,
+			total: file.size,
+			taskId: started.TaskID,
+		})
 	} catch (cause) {
 		console.error('chat: 启动下载失败', cause)
-		if (current) setDownloadTask(file.url, current)
-		else clearDownloadTask(file.url)
+		if (useChatFileStore.getState().downloads[file.url]?.state === 'starting') {
+			if (current) setDownloadTask(file.url, current)
+			else clearDownloadTask(file.url)
+		}
 		toast.add({ type: 'error', title: errorMessage(cause) })
 	}
 }

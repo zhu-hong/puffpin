@@ -4,12 +4,14 @@ package filedownload
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log/slog"
 	"math"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -132,21 +134,40 @@ func metaPath(savePath string) string {
 	return savePath + ".part.meta"
 }
 
-// PartSize returns the size of an existing .part file, or 0 when there is none
-// or when the part belongs to a different source URL.
-func (s *Sink) PartSize(savePath, rawURL string) (int64, error) {
-	meta, err := os.ReadFile(metaPath(savePath))
-	if errors.Is(err, os.ErrNotExist) {
-		return 0, nil
+// 旧版断点仍按目标路径查找。该位置已被其他来源或无归属的文件占用时，
+// 使用同目录的独立断点，原断点之后被移走也不影响续传。
+func resolvePart(savePath, rawURL string) (base string, owned bool, err error) {
+	key := sha256.Sum256([]byte(filepath.Base(savePath) + "\x00" + rawURL))
+	alternate := filepath.Join(filepath.Dir(savePath), fmt.Sprintf(".puffpin-%x", key))
+	for _, candidate := range []string{alternate, savePath} {
+		meta, err := os.ReadFile(metaPath(candidate))
+		if err == nil && string(meta) == rawURL {
+			return candidate, true, nil
+		}
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", false, err
+		}
+		if candidate == alternate {
+			continue
+		}
+		if err == nil {
+			break
+		}
+		if _, err := os.Lstat(partPath(candidate)); errors.Is(err, os.ErrNotExist) {
+			return candidate, false, nil
+		} else if err != nil {
+			return "", false, err
+		}
 	}
-	if err != nil {
+	return alternate, false, nil
+}
+
+func (s *Sink) PartSize(savePath, rawURL string) (int64, error) {
+	base, owned, err := resolvePart(savePath, rawURL)
+	if err != nil || !owned {
 		return 0, err
 	}
-	if string(meta) != rawURL {
-		slog.Debug("filedownload: discard part from another source", "path", savePath)
-		return 0, nil
-	}
-	info, err := os.Stat(partPath(savePath))
+	info, err := os.Stat(partPath(base))
 	if errors.Is(err, os.ErrNotExist) {
 		return 0, nil
 	}
@@ -156,47 +177,55 @@ func (s *Sink) PartSize(savePath, rawURL string) (int64, error) {
 	return info.Size(), nil
 }
 
-// DiscardPart deletes an unfinished download and its source metadata.
-func (s *Sink) DiscardPart(savePath string) error {
-	var errs []error
-	for _, path := range []string{partPath(savePath), metaPath(savePath)} {
-		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-			errs = append(errs, err)
-		}
+// DiscardPart 取消时只清理来源匹配的断点。
+func (s *Sink) DiscardPart(savePath, rawURL string) error {
+	base, owned, err := resolvePart(savePath, rawURL)
+	if err != nil || !owned {
+		return err
 	}
-	return errors.Join(errs...)
+	if err := os.Remove(partPath(base)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return os.Remove(metaPath(base))
 }
 
-// OpenPart opens the .part file for appending, or truncates it when appendMode
-// is false. Appending is only allowed when the part was written for rawURL.
 func (s *Sink) OpenPart(savePath, rawURL string, appendMode bool) (chatfile.PartFile, error) {
-	if appendMode {
-		meta, err := os.ReadFile(metaPath(savePath))
-		if err != nil {
-			return nil, err
-		}
-		if string(meta) != rawURL {
-			return nil, fmt.Errorf("part file %s belongs to another source", partPath(savePath))
-		}
-		file, err := os.OpenFile(partPath(savePath), os.O_WRONLY|os.O_APPEND, 0)
-		if err != nil {
-			return nil, err
-		}
-		return &part{file: file, savePath: savePath}, nil
-	}
-	file, err := os.OpenFile(partPath(savePath), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	base, owned, err := resolvePart(savePath, rawURL)
 	if err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(metaPath(savePath), []byte(rawURL), 0o600); err != nil {
-		return nil, errors.Join(err, file.Close())
+	flags := os.O_WRONLY
+	if appendMode {
+		if !owned {
+			return nil, errors.New("续传文件来源不匹配")
+		}
+		flags |= os.O_APPEND
+	} else if owned {
+		flags |= os.O_CREATE | os.O_TRUNC
+	} else {
+		flags |= os.O_CREATE | os.O_EXCL
 	}
-	return &part{file: file, savePath: savePath}, nil
+	file, err := os.OpenFile(partPath(base), flags, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	if !owned {
+		meta, err := os.OpenFile(metaPath(base), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err != nil {
+			return nil, errors.Join(err, file.Close(), os.Remove(partPath(base)))
+		}
+		_, writeErr := meta.WriteString(rawURL)
+		if err := errors.Join(writeErr, meta.Close()); err != nil {
+			return nil, errors.Join(err, file.Close(), os.Remove(partPath(base)), os.Remove(metaPath(base)))
+		}
+	}
+	return &part{file: file, savePath: savePath, base: base}, nil
 }
 
 type part struct {
 	file     *os.File
 	savePath string
+	base     string
 }
 
 func (p *part) Write(data []byte) (int, error) {
@@ -208,8 +237,7 @@ func (p *part) Close() error {
 	return p.file.Close()
 }
 
-// Commit syncs the part file and moves it over the final path. On Windows an
-// existing destination cannot be replaced atomically, so it is removed first.
+// Commit 在同一目录直接替换目标，不预删旧文件。
 func (p *part) Commit() error {
 	if err := p.file.Sync(); err != nil {
 		return errors.Join(err, p.file.Close())
@@ -217,13 +245,10 @@ func (p *part) Commit() error {
 	if err := p.file.Close(); err != nil {
 		return err
 	}
-	if err := os.Remove(p.savePath); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := os.Rename(partPath(p.base), p.savePath); err != nil {
 		return err
 	}
-	if err := os.Rename(partPath(p.savePath), p.savePath); err != nil {
-		return err
-	}
-	if err := os.Remove(metaPath(p.savePath)); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := os.Remove(metaPath(p.base)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		// 最终文件已经落盘，遗留的元数据不影响内容，只记录。
 		slog.Warn("filedownload: remove part metadata", "path", p.savePath, "err", err)
 	}

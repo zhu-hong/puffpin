@@ -17,14 +17,15 @@ func main() {
 }
 
 func run() error {
-	https, err := prepareHTTPS()
-	if err != nil {
-		return err
-	}
 	// 桌面窗口和浏览器共用前端资源，开发时都由 Vite 提供。
 	web := application.AssetFileServerFS(assets)
 	exit := &quitCoordinator{done: make(chan struct{})}
 	app := newDesktop(web, exit.shouldQuit)
+	// Wails 在创建应用时取得单实例锁，第二个进程不再读写证书和暂存目录。
+	https, err := prepareHTTPS()
+	if err != nil {
+		return err
+	}
 	svc, err := registerServices(app)
 	if err != nil {
 		return err

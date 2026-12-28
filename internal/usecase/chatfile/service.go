@@ -63,7 +63,8 @@ var (
 	ErrCacheBusy = errors.New("cache busy")
 	// ErrPathBusy reports a second download targeting a save path that already
 	// has an active task.
-	ErrPathBusy = errors.New("download path busy")
+	ErrPathBusy     = errors.New("download path busy")
+	ErrDownloadBusy = errors.New("download URL busy")
 )
 
 // BlobStore is the storage port implemented by the filestore repo. It keeps

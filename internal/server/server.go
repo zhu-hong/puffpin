@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"runtime"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -51,6 +53,11 @@ func (s *Server) Start() error {
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w", s.httpServer.Addr, err)
 	}
+	if runtime.GOOS == "darwin" && listener.Addr().(*net.TCPAddr).IP.IsUnspecified() {
+		if err := verifyLoopback(listener.(*net.TCPListener)); err != nil {
+			return errors.Join(err, listener.Close())
+		}
+	}
 	// 在 TLS 分流之前登记底层连接，覆盖尚未发出首字节和已升级的 WebSocket。
 	s.connections = &connections{Listener: listener, open: make(map[net.Conn]struct{}), drained: make(chan struct{})}
 	listener = s.connections
@@ -65,6 +72,34 @@ func (s *Server) Start() error {
 		}
 	}()
 	return nil
+}
+
+// macOS 允许通配监听与已有的 IPv4 回环监听共存。业务开始前只建立 TCP 连接，
+// 根据两端地址确认桌面请求会到达自己的监听器，不向其他进程发送任何内容。
+func verifyLoopback(listener *net.TCPListener) (err error) {
+	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(listener.Addr().(*net.TCPAddr).Port))
+	const timeout = time.Second
+	probe, err := net.DialTimeout("tcp4", addr, timeout)
+	if err != nil {
+		return fmt.Errorf("无法连接桌面服务 %s：%w", addr, err)
+	}
+	defer func() { err = errors.Join(err, probe.Close()) }()
+	if err := listener.SetDeadline(time.Now().Add(timeout)); err != nil {
+		return err
+	}
+	for {
+		conn, err := listener.AcceptTCP()
+		if err != nil {
+			return fmt.Errorf("无法确认桌面服务 %s 的归属，请检查端口占用：%w", addr, err)
+		}
+		match := conn.LocalAddr().String() == addr && conn.RemoteAddr().String() == probe.LocalAddr().String()
+		if err := conn.Close(); err != nil {
+			return err
+		}
+		if match {
+			return listener.SetDeadline(time.Time{})
+		}
+	}
 }
 
 // Addr returns the address the server is bound to. Before Start it is the

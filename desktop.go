@@ -26,10 +26,20 @@ var trayIcon []byte
 var trayTemplateIcon []byte
 
 func newDesktop(web http.Handler, shouldQuit func() bool) *application.App {
+	ready := make(chan struct{})
+	var reveal func()
 	app := application.New(application.Options{
 		Name:        "Puffpin",
 		Description: "桌面小工具集",
 		ShouldQuit:  shouldQuit,
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID: "local.puffpin",
+			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
+				// 第二个进程可能在主窗口创建完成前发来通知。
+				<-ready
+				reveal()
+			},
+		},
 		Assets: application.AssetOptions{
 			Handler: web,
 		},
@@ -70,6 +80,8 @@ func newDesktop(web http.Handler, shouldQuit func() bool) *application.App {
 
 	// 使用系统推荐的全窗口毛玻璃材质，让透明窗口的模糊更明显、通透。
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		reveal = func() { tray.Show(app, mainWindow) }
+		close(ready)
 		windowtheme.ConfigureBackdrop(mainWindow)
 		devtools.Enable(mainWindow)
 	})

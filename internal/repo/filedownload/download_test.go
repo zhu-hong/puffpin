@@ -172,8 +172,7 @@ func TestSinkPartLifecycleAndCommit(t *testing.T) {
 		t.Fatalf("overwritten content = %q", content)
 	}
 
-	// Committing over an existing destination replaces it (Windows needs the
-	// remove first).
+	// 已有目标在提交成功时才被替换。
 	if err := os.WriteFile(partPath(savePath), []byte("new"), 0o644); err != nil {
 		t.Fatalf("WriteFile part: %v", err)
 	}
@@ -214,7 +213,7 @@ func TestSinkDiscardPart(t *testing.T) {
 		t.Fatalf("Close: %v", err)
 	}
 
-	if err := sink.DiscardPart(savePath); err != nil {
+	if err := sink.DiscardPart(savePath, "http://example.test/file"); err != nil {
 		t.Fatalf("DiscardPart: %v", err)
 	}
 	for _, path := range []string{partPath(savePath), metaPath(savePath)} {
@@ -229,7 +228,7 @@ func TestSinkDiscardPart(t *testing.T) {
 	if string(content) != "ready" {
 		t.Fatalf("final content = %q, want ready", content)
 	}
-	if err := sink.DiscardPart(savePath); err != nil {
+	if err := sink.DiscardPart(savePath, "http://example.test/file"); err != nil {
 		t.Fatalf("DiscardPart missing files: %v", err)
 	}
 }
@@ -261,7 +260,13 @@ func TestSinkRejectsPartFromAnotherSource(t *testing.T) {
 		t.Fatal("appending a part from another source succeeded")
 	}
 
-	// A fresh download for B truncates A's part and writes its own metadata.
+	if err := sink.DiscardPart(savePath, sourceB); err != nil {
+		t.Fatal(err)
+	}
+	if size, err := sink.PartSize(savePath, sourceA); err != nil || size != 4 {
+		t.Fatalf("取消 B 后 A 的断点丢失：%d, %v", size, err)
+	}
+	// B 独立写入和提交，不覆盖 A 的断点。
 	part, err = sink.OpenPart(savePath, sourceB, false)
 	if err != nil {
 		t.Fatalf("OpenPart B: %v", err)
@@ -280,12 +285,57 @@ func TestSinkRejectsPartFromAnotherSource(t *testing.T) {
 		t.Fatalf("content = %q, want BBBB", content)
 	}
 
+	if data, err := os.ReadFile(partPath(savePath)); err != nil || string(data) != "AAAA" {
+		t.Fatalf("B 提交后 A 的断点被覆盖：%q, %v", data, err)
+	}
+	if err := sink.DiscardPart(savePath, sourceA); err != nil {
+		t.Fatal(err)
+	}
+
 	// A part without metadata is never trusted.
 	if err := os.WriteFile(partPath(savePath), []byte("ok"), 0o644); err != nil {
 		t.Fatalf("WriteFile part: %v", err)
 	}
 	if size, err := sink.PartSize(savePath, sourceA); err != nil || size != 0 {
 		t.Fatalf("PartSize without meta = (%d, %v), want 0", size, err)
+	}
+	other, err := sink.OpenPart(savePath, sourceB, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := other.Write([]byte("partial")); err != nil {
+		t.Fatal(err)
+	}
+	if err := other.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if size, err := sink.PartSize(savePath, sourceB); err != nil || size != 7 {
+		t.Fatalf("独立断点不能续传：%d, %v", size, err)
+	}
+	if err := sink.DiscardPart(savePath, sourceB); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(partPath(savePath)); err != nil || string(data) != "ok" {
+		t.Fatalf("缺少来源的旧断点被改写：%q, %v", data, err)
+	}
+}
+
+func TestCommitFailurePreservesDestination(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "saved")
+	if err := os.WriteFile(path, []byte("旧内容"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p, err := NewSink().OpenPart(path, "http://example.test/file", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 模拟提交时源路径失效，避免在 Windows 上移动仍打开的文件。
+	p.(*part).base = path + ".missing"
+	if err := p.Commit(); err == nil {
+		t.Fatal("临时文件不存在时提交应失败")
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "旧内容" {
+		t.Fatalf("旧文件损坏：%q, %v", data, err)
 	}
 }
 

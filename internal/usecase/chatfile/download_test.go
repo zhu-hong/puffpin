@@ -121,9 +121,12 @@ func (s *fakeSink) OpenPart(savePath, rawURL string, appendMode bool) (PartFile,
 	return &fakePart{sink: s, path: savePath}, nil
 }
 
-func (s *fakeSink) DiscardPart(savePath string) error {
+func (s *fakeSink) DiscardPart(savePath, rawURL string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.sources[savePath] != rawURL {
+		return nil
+	}
 	delete(s.parts, savePath)
 	delete(s.sources, savePath)
 	return nil
@@ -687,6 +690,9 @@ func TestDownloaderRejectsBusyPath(t *testing.T) {
 	}
 	if _, err := downloader.Start("http://example.test/b", "/tmp/out.bin"); !errors.Is(err, ErrPathBusy) {
 		t.Fatalf("second Start on same path = %v, want ErrPathBusy", err)
+	}
+	if _, err := downloader.Start("http://example.test/a", "/tmp/other.bin"); !errors.Is(err, ErrDownloadBusy) {
+		t.Fatalf("同一来源不能同时下载到两个位置：%v", err)
 	}
 	downloader.Close()
 }
