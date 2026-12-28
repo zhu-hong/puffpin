@@ -61,7 +61,13 @@ function Scroller({
 				onScroll={onScroll}
 				{...restViewportProps}
 			>
-				{children}
+				{/* 视口尺寸不变时由 Content 监听内容增减。保留视口的布局，避免长文本撑宽纵向滚动区。 */}
+				<ScrollAreaPrimitive.Content
+					className="shrink-0 [display:inherit] [flex-direction:inherit] [gap:inherit]"
+					style={showHorizontal ? undefined : { minWidth: 0 }}
+				>
+					{children}
+				</ScrollAreaPrimitive.Content>
 			</ScrollAreaPrimitive.Viewport>
 			{showVertical && <ScrollerScrollbar orientation="vertical" />}
 			{showHorizontal && <ScrollerScrollbar orientation="horizontal" />}
