@@ -2,7 +2,6 @@ package chat
 
 import (
 	"errors"
-	"sort"
 	"sync"
 
 	domainchat "local/puffpin/internal/domain/chat"
@@ -35,169 +34,76 @@ type Conn interface {
 	Close(code int, reason string)
 }
 
-type peer struct {
-	conn Conn
-	name string
-}
-
-// Hub is the single room. All methods are safe for concurrent use.
+// Hub 按身份管理单个房间的连接。
 type Hub struct {
 	mu    sync.Mutex
 	max   int
-	peers map[string]*peer
+	peers map[string]Conn
 }
 
-// NewHub builds a room that accepts at most maxClients distinct IDs.
 func NewHub(maxClients int) *Hub {
-	return &Hub{
-		max:   maxClients,
-		peers: make(map[string]*peer, maxClients),
-	}
+	return &Hub{max: maxClients, peers: make(map[string]Conn, maxClients)}
 }
 
-// Join adds conn under id and returns the new member list. When id is already
-// connected, the old conn is replaced and reported through replaced; the
-// room size does not grow. When the room is full it returns ErrFull.
-func (h *Hub) Join(id, name string, conn Conn) (members []Member, replaced bool, err error) {
+// Join 允许同一身份在满员时顶替旧连接。
+func (h *Hub) Join(id string, conn Conn) error {
 	h.mu.Lock()
 	old, exists := h.peers[id]
 	if !exists && len(h.peers) >= h.max {
 		h.mu.Unlock()
-		return nil, false, ErrFull
+		return ErrFull
 	}
-	h.peers[id] = &peer{conn: conn, name: name}
-	members = h.membersLocked()
+	h.peers[id] = conn
 	h.mu.Unlock()
 
-	// Closing outside the lock keeps a slow close handshake out of everyone
-	// else's join and broadcast path.
-	if exists && old.conn != conn {
-		replaced = true
-		old.conn.Close(CloseReplaced, "replaced")
+	// 关闭握手不能阻塞其他连接。
+	if exists && old != conn {
+		old.Close(CloseReplaced, "replaced")
 	}
-	return members, replaced, nil
+	return nil
 }
 
-// Leave removes conn only when it is still the connection registered under
-// id. A replaced connection's late Leave must not evict the new one.
-func (h *Hub) Leave(id string, conn Conn) (members []Member, changed bool) {
+func (h *Hub) Leave(id string, conn Conn) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-
-	current, ok := h.peers[id]
-	if !ok || current.conn != conn {
-		return h.membersLocked(), false
+	if h.peers[id] == conn {
+		delete(h.peers, id)
 	}
-	delete(h.peers, id)
-	return h.membersLocked(), true
 }
 
-// Rename updates the display name of the connection currently registered under
-// id. A replaced connection must not rename the room, so the conn is checked.
-func (h *Hub) Rename(id string, conn Conn, name string) (members []Member, changed bool) {
+// BroadcastFrom 在同一把锁下检查发送者并广播，防止已被顶替或移除的连接继续发消息。
+// 返回值表示发送者能否继续读下一帧。
+func (h *Hub) BroadcastFrom(id string, conn Conn, payload []byte) bool {
 	h.mu.Lock()
-	defer h.mu.Unlock()
-
-	current, ok := h.peers[id]
-	if !ok || current.conn != conn || current.name == name {
-		return h.membersLocked(), false
-	}
-	current.name = name
-	return h.membersLocked(), true
-}
-
-// Members returns a sorted snapshot of the room.
-func (h *Hub) Members() []Member {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return h.membersLocked()
-}
-
-// Broadcast sends payload to every connection. Connections whose queue is
-// full are removed and closed with CloseSlowClient; changed reports that.
-func (h *Hub) Broadcast(payload []byte) (members []Member, changed bool) {
-	h.mu.Lock()
-	dropped := h.broadcastLocked(payload)
-	members = h.membersLocked()
-	h.mu.Unlock()
-
-	closeSlowClients(dropped)
-	return members, len(dropped) > 0
-}
-
-// BroadcastFrom sends payload to the room only while conn is still the
-// connection registered under id. The check and the fan-out share the lock,
-// so a connection dropped by an earlier slow-client broadcast cannot keep
-// injecting messages while its close handshake is still in flight.
-func (h *Hub) BroadcastFrom(id string, conn Conn, payload []byte) (members []Member, changed, allowed bool) {
-	h.mu.Lock()
-	current, ok := h.peers[id]
-	if !ok || current.conn != conn {
-		members = h.membersLocked()
+	if h.peers[id] != conn {
 		h.mu.Unlock()
-		return members, false, false
+		return false
 	}
-	dropped := h.broadcastLocked(payload)
-	members = h.membersLocked()
-	h.mu.Unlock()
-
-	closeSlowClients(dropped)
-	return members, len(dropped) > 0, true
-}
-
-// IsCurrent reports whether conn is still the registered connection under id.
-func (h *Hub) IsCurrent(id string, conn Conn) bool {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	current, ok := h.peers[id]
-	return ok && current.conn == conn
-}
-
-// broadcastLocked sends payload to every peer and removes peers whose queue is
-// full. Callers hold h.mu and close the returned connections after unlocking.
-func (h *Hub) broadcastLocked(payload []byte) []Conn {
 	var dropped []Conn
-	for id, p := range h.peers {
-		if err := p.conn.Send(payload); err != nil {
-			dropped = append(dropped, p.conn)
-			delete(h.peers, id)
+	for key, peer := range h.peers {
+		if err := peer.Send(payload); err != nil {
+			dropped = append(dropped, peer)
+			delete(h.peers, key)
 		}
 	}
-	return dropped
-}
+	active := h.peers[id] == conn
+	h.mu.Unlock()
 
-func closeSlowClients(dropped []Conn) {
-	for _, conn := range dropped {
-		conn.Close(CloseSlowClient, "slow client")
+	for _, peer := range dropped {
+		peer.Close(CloseSlowClient, "slow client")
 	}
+	return active
 }
 
 // Close drops every connection and asks it to report CloseGoingAway. The map
 // is emptied first so a second Close does not close anything twice.
 func (h *Hub) Close() {
 	h.mu.Lock()
-	conns := make([]Conn, 0, len(h.peers))
-	for _, p := range h.peers {
-		conns = append(conns, p.conn)
-	}
-	h.peers = make(map[string]*peer)
+	conns := h.peers
+	h.peers = make(map[string]Conn)
 	h.mu.Unlock()
 
 	for _, conn := range conns {
 		conn.Close(CloseGoingAway, "going away")
 	}
-}
-
-func (h *Hub) membersLocked() []Member {
-	members := make([]Member, 0, len(h.peers))
-	for id, p := range h.peers {
-		members = append(members, Member{ID: id, Name: p.name})
-	}
-	sort.Slice(members, func(i, j int) bool {
-		if members[i].Name != members[j].Name {
-			return members[i].Name < members[j].Name
-		}
-		return members[i].ID < members[j].ID
-	})
-	return members
 }

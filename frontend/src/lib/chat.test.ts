@@ -69,8 +69,6 @@ class FakeSocket {
 function welcome(): Record<string, unknown> {
 	return {
 		type: 'welcome',
-		self: { id: 'me', name: '甲' },
-		members: [{ id: 'me', name: '甲' }],
 	}
 }
 
@@ -89,15 +87,13 @@ function captureHeartbeatIntervals(): (() => void)[] {
 function create(options: { name?: string } = {}) {
 	const states: RecordedState[] = []
 	const messages: unknown[] = []
-	const members: unknown[] = []
 	const chat = createChat({
 		name: options.name ?? '甲',
 		onMessage: (message) => messages.push(message),
-		onMembers: (list) => members.push(list),
 		onState: (state, error) => states.push({ state, code: error?.code }),
 	})
 	const socket = FakeSocket.instances[FakeSocket.instances.length - 1]
-	return { chat, socket, states, messages, members }
+	return { chat, socket, states, messages }
 }
 
 beforeEach(() => {
@@ -114,7 +110,7 @@ afterEach(() => {
 
 describe('chat 状态机', () => {
 	it('welcome 后进入 open，send 发送文本并拒绝空消息和超长文本', () => {
-		const { chat, socket, states, members } = create()
+		const { chat, socket, states } = create()
 
 		expect(socket.url).toContain('/api/chat/ws?id=')
 		expect(socket.url).toContain('name=%E7%94%B2')
@@ -123,7 +119,6 @@ describe('chat 状态机', () => {
 		socket.open()
 		socket.receive(welcome())
 		expect(states.at(-1)).toEqual({ state: 'open' })
-		expect(members).toHaveLength(1)
 
 		expect(chat.send(' 你好 ')).toBe(true)
 		expect(JSON.parse(socket.sent[0])).toEqual({

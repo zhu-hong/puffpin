@@ -99,25 +99,13 @@ func TestChatSocketDeliversMessages(t *testing.T) {
 	server, _ := chatServer(t, 20)
 
 	a := dialChat(t, server, "client-a", "甲")
-	welcome := readFrame[welcomeFrame](t, a)
-	if welcome.Type != "welcome" || welcome.Self.ID != "client-a" || welcome.Self.Name != "甲" {
+	welcome := readFrame[map[string]any](t, a)
+	if len(welcome) != 1 || welcome["type"] != "welcome" {
 		t.Fatalf("welcome = %+v", welcome)
 	}
-	if len(welcome.Members) != 1 {
-		t.Fatalf("welcome members = %+v", welcome.Members)
-	}
-	readFrame[membersFrame](t, a)
 
 	b := dialChat(t, server, "client-b", "乙")
 	readFrame[welcomeFrame](t, b)
-	joined := readFrame[membersFrame](t, b)
-	if len(joined.Members) != 2 {
-		t.Fatalf("members for b = %+v", joined.Members)
-	}
-	seenByA := readFrame[membersFrame](t, a)
-	if len(seenByA.Members) != 2 {
-		t.Fatalf("members for a = %+v", seenByA.Members)
-	}
 
 	writeFrame(t, a, `{"type":"message","kind":"text","text":"你好"}`)
 
@@ -129,51 +117,6 @@ func TestChatSocketDeliversMessages(t *testing.T) {
 		if msg.TS <= 0 {
 			t.Fatalf("message ts = %d", msg.TS)
 		}
-	}
-}
-
-func TestChatSocketMembersFramesOmitNotice(t *testing.T) {
-	server, _ := chatServer(t, 20)
-
-	a := dialChat(t, server, "client-a", "甲")
-	readFrame[welcomeFrame](t, a)
-	assertMembersFrameWithoutNotice(t, a, 1)
-
-	b := dialChat(t, server, "client-b", "乙")
-	readFrame[welcomeFrame](t, b)
-	assertMembersFrameWithoutNotice(t, b, 2)
-	assertMembersFrameWithoutNotice(t, a, 2)
-
-	writeFrame(t, a, `{"type":"rename","name":"甲改"}`)
-	assertMembersFrameWithoutNotice(t, a, 2)
-	assertMembersFrameWithoutNotice(t, b, 2)
-
-	if err := b.Close(websocket.StatusNormalClosure, ""); err != nil {
-		t.Fatalf("close b: %v", err)
-	}
-	assertMembersFrameWithoutNotice(t, a, 1)
-}
-
-func assertMembersFrameWithoutNotice(t *testing.T, conn *websocket.Conn, want int) {
-	t.Helper()
-	raw := readFrame[map[string]json.RawMessage](t, conn)
-	if notice, ok := raw["notice"]; ok {
-		t.Fatalf("members frame has notice = %s", notice)
-	}
-
-	data, err := json.Marshal(raw)
-	if err != nil {
-		t.Fatalf("encode members frame: %v", err)
-	}
-	var frame membersFrame
-	if err := json.Unmarshal(data, &frame); err != nil {
-		t.Fatalf("decode members frame: %v", err)
-	}
-	if frame.Type != "members" {
-		t.Fatalf("frame type = %q, want members", frame.Type)
-	}
-	if len(frame.Members) != want {
-		t.Fatalf("members = %+v, want %d", frame.Members, want)
 	}
 }
 
@@ -232,7 +175,6 @@ func TestChatSocketFull(t *testing.T) {
 
 	first := dialChat(t, server, "client-a", "甲")
 	readFrame[welcomeFrame](t, first)
-	readFrame[membersFrame](t, first)
 
 	second := dialChat(t, server, "client-b", "乙")
 	full := readFrame[errorFrame](t, second)
@@ -249,16 +191,12 @@ func TestChatSocketReplaced(t *testing.T) {
 
 	old := dialChat(t, server, "client-a", "旧名")
 	readFrame[welcomeFrame](t, old)
-	readFrame[membersFrame](t, old)
 
 	current := dialChat(t, server, "client-a", "新名")
-	welcome := readFrame[welcomeFrame](t, current)
-	if welcome.Self.Name != "新名" {
-		t.Fatalf("welcome = %+v", welcome)
-	}
-	members := readFrame[membersFrame](t, current)
-	if len(members.Members) != 1 || members.Members[0].Name != "新名" {
-		t.Fatalf("members = %+v, want the new name only", members.Members)
+	readFrame[welcomeFrame](t, current)
+	writeFrame(t, current, `{"type":"message","kind":"text","text":"你好"}`)
+	if msg := readFrame[messageFrame](t, current); msg.From.Name != "新名" {
+		t.Fatalf("顶替后发送者 = %+v", msg.From)
 	}
 	if code := readCloseCode(t, old); code != chat.CloseReplaced {
 		t.Fatalf("old close code = %d, want %d", code, chat.CloseReplaced)
@@ -270,7 +208,6 @@ func TestChatSocketRejectsBadFrames(t *testing.T) {
 
 	conn := dialChat(t, server, "client-a", "甲")
 	readFrame[welcomeFrame](t, conn)
-	readFrame[membersFrame](t, conn)
 
 	bad := []string{
 		"not json",
@@ -315,7 +252,6 @@ func TestChatSocketHubClose(t *testing.T) {
 
 	conn := dialChat(t, server, "client-a", "甲")
 	readFrame[welcomeFrame](t, conn)
-	readFrame[membersFrame](t, conn)
 
 	hub.Close()
 
@@ -329,7 +265,6 @@ func TestChatSocketPingPong(t *testing.T) {
 
 	conn := dialChat(t, server, "client-a", "甲")
 	readFrame[welcomeFrame](t, conn)
-	readFrame[membersFrame](t, conn)
 
 	writeFrame(t, conn, `{"type":"ping"}`)
 
@@ -345,25 +280,22 @@ func TestChatSocketPingPong(t *testing.T) {
 	}
 }
 
-func TestChatSocketLeaveUpdatesMembers(t *testing.T) {
+func TestChatSocketLeaveKeepsOtherConnectionActive(t *testing.T) {
 	server, _ := chatServer(t, 20)
 
 	a := dialChat(t, server, "client-a", "甲")
 	readFrame[welcomeFrame](t, a)
-	readFrame[membersFrame](t, a)
 
 	b := dialChat(t, server, "client-b", "乙")
 	readFrame[welcomeFrame](t, b)
-	readFrame[membersFrame](t, b)
-	readFrame[membersFrame](t, a)
 
 	if err := b.Close(websocket.StatusNormalClosure, ""); err != nil {
 		t.Fatalf("close b: %v", err)
 	}
 
-	left := readFrame[membersFrame](t, a)
-	if len(left.Members) != 1 || left.Members[0].Name != "甲" {
-		t.Fatalf("members after leave = %+v", left.Members)
+	writeFrame(t, a, `{"type":"ping"}`)
+	if frame := readFrame[pongFrame](t, a); frame.Type != "pong" {
+		t.Fatalf("对方离开后收到 %q，期望 pong", frame.Type)
 	}
 }
 
@@ -372,7 +304,6 @@ func TestChatSocketRejectsBadFile(t *testing.T) {
 
 	conn := dialChat(t, server, "client-a", "甲")
 	readFrame[welcomeFrame](t, conn)
-	readFrame[membersFrame](t, conn)
 
 	bad := []string{
 		`{"type":"message","kind":"file"}`,
@@ -395,27 +326,11 @@ func TestChatSocketRename(t *testing.T) {
 
 	a := dialChat(t, server, "client-a", "甲")
 	readFrame[welcomeFrame](t, a)
-	readFrame[membersFrame](t, a)
 
 	b := dialChat(t, server, "client-b", "乙")
 	readFrame[welcomeFrame](t, b)
-	readFrame[membersFrame](t, b)
-	readFrame[membersFrame](t, a)
 
 	writeFrame(t, a, `{"type":"rename","name":"甲改"}`)
-
-	for name, conn := range map[string]*websocket.Conn{"a": a, "b": b} {
-		frame := readFrame[membersFrame](t, conn)
-		renamed := false
-		for _, member := range frame.Members {
-			if member.ID == "client-a" && member.Name == "甲改" {
-				renamed = true
-			}
-		}
-		if !renamed {
-			t.Fatalf("members for %s = %+v, want renamed member", name, frame.Members)
-		}
-	}
 
 	writeFrame(t, a, `{"type":"message","kind":"text","text":"改名后"}`)
 	for name, conn := range map[string]*websocket.Conn{"a": a, "b": b} {
@@ -431,7 +346,6 @@ func TestChatSocketRenameRejectsBadName(t *testing.T) {
 
 	a := dialChat(t, server, "client-a", "甲")
 	readFrame[welcomeFrame](t, a)
-	readFrame[membersFrame](t, a)
 
 	writeFrame(t, a, `{"type":"rename","name":"  "}`)
 	errFrame := readFrame[errorFrame](t, a)
@@ -467,11 +381,8 @@ func TestChatSocketBroadcastsFileMessages(t *testing.T) {
 
 	first := dialChat(t, server, "client-a", "甲")
 	readFrame[welcomeFrame](t, first)
-	readFrame[membersFrame](t, first)
 	second := dialChat(t, server, "client-b", "乙")
 	readFrame[welcomeFrame](t, second)
-	readFrame[membersFrame](t, second)
-	readFrame[membersFrame](t, first)
 
 	wantURL := "/api/chat/files/" + status.ID + "/content"
 

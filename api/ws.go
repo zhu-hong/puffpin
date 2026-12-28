@@ -46,14 +46,7 @@ type memberDTO struct {
 }
 
 type welcomeFrame struct {
-	Type    string      `json:"type"` // "welcome"
-	Self    memberDTO   `json:"self"`
-	Members []memberDTO `json:"members"`
-}
-
-type membersFrame struct {
-	Type    string      `json:"type"` // "members"
-	Members []memberDTO `json:"members"`
+	Type string `json:"type"` // "welcome"
 }
 
 type messageFrame struct {
@@ -138,8 +131,7 @@ func chatSocket(deps Deps) gin.HandlerFunc {
 
 		ws := newWSConn(conn)
 
-		members, _, err := deps.Chat.Join(id, name, ws)
-		if err != nil {
+		if err := deps.Chat.Join(id, ws); err != nil {
 			// 满员不靠握手状态码：浏览器读不到它，只能收帧。
 			writeChatError(conn, "chat_full", "房间已满")
 			ws.Close(chat.CloseRoomFull, "room full")
@@ -152,12 +144,7 @@ func chatSocket(deps Deps) gin.HandlerFunc {
 			}
 			ws.Close(int(websocket.StatusNormalClosure), "")
 		}()
-		defer func() {
-			left, changed := deps.Chat.Leave(id, ws)
-			if changed {
-				broadcastMembers(deps.Chat, left)
-			}
-		}()
+		defer deps.Chat.Leave(id, ws)
 
 		select {
 		case <-deps.Closing:
@@ -166,27 +153,21 @@ func chatSocket(deps Deps) gin.HandlerFunc {
 		default:
 		}
 
-		if err := ws.Send(encodeFrame(welcomeFrame{
-			Type:    "welcome",
-			Self:    newMemberDTO(chat.Member{ID: id, Name: name}),
-			Members: membersToDTO(members),
-		})); err != nil {
+		if err := ws.Send(encodeFrame(welcomeFrame{Type: "welcome"})); err != nil {
 			slog.Debug("chat welcome send failed", "err", err)
 			return
 		}
 
-		broadcastMembers(deps.Chat, members)
-
 		stopPing := startChatPing(conn)
 		defer stopPing()
 
-		readChatMessages(deps.Chat, deps.ChatFiles, conn, ws, id, &name)
+		readChatMessages(deps.Chat, deps.ChatFiles, conn, ws, id, name)
 	}
 }
 
 // readChatMessages reads frames until the connection ends. A bad frame gets an
 // error frame back and keeps the connection; a write failure ends the loop.
-func readChatMessages(hub *chat.Hub, files *chatfile.Service, conn *websocket.Conn, ws *wsConn, id string, name *string) {
+func readChatMessages(hub *chat.Hub, files *chatfile.Service, conn *websocket.Conn, ws *wsConn, id, name string) {
 	for {
 		typ, data, err := conn.Read(context.Background())
 		if err != nil {
@@ -211,7 +192,7 @@ func readChatMessages(hub *chat.Hub, files *chatfile.Service, conn *websocket.Co
 			}
 			continue
 		}
-		// 改名走原连接：不重连，后面的消息和离开提示都用新名字。
+		// 昵称只影响这条连接后续发出的消息。
 		if incoming.Type == "rename" {
 			next := strings.TrimSpace(incoming.Name)
 			if !chat.ValidName(next) {
@@ -220,14 +201,10 @@ func readChatMessages(hub *chat.Hub, files *chatfile.Service, conn *websocket.Co
 				}
 				continue
 			}
-			members, changed := hub.Rename(id, ws, next)
-			if changed {
-				*name = next
-				broadcastMembers(hub, members)
-			}
+			name = next
 			continue
 		}
-		frame, frameErr := newMessageFrame(id, *name, incoming, files)
+		frame, frameErr := newMessageFrame(id, name, incoming, files)
 		if frameErr != nil {
 			if !sendChatError(ws, frameErr.code, frameErr.message) {
 				return
@@ -240,14 +217,7 @@ func readChatMessages(hub *chat.Hub, files *chatfile.Service, conn *websocket.Co
 			return
 		}
 
-		members, changed, allowed := hub.BroadcastFrom(id, ws, payload)
-		if !allowed {
-			return
-		}
-		if changed {
-			broadcastMembers(hub, members)
-		}
-		if !hub.IsCurrent(id, ws) {
+		if !hub.BroadcastFrom(id, ws, payload) {
 			return
 		}
 	}
@@ -387,19 +357,6 @@ func (w *wsConn) writeLoop() {
 	}
 }
 
-// broadcastMembers fans the member list out to the room. A drop it triggers is
-// picked up by the next broadcast, so the result is deliberately ignored here.
-func broadcastMembers(hub *chat.Hub, members []chat.Member) {
-	payload := encodeFrame(membersFrame{
-		Type:    "members",
-		Members: membersToDTO(members),
-	})
-	if payload == nil {
-		return
-	}
-	hub.Broadcast(payload)
-}
-
 // sendChatError queues an error frame and reports whether it went out.
 func sendChatError(ws *wsConn, code, message string) bool {
 	payload := encodeFrame(errorFrame{Type: "error", Code: code, Message: message})
@@ -437,14 +394,6 @@ func encodeFrame(v any) []byte {
 		return nil
 	}
 	return data
-}
-
-func membersToDTO(members []chat.Member) []memberDTO {
-	out := make([]memberDTO, 0, len(members))
-	for _, m := range members {
-		out = append(out, newMemberDTO(m))
-	}
-	return out
 }
 
 func newMemberDTO(m chat.Member) memberDTO {

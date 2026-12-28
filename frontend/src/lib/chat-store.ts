@@ -1,16 +1,14 @@
 import { create } from 'zustand'
-import type { ChatError, ChatMember, ChatMessage, ChatState } from './chat'
+import type { ChatError, ChatMessage, ChatState } from './chat'
 import { appendCapped, CHAT_ENTRY_LIMIT } from './chat-buffer'
 
 export type ChatSnapshot = {
 	state: ChatState
 	error?: ChatError
-	members: ChatMember[]
 }
 
 const initialSnapshot: ChatSnapshot = {
 	state: 'closed',
-	members: [],
 }
 
 type ChatStore = ChatSnapshot & {

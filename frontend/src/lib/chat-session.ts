@@ -23,7 +23,6 @@ export function startChat(): void {
 	handle = createChat({
 		name: getUser().name,
 		onMessage: appendChatMessage,
-		onMembers: (members) => applyChatSnapshot({ members }),
 		onState: (state, error) => applyChatSnapshot({ state, error }),
 	})
 }

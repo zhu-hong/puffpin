@@ -8,14 +8,14 @@
 
 ## 目标
 
-- 后端提供完整可用的单房间 WS 端点，多人连上能实时收发文本，能看到成员上下线。
+- 多人通过同一个 WebSocket 房间实时收发文本和文件消息。
 - 前端连接模块负责建连、断线重连、收发回调和状态回调；聊天页与右下角连接状态点共用这份状态。
 - 后端把 `coder/websocket` 提为直接依赖；前端只新增 `nanoid`，因为局域网 `http://` 不是安全上下文，`crypto.randomUUID` 不存在。
 - 服务端收到消息就广播，不留任何副本：不落盘、不缓存、不回放。重启、重连、断线期间的消息都看不到；客户端仅在本次运行保留最近 200 条。
 
 ## 非目标
 
-- 不做完整成员页；成员只出现在右下角状态点的面板里。
+- 不展示在线名单或人数。
 - 连接在应用入口建立，所以每个打开的页面都是一个成员、占一个名额；没有退出入口（要断只能关页面）。
 - 不支持多房间、私聊、历史消息、已读回执、设备发现（mDNS）；文件传输由独立设计规定。
 - 不做账号体系。身份是前端生成的 ID，昵称只是显示名，同网段任何人都能进。
@@ -50,15 +50,16 @@ WebSocket 使用 `coder/websocket`，具体版本以 `go.mod` 为准；前端身
 服务端 → 客户端：
 
 ```json
-{"type":"welcome","self":{"id":"a1b2","name":"张三"},"members":[{"id":"a1b2","name":"张三"}]}
-{"type":"members","members":[...]}
+{"type":"welcome"}
 {"type":"message","kind":"text","id":"...","from":{"id":"a1b2","name":"张三"},"text":"你好","ts":1765300000000}
 {"type":"message","kind":"file","id":"...","from":{"id":"a1b2","name":"张三"},"file":{"name":"截图.png","size":184320,"mime":"image/png","url":"/api/chat/files/abc/content"},"ts":1765300000000}
 {"type":"pong"}
 {"type":"error","code":"chat_full","message":"房间已满"}
 ```
 
-客户端 → 服务端三种：
+`welcome` 只确认入房成功，客户端收到后切换到在线状态并重置重连退避。
+
+客户端 → 服务端：
 
 ```json
 {"type":"message","kind":"text","text":"你好"}
@@ -69,7 +70,7 @@ WebSocket 使用 `coder/websocket`，具体版本以 `go.mod` 为准；前端身
 
 `kind` 是消息类型：下行有 `text` 和 `file`，上行接受 `text` 与 `file`，其他值回 `chat_bad_message`。
 
-`rename` 只改现有连接的显示名：服务端校验 1–24 字，更新 Hub 里这条连接的名字并广播新的成员表；不重连、不新建连接。改完之后这条连接发出的消息和成员表都用新名字。已被顶替的旧连接改名无效。
+`rename` 只改当前连接的显示名，不重连。服务端校验昵称为 1–24 字，后续消息的 `from.name` 使用新名字。
 
 文件消息的形状是 `{"kind":"file","file":{"name","size","mime","url"}}`：`name` 是原始文件名，`size` 是字节数，`mime` 是上传时的类型，`url` 是下载地址。字段约束和分片上传协议见 `2026-12-19-chat-file-transfer-design.md`。
 
@@ -79,10 +80,9 @@ WebSocket 使用 `coder/websocket`，具体版本以 `go.mod` 为准；前端身
 
 `internal/usecase/chat.Hub`：
 
-- `map[string]*peer` 加 `sync.Mutex`，`Join`、`Leave`、`Broadcast`、`Members`、`Close`。
-- 身份是 ID，不是连接，也不是昵称。同一个 ID 重连时顶替旧连接：旧连接收到 `Close(4002, "replaced")`，成员表里始终只有一条，消息里的 `from.id` 也不变。
-- Hub 只记 `id → (Conn, 名称)`，`Conn` 是 `Send`/`Close` 两个方法的接口。每条连接的发送队列（cap 32）、写 goroutine 和 5s 写超时都在 `api` 层的 `wsConn` 里，Hub 不 import 任何 WS 库。
-- 广播持锁复制成员快照，对每个成员做非阻塞发送；队列满说明对方卡住，直接断开并移出，不阻塞其他人，关闭码用标准码 `1008`。消息本身不存副本，广播完就丢。
+- Hub 只记录 ID 到连接的映射。同一个 ID 重连时，旧连接收到 `Close(4002, "replaced")`，不能再发消息，也不会多占名额。
+- 每条连接的发送队列（容量 32）、写 goroutine 和 5s 写超时都在 `api` 层的 `wsConn` 里。
+- `BroadcastFrom` 持锁校验发送者并向每条连接非阻塞发送。队列满的连接会被移出，解锁后用关闭码 `1008` 断开。消息不留副本。
 - 读循环跑在 handler goroutine 里，读出错就 `Leave` 并关闭连接。
 - 昵称只用于显示，后端原样广播，不去重、不加后缀。昵称可以重复，区分靠 ID；改昵称走 `rename` 帧，不重连。
 - 连接数上限 20，按 `id` 计。局域网小工具，上限是防误连，不是防攻击。
@@ -101,7 +101,7 @@ WebSocket 使用 `coder/websocket`，具体版本以 `go.mod` 为准；前端身
 
 - `frontend/src/lib/chat.ts`：`createChat` 工厂，一条连接的全部状态机。
 - `frontend/src/lib/chat-session.ts`：应用级单例，`startChat()` 在 `main.tsx` 启动时调用一次，和当前路由无关；对外提供 `sendChatMessage`、`sendChatFile`、`startChat`、`restartChat`。
-- `frontend/src/lib/chat-store.ts`：zustand store，保存 `state`、`error`、`members` 和 `entries`，状态点和聊天页共读这一份。
+- `frontend/src/lib/chat-store.ts`：zustand store，保存 `state`、`error` 和 `entries`，状态点和聊天页共读这一份。
 - `frontend/src/components/layout/chat-status.tsx`：右下角状态点，挂在 `AppShell` 里。
 
 连接参数和返回句柄见 [`ChatOptions` 与 `ChatHandle`](../../../frontend/src/lib/chat.ts)。
@@ -124,18 +124,17 @@ WebSocket 使用 `coder/websocket`，具体版本以 `go.mod` 为准；前端身
 - 重连中：警告色（`--status-warning`），整个退避重试期间保持这个颜色，不会在连接中/重连中之间闪。
 - 已断开：危险色（`--destructive`）。
 
-点击圆点打开 Popover：状态文案、「其余成员」和人数、错误原因，以及 `closed` 时的「重新连接」按钮。自己不出现在列表里，状态行也不显示自己的昵称。不弹 toast，状态变化只体现在颜色上。
+状态点只反映自己的连接状态，不显示其他人的在线情况。
 
 ### 页面边界
 
-- 不做完整成员页；成员只出现在状态点面板里。
 - 不做局域网 IP 清单展示和服务端消息持久化。
 - 非回环访问时隐藏侧边栏或其他工具不属于聊天传输范围。
 
 ## 客户端与文件消息
 
 - 客户端消息写入 store，本次运行保留最近 200 条；连接模块不再保留订阅器。
-- `members` 帧只携带成员快照，不追加「加入了聊天 / 离开了聊天」系统提示。
+- 加入、离开和改名时不广播名单或系统提示。
 - 上行文件消息使用 `kind: "file"` + `fileId`，`createChat` 句柄提供 `sendFile(fileId)`。
 - 下行 `file.url` 只发 `/api/chat/files/<id>/content` 相对路径，前端按当前 `API_BASE` 拼完整地址，避免 HTTPS 页面拿到发送端的 http 地址。
 - `/api/chat/ws` 成功升级为 101；握手前的错误使用 JSON 错误信封，升级后的错误走 WS 帧。

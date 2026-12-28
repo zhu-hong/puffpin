@@ -33,116 +33,39 @@ func (f *fakeConn) Close(code int, _ string) {
 	f.closed = true
 }
 
-func TestJoinReturnsMembers(t *testing.T) {
-	h := NewHub(20)
-
-	members, replaced, err := h.Join("client-b", "乙", &fakeConn{})
-	if err != nil {
-		t.Fatalf("first join: %v", err)
-	}
-	if replaced {
-		t.Fatal("first join reported a replacement")
-	}
-	if len(members) != 1 || members[0].Name != "乙" {
-		t.Fatalf("members after first join = %+v", members)
-	}
-
-	members, replaced, err = h.Join("client-a", "甲", &fakeConn{})
-	if err != nil {
-		t.Fatalf("second join: %v", err)
-	}
-	if replaced {
-		t.Fatal("distinct id reported a replacement")
-	}
-	if len(members) != 2 {
-		t.Fatalf("members = %+v, want 2", members)
-	}
-	if members[0].Name != "乙" || members[1].Name != "甲" {
-		t.Fatalf("members not sorted by name: %+v", members)
-	}
-}
-
 func TestJoinSameIDReplacesOld(t *testing.T) {
-	h := NewHub(20)
-	old := &fakeConn{}
-
-	if _, _, err := h.Join("client-a", "旧名", old); err != nil {
-		t.Fatalf("first join: %v", err)
-	}
-	members, replaced, err := h.Join("client-a", "新名", &fakeConn{})
-	if err != nil {
-		t.Fatalf("rejoin: %v", err)
-	}
-	if !replaced {
-		t.Fatal("same id did not report a replacement")
-	}
-	if old.code != CloseReplaced {
-		t.Fatalf("old conn close code = %d, want %d", old.code, CloseReplaced)
-	}
-	if len(members) != 1 || members[0].Name != "新名" {
-		t.Fatalf("members = %+v, want the new name only", members)
-	}
-	if got := h.Members(); len(got) != 1 || got[0].Name != "新名" {
-		t.Fatalf("Members() = %+v, want the new name only", got)
-	}
-}
-
-func TestJoinRejectsWhenFull(t *testing.T) {
 	h := NewHub(1)
-	if _, _, err := h.Join("client-a", "甲", &fakeConn{}); err != nil {
-		t.Fatalf("first join: %v", err)
+	old, current := &fakeConn{}, &fakeConn{}
+	if err := h.Join("client-a", old); err != nil {
+		t.Fatal(err)
 	}
-	if _, _, err := h.Join("client-b", "乙", &fakeConn{}); !errors.Is(err, ErrFull) {
-		t.Fatalf("second join error = %v, want ErrFull", err)
+	if err := h.Join("client-a", current); err != nil {
+		t.Fatal(err)
 	}
-	if got := h.Members(); len(got) != 1 {
-		t.Fatalf("members = %+v, want 1", got)
+	if old.code != CloseReplaced || h.BroadcastFrom("client-a", old, []byte("旧消息")) {
+		t.Fatal("旧连接未被顶替")
 	}
-}
-
-func TestLeaveIgnoresReplacedConn(t *testing.T) {
-	h := NewHub(20)
-	old := &fakeConn{}
-	current := &fakeConn{}
-	if _, _, err := h.Join("client-a", "旧名", old); err != nil {
-		t.Fatalf("first join: %v", err)
-	}
-	if _, _, err := h.Join("client-a", "新名", current); err != nil {
-		t.Fatalf("rejoin: %v", err)
-	}
-
-	members, changed := h.Leave("client-a", old)
-	if changed {
-		t.Fatal("leaving with the replaced conn removed the current one")
-	}
-	if len(members) != 1 || members[0].Name != "新名" {
-		t.Fatalf("members = %+v, want the current connection", members)
+	h.Leave("client-a", old)
+	if !h.BroadcastFrom("client-a", current, []byte("新消息")) || len(current.sent) != 1 || string(current.sent[0]) != "新消息" {
+		t.Fatalf("新连接收到的消息 = %q", current.sent)
 	}
 }
 
-func TestBroadcastDropsSlowClient(t *testing.T) {
-	h := NewHub(20)
-	fast := &fakeConn{}
-	slow := &fakeConn{full: true}
-	if _, _, err := h.Join("client-a", "甲", fast); err != nil {
-		t.Fatalf("join fast: %v", err)
+func TestLeaveReleasesSlot(t *testing.T) {
+	h := NewHub(1)
+	a, b := &fakeConn{}, &fakeConn{}
+	if err := h.Join("client-a", a); err != nil {
+		t.Fatal(err)
 	}
-	if _, _, err := h.Join("client-b", "乙", slow); err != nil {
-		t.Fatalf("join slow: %v", err)
+	if err := h.Join("client-b", b); !errors.Is(err, ErrFull) {
+		t.Fatalf("满员时加入返回 %v", err)
 	}
-
-	members, changed := h.Broadcast([]byte("hello"))
-	if !changed {
-		t.Fatal("Broadcast did not report dropping the slow client")
+	h.Leave("client-a", a)
+	if err := h.Join("client-b", b); err != nil {
+		t.Fatal(err)
 	}
-	if slow.code != CloseSlowClient {
-		t.Fatalf("slow conn close code = %d, want %d", slow.code, CloseSlowClient)
-	}
-	if len(members) != 1 || members[0].ID != "client-a" {
-		t.Fatalf("members = %+v, want only the fast client", members)
-	}
-	if len(fast.sent) != 1 || string(fast.sent[0]) != "hello" {
-		t.Fatalf("fast client sent = %q", fast.sent)
+	if h.BroadcastFrom("client-a", a, []byte("旧消息")) || len(b.sent) != 0 {
+		t.Fatal("离开的连接仍能广播")
 	}
 }
 
@@ -150,10 +73,10 @@ func TestCloseClosesAll(t *testing.T) {
 	h := NewHub(20)
 	a := &fakeConn{}
 	b := &fakeConn{}
-	if _, _, err := h.Join("client-a", "甲", a); err != nil {
+	if err := h.Join("client-a", a); err != nil {
 		t.Fatalf("join a: %v", err)
 	}
-	if _, _, err := h.Join("client-b", "乙", b); err != nil {
+	if err := h.Join("client-b", b); err != nil {
 		t.Fatalf("join b: %v", err)
 	}
 
@@ -167,60 +90,8 @@ func TestCloseClosesAll(t *testing.T) {
 			t.Fatalf("conn %s close code = %d, want %d", name, conn.code, CloseGoingAway)
 		}
 	}
-	if got := h.Members(); len(got) != 0 {
-		t.Fatalf("members after Close = %+v, want empty", got)
-	}
-}
-
-func TestLeaveRemovesCurrentConn(t *testing.T) {
-	h := NewHub(20)
-	conn := &fakeConn{}
-	if _, _, err := h.Join("client-a", "甲", conn); err != nil {
-		t.Fatalf("join: %v", err)
-	}
-
-	members, changed := h.Leave("client-a", conn)
-	if !changed {
-		t.Fatal("leaving with the current conn did not remove it")
-	}
-	if len(members) != 0 {
-		t.Fatalf("members = %+v, want empty", members)
-	}
-}
-
-func TestRenameUpdatesName(t *testing.T) {
-	h := NewHub(20)
-	conn := &fakeConn{}
-	if _, _, err := h.Join("client-a", "旧名", conn); err != nil {
-		t.Fatalf("join: %v", err)
-	}
-
-	members, changed := h.Rename("client-a", conn, "新名")
-	if !changed {
-		t.Fatal("rename reported no change")
-	}
-	if len(members) != 1 || members[0].Name != "新名" {
-		t.Fatalf("members = %+v, want the new name", members)
-	}
-	if got := h.Members(); len(got) != 1 || got[0].Name != "新名" {
-		t.Fatalf("Members() = %+v, want the new name", got)
-	}
-}
-
-func TestRenameIgnoresReplacedConn(t *testing.T) {
-	h := NewHub(20)
-	old := &fakeConn{}
-	if _, _, err := h.Join("client-a", "旧名", old); err != nil {
-		t.Fatalf("join: %v", err)
-	}
-	if _, _, err := h.Join("client-a", "新名", &fakeConn{}); err != nil {
-		t.Fatalf("rejoin: %v", err)
-	}
-	if _, changed := h.Rename("client-a", old, "旧连接改名"); changed {
-		t.Fatal("replaced connection renamed the room")
-	}
-	if got := h.Members(); got[0].Name != "新名" {
-		t.Fatalf("Members() = %+v, want the new connection's name", got)
+	if h.BroadcastFrom("client-a", a, []byte("旧消息")) {
+		t.Fatal("关闭后仍能广播")
 	}
 }
 
@@ -228,31 +99,22 @@ func TestBroadcastFromRejectsDroppedSender(t *testing.T) {
 	h := NewHub(20)
 	sender := &fakeConn{}
 	listener := &fakeConn{}
-	if _, _, err := h.Join("sender-id", "甲", sender); err != nil {
+	if err := h.Join("sender-id", sender); err != nil {
 		t.Fatalf("join sender: %v", err)
 	}
-	if _, _, err := h.Join("listener-id", "乙", listener); err != nil {
+	if err := h.Join("listener-id", listener); err != nil {
 		t.Fatalf("join listener: %v", err)
 	}
 
 	sender.full = true
-	if _, changed := h.Broadcast([]byte("members")); !changed {
-		t.Fatal("Broadcast did not drop the full sender queue")
+	if !h.BroadcastFrom("listener-id", listener, []byte("hello")) || sender.code != CloseSlowClient {
+		t.Fatal("应移除慢连接并保留发送者")
 	}
-	before := len(listener.sent)
-
-	members, changed, allowed := h.BroadcastFrom("sender-id", sender, []byte("late message"))
-	if allowed {
-		t.Fatal("BroadcastFrom allowed a connection that was already dropped")
+	if h.BroadcastFrom("sender-id", sender, []byte("late message")) {
+		t.Fatal("已移除的连接仍能广播")
 	}
-	if changed {
-		t.Fatal("BroadcastFrom reported a change for a rejected sender")
-	}
-	if len(listener.sent) != before {
-		t.Fatalf("listener received %d extra messages from a dropped sender", len(listener.sent)-before)
-	}
-	if len(members) != 1 || members[0].ID != "listener-id" {
-		t.Fatalf("members = %+v, want only the listener", members)
+	if len(listener.sent) != 1 || string(listener.sent[0]) != "hello" {
+		t.Fatalf("收到的消息 = %q", listener.sent)
 	}
 }
 
@@ -260,19 +122,18 @@ func TestBroadcastFromDeliversForCurrentSender(t *testing.T) {
 	h := NewHub(20)
 	sender := &fakeConn{}
 	listener := &fakeConn{}
-	if _, _, err := h.Join("sender-id", "甲", sender); err != nil {
+	if err := h.Join("sender-id", sender); err != nil {
 		t.Fatalf("join sender: %v", err)
 	}
-	if _, _, err := h.Join("listener-id", "乙", listener); err != nil {
+	if err := h.Join("listener-id", listener); err != nil {
 		t.Fatalf("join listener: %v", err)
 	}
 
-	_, changed, allowed := h.BroadcastFrom("sender-id", sender, []byte("hello"))
-	if !allowed {
-		t.Fatal("BroadcastFrom rejected the current sender")
+	if !h.BroadcastFrom("sender-id", sender, []byte("hello")) {
+		t.Fatal("当前连接无法广播")
 	}
-	if changed {
-		t.Fatal("BroadcastFrom reported a change for healthy clients")
+	if len(sender.sent) != 1 || string(sender.sent[0]) != "hello" {
+		t.Fatalf("发送者收到的消息 = %q", sender.sent)
 	}
 	if len(listener.sent) != 1 || string(listener.sent[0]) != "hello" {
 		t.Fatalf("listener sent = %q, want hello", listener.sent)
