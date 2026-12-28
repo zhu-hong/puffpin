@@ -15,12 +15,21 @@ vi.mock('../../bindings/local/puffpin/internal/service/fileservice', () => ({
 	CancelDownload: (...args: unknown[]) => cancelDownloadMock(...args),
 	OpenFileLocation: (...args: unknown[]) => openFileLocationMock(...args),
 	StartDownload: vi.fn(),
+	ListDownloads: listDownloads,
 }))
+
+const { subscribe, listDownloads } = vi.hoisted(() => ({
+	subscribe: vi.fn(),
+	listDownloads: vi.fn(),
+}))
+
+vi.mock('@wailsio/runtime', () => ({ Events: { On: subscribe } }))
 
 import {
 	applyChatDownloadEvent,
 	cancelChatDownload,
 	openChatDownloadLocation,
+	startChatDownloadEvents,
 } from './chat-download'
 import { useChatFileStore } from './chat-file-store'
 
@@ -33,6 +42,7 @@ describe('applyChatDownloadEvent', () => {
 		applyChatDownloadEvent({
 			url: 'http://192.168.1.10:12138/api/chat/files/a/content',
 			taskId: 'task',
+			sequence: 1,
 			state: 'downloading',
 			received: 1024,
 			total: 4096,
@@ -50,6 +60,7 @@ describe('applyChatDownloadEvent', () => {
 
 		applyChatDownloadEvent({
 			url: 'http://192.168.1.10:12138/api/chat/files/a/content',
+			sequence: 2,
 			state: 'failed',
 			received: 2048,
 			total: 4096,
@@ -63,6 +74,7 @@ describe('applyChatDownloadEvent', () => {
 
 		applyChatDownloadEvent({
 			url: 'http://192.168.1.10:12138/api/chat/files/a/content',
+			sequence: 3,
 			state: 'done',
 			received: 4096,
 			total: 4096,
@@ -109,6 +121,7 @@ describe('applyChatDownloadEvent', () => {
 		applyChatDownloadEvent({
 			url,
 			taskId: 'task-1',
+			sequence: 4,
 			state: 'cancelled',
 			received: 1,
 			total: 2,
@@ -118,7 +131,7 @@ describe('applyChatDownloadEvent', () => {
 	})
 
 	it('旧任务的 cancelled 事件不清除新下载任务', () => {
-		const url = 'http://192.168.1.10:12138/api/chat/files/a/content'
+		const url = 'http://192.168.1.10:12138/api/chat/files/b/content'
 		useChatFileStore.setState({
 			downloads: {
 				[url]: {
@@ -133,6 +146,7 @@ describe('applyChatDownloadEvent', () => {
 		applyChatDownloadEvent({
 			url,
 			taskId: 'task-1',
+			sequence: 4,
 			state: 'cancelled',
 			received: 1,
 			total: 2,
@@ -143,6 +157,73 @@ describe('applyChatDownloadEvent', () => {
 			taskId: 'task-2',
 		})
 	})
+})
+
+it('重载时先订阅，快照不能覆盖更新的终态或恢复已取消的任务', async () => {
+	vi.stubGlobal('hasWails', true)
+	useChatFileStore.setState({ downloads: {} })
+	try {
+		const active = {
+			url: 'active',
+			name: '测试.zip',
+			taskId: 'a',
+			state: 'downloading',
+			sequence: 1,
+			received: 3,
+			total: 8,
+		}
+		const done = { ...active, url: 'done', taskId: 'b', sequence: 2 }
+		const cancelled = { ...active, url: 'cancelled', taskId: 'c', sequence: 3 }
+		listDownloads.mockImplementationOnce(async () => {
+			const onEvent = subscribe.mock.calls[0][1]
+			onEvent({
+				data: {
+					...done,
+					state: 'done',
+					received: 8,
+					sequence: 4,
+					path: '/tmp/测试.zip',
+				},
+			})
+			onEvent({ data: { ...cancelled, state: 'cancelled', sequence: 5 } })
+			return [active, done, cancelled]
+		})
+		await Promise.all([startChatDownloadEvents(), startChatDownloadEvents()])
+		expect(subscribe).toHaveBeenCalledTimes(1)
+		const downloads = useChatFileStore.getState().downloads
+		expect(downloads.active).toMatchObject({
+			name: '测试.zip',
+			state: 'downloading',
+			taskId: 'a',
+			received: 3,
+		})
+		expect(downloads.done).toMatchObject({
+			state: 'done',
+			path: '/tmp/测试.zip',
+			received: 8,
+		})
+		expect(downloads.cancelled).toBeUndefined()
+	} finally {
+		vi.unstubAllGlobals()
+	}
+})
+
+it('只保留最近 20 条终态，进行中不占名额，迟到的旧终态不会挤掉新记录', () => {
+	useChatFileStore.setState({ downloads: {} })
+	applyChatDownloadEvent({ url: 'running', state: 'downloading', sequence: 1 })
+	for (let i = 21; i > 0; i--) {
+		applyChatDownloadEvent({
+			url: `file-${i}`,
+			state: i % 2 ? 'done' : 'failed',
+			sequence: i,
+		})
+	}
+	const items = useChatFileStore.getState().downloads
+	expect(items.running.state).toBe('downloading')
+	expect(items['file-1']).toBeUndefined()
+	expect(items['file-2'].state).toBe('failed')
+	expect(items['file-21'].state).toBe('done')
+	expect(Object.keys(items)).toHaveLength(21)
 })
 
 describe('cancelChatDownload', () => {

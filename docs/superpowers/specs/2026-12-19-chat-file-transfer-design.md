@@ -294,11 +294,12 @@ ClearFileCache(): number                     // 返回释放的字节数；失�
 - 进度通过 Wails 事件 `chat:download` 推给前端，负载：
 
 ```json
-{"url":"...","taskId":"...","state":"downloading","received":1048576,"total":8388608,"path":"","message":""}
+{"url":"...","taskId":"...","name":"文件.zip","sequence":42,"state":"downloading","received":1048576,"total":8388608,"path":"","message":""}
 ```
 
 `path` 只在完成时有值，`message` 只在失败时有值；`cancelled` 没有 path 和 message，前端收到后删除匹配 taskId 的下载状态。进度最多每 100ms 发一次，`done`/`failed`/`cancelled` 立即发。事件监听器由 `main.go` 组装时注入（调 `app.Event.Emit`），用例层不认识 Wails。前端在 `main.tsx` 启动时（`hasWails` 时才动态 import `@wailsio/runtime`）订阅一次 `Events.On('chat:download', ...)`，更新 `chat-file-store`；订阅早于任何下载任务，任务瞬间完成也不会漏事件。
-- 不做进度轮询，不新增下载状态查询端点。应用重启后任务表为空，前端状态也在内存里清空。
+- 桌面窗口重载时先订阅事件，再通过 Wails `ListDownloads()` 读取进行中的任务和最近 20 条完成或失败记录。`name` 是保存时选定的文件名，`sequence` 在进程内递增。同一 URL 只接受更新的序号，取消后迟到的快照不会恢复任务。不轮询，不新增 HTTP 接口。
+- 桌面同频页有记录时，顶栏显示下载按钮。进行中的任务排在前面，完成或失败的记录按时间倒序排列。刷新不恢复聊天内容，退出应用后清空下载记录。普通浏览器仍使用浏览器自身的下载管理。
 
 ### 浏览器
 

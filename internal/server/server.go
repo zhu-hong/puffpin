@@ -8,15 +8,17 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 )
 
 // Server wraps an http.Server so the composition root can start it before the
 // UI and stop it on shutdown. It does not build routes or handlers.
 type Server struct {
-	httpServer *http.Server
-	listener   net.Listener
-	tlsConfig  *tls.Config
+	httpServer  *http.Server
+	listener    net.Listener
+	tlsConfig   *tls.Config
+	connections *connections
 }
 
 // New creates a server that will serve handler on addr once Start is called.
@@ -49,6 +51,9 @@ func (s *Server) Start() error {
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w", s.httpServer.Addr, err)
 	}
+	// 在 TLS 分流之前登记底层连接，覆盖尚未发出首字节和已升级的 WebSocket。
+	s.connections = &connections{Listener: listener, open: make(map[net.Conn]struct{}), drained: make(chan struct{})}
+	listener = s.connections
 	if s.tlsConfig != nil {
 		listener = newAutoTLSListener(listener, s.tlsConfig)
 	}
@@ -80,7 +85,86 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		return nil
 	}
 	if err := s.httpServer.Shutdown(ctx); err != nil {
+		s.ForceClose()
 		return fmt.Errorf("shutdown http server: %w", err)
 	}
-	return nil
+	// net/http 不等待被接管的连接；等 WebSocket 关闭握手实际结束。
+	select {
+	case <-s.connections.drained:
+		return nil
+	case <-ctx.Done():
+		s.ForceClose()
+		return ctx.Err()
+	}
+}
+
+// ForceClose 在退出预算用尽时关闭仍占用的底层连接，包括已被接管的连接。
+func (s *Server) ForceClose() {
+	if s.connections == nil {
+		return
+	}
+	if err := s.connections.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+		slog.Error("关闭监听失败", "err", err)
+	}
+	s.connections.mu.Lock()
+	defer s.connections.mu.Unlock()
+	for conn := range s.connections.open {
+		if err := conn.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+			slog.Error("强制关闭连接失败", "err", err)
+		}
+	}
+}
+
+type connections struct {
+	net.Listener
+	mu      sync.Mutex
+	open    map[net.Conn]struct{}
+	closed  bool
+	drained chan struct{}
+}
+
+func (l *connections) Accept() (net.Conn, error) {
+	conn, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.closed {
+		return nil, errors.Join(net.ErrClosed, conn.Close())
+	}
+	l.open[conn] = struct{}{}
+	return &trackedConn{Conn: conn, owner: l}, nil
+}
+
+func (l *connections) Close() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.closed {
+		return nil
+	}
+	l.closed = true
+	if len(l.open) == 0 {
+		close(l.drained)
+	}
+	return l.Listener.Close()
+}
+
+type trackedConn struct {
+	net.Conn
+	owner *connections
+}
+
+func (c *trackedConn) Close() error {
+	err := c.Conn.Close()
+	l := c.owner
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if _, ok := l.open[c.Conn]; ok {
+		delete(l.open, c.Conn)
+		if l.closed && len(l.open) == 0 {
+			close(l.drained)
+		}
+	}
+	return err
 }

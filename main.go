@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"log"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -16,22 +17,32 @@ func main() {
 }
 
 func run() error {
+	https, err := prepareHTTPS()
+	if err != nil {
+		return err
+	}
 	// 桌面窗口和浏览器共用前端资源，开发时都由 Vite 提供。
 	web := application.AssetFileServerFS(assets)
-	app := newDesktop(web)
-	svc := registerServices(app)
-	httpServer := newHTTPServer(web, svc)
+	exit := &quitCoordinator{done: make(chan struct{})}
+	app := newDesktop(web, exit.shouldQuit)
+	svc, err := registerServices(app)
+	if err != nil {
+		return err
+	}
+	httpServer := newHTTPServer(web, svc, https)
+	// Start 失败时也要停掉已启动的业务服务，只移除本次创建的暂存目录。
+	exit.cleanup = func() { shutdown(svc, httpServer, shutdownTimeout) }
+	exit.quit = app.Quit
+	defer exit.wait()
 
 	if err := httpServer.Start(); err != nil {
-		log.Fatalf("failed to start http server: %v", err)
+		return fmt.Errorf("启动 HTTP 服务失败：%w", err)
 	}
 	// 成功占用端口后，才能确定旧实例不再使用暂存目录。
 	if err := svc.fileStore.RemoveOtherInstances(); err != nil {
 		log.Printf("failed to clean old file instances: %v", err)
 	}
 
-	shutdown := newShutdown(svc, httpServer)
-	app.OnShutdown(shutdown)
-	defer shutdown()
+	app.OnShutdown(exit.wait)
 	return app.Run()
 }

@@ -15,6 +15,48 @@ import (
 // RegisterLinked exposes an existing local file (chosen in the Wails window)
 // without copying its bytes.
 func (s *Service) RegisterLinked(path string) (File, error) {
+	files, err := s.RegisterLinkedBatch([]string{path})
+	if err != nil {
+		return File{}, err
+	}
+	return files[0], nil
+}
+
+// RegisterLinkedBatch 先在锁外校验整批路径，再按选择顺序一次发布所有记录。
+func (s *Service) RegisterLinkedBatch(paths []string) ([]File, error) {
+	files := make([]File, len(paths))
+	if len(paths) == 0 {
+		return files, nil
+	}
+	for i, path := range paths {
+		file, err := s.linkedMetadata(path)
+		if err != nil {
+			return nil, err
+		}
+		files[i] = file
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	s.sweepIdleLocked(now)
+	for i, path := range paths {
+		id, err := s.newRecordIDLocked()
+		if err != nil {
+			for _, file := range files[:i] {
+				delete(s.records, file.ID)
+			}
+			return nil, err
+		}
+		files[i].ID = id
+		s.records[id] = &fileRecord{
+			File: files[i], linked: true, source: path, lastAccess: now,
+		}
+	}
+	return files, nil
+}
+
+func (s *Service) linkedMetadata(path string) (File, error) {
 	size, modTime, regular, err := s.store.StatPath(path)
 	if err != nil || !regular {
 		return File{}, fmt.Errorf("%w: %s", ErrSource, path)
@@ -28,29 +70,9 @@ func (s *Service) RegisterLinked(path string) (File, error) {
 		mimeType = domain.DefaultMime
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	now := s.now()
-	s.sweepIdleLocked(now)
-	id, err := s.newRecordIDLocked()
-	if err != nil {
-		return File{}, err
-	}
-	rec := &fileRecord{
-		File: File{
-			ID:      id,
-			Name:    name,
-			Mime:    mimeType,
-			Size:    size,
-			State:   StateReady,
-			ModTime: modTime,
-		},
-		linked:     true,
-		source:     path,
-		lastAccess: now,
-	}
-	s.records[id] = rec
-	return rec.File, nil
+	return File{
+		Name: name, Mime: mimeType, Size: size, State: StateReady, ModTime: modTime,
+	}, nil
 }
 
 // ReadyFile returns a ready file's metadata for the WS broadcast.

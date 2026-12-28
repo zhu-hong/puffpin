@@ -159,6 +159,13 @@ func chatSocket(deps Deps) gin.HandlerFunc {
 			}
 		}()
 
+		select {
+		case <-deps.Closing:
+			ws.Close(chat.CloseGoingAway, "going away")
+			return
+		default:
+		}
+
 		if err := ws.Send(encodeFrame(welcomeFrame{
 			Type:    "welcome",
 			Self:    newMemberDTO(chat.Member{ID: id, Name: name}),

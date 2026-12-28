@@ -295,6 +295,21 @@ func TestChatSocketRejectsBadFrames(t *testing.T) {
 	}
 }
 
+func TestLateWebSocketJoinsDuringShutdown(t *testing.T) {
+	closing := make(chan struct{})
+	close(closing)
+	srv := httptest.NewServer(NewRouter(http.NotFoundHandler(), Deps{
+		Closing: closing, Chat: chat.NewHub(1), Trackpad: mustTrackpadService(t, true),
+	}))
+	defer srv.Close()
+	for _, path := range []string{"/api/chat/ws?id=client-a&name=test", "/api/trackpad/ws"} {
+		conn := dialTrackpadAt(t, srv, path, nil)
+		if got := readCloseCode(t, conn); got != websocket.StatusGoingAway {
+			t.Fatalf("%s 退出时关闭码 = %d", path, got)
+		}
+	}
+}
+
 func TestChatSocketHubClose(t *testing.T) {
 	server, hub := chatServer(t, 20)
 

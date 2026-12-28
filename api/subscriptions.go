@@ -30,9 +30,6 @@ type subscriptionDTO struct {
 	SyncedAt          time.Time  `json:"syncedAt"`
 	UpdateAvailableAt *time.Time `json:"updateAvailableAt"`
 }
-type saveResponse struct {
-	Path string `json:"path"`
-}
 
 // registerSubscriptionRoutes mounts the detail-page subscriptions. The routes
 // are under /api/bf because they feed the same ad-filtered playlist.
@@ -45,7 +42,6 @@ func registerSubscriptionRoutes(engine *gin.Engine, deps Deps) {
 	api.PUT("/bf/subscriptions/order", reorderSubscriptions(deps))
 	api.DELETE("/bf/subscriptions/:id", deleteSubscription(deps))
 	api.POST("/bf/subscriptions/:id/refresh", refreshSubscription(deps))
-	api.POST("/bf/subscriptions/:id/save", saveSubscription(deps))
 	api.GET("/bf/subscriptions/:id/playlist.m3u", serveSubscriptionPlaylist(deps))
 }
 
@@ -128,17 +124,6 @@ func refreshSubscription(deps Deps) gin.HandlerFunc {
 	}
 }
 
-func saveSubscription(deps Deps) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		path, _, err := deps.Subscriptions.Download(subscriptionID(c), requestBaseURL(c))
-		if err != nil {
-			abortWithSubscriptionError(c, err)
-			return
-		}
-		c.JSON(http.StatusOK, saveResponse{Path: path})
-	}
-}
-
 func serveSubscriptionPlaylist(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		content, filename, err := deps.Subscriptions.Export(subscriptionID(c), requestBaseURL(c))
@@ -182,8 +167,6 @@ func abortWithSubscriptionError(c *gin.Context, err error) {
 		abortWithError(c, http.StatusBadGateway, CodeSubscriptionUpstream, "暴风资源接口请求失败，请稍后重试")
 	case errors.Is(err, subscription.ErrInvalidPage):
 		abortWithError(c, http.StatusUnprocessableEntity, CodeSubscriptionInvalidPage, "未获取到有效的暴风资源信息，请稍后重试")
-	case errors.Is(err, subscription.ErrSaveFailed):
-		abortWithError(c, http.StatusInternalServerError, CodeSubscriptionSaveFailed, "保存文件失败")
 	case errors.Is(err, subscription.ErrBadOrder):
 		abortWithError(c, http.StatusBadRequest, CodeBadRequest, "订阅顺序已变化，请刷新后重试")
 	default:

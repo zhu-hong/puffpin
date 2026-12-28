@@ -5,6 +5,7 @@ import (
 	"io"
 	catalogapi "local/puffpin/internal/repo/bfzy"
 	"net/http"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -14,7 +15,6 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"local/puffpin/api"
-	"local/puffpin/internal/platform/filesaver"
 	"local/puffpin/internal/platform/player"
 	"local/puffpin/internal/repo/remotehttp"
 	"local/puffpin/internal/repo/subscriptions"
@@ -22,6 +22,39 @@ import (
 	"local/puffpin/internal/usecase/adblock"
 	"local/puffpin/internal/usecase/subscription"
 )
+
+func TestStartupDirectoryFailure(t *testing.T) {
+	for _, name := range []string{"https", "files"} {
+		t.Run(name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("AppData", home)
+			root, err := os.UserConfigDir()
+			if err != nil || (root != home && !strings.HasPrefix(root, home+string(os.PathSeparator))) {
+				t.Fatalf("配置目录未隔离：%q, %v", root, err)
+			}
+			dir := filepath.Join(root, "Puffpin")
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			blocked := filepath.Join(dir, name)
+			if err := os.WriteFile(blocked, []byte("保留"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if name == "https" {
+				_, err = prepareHTTPS()
+			} else {
+				_, err = registerServices(nil)
+			}
+			if err == nil || !strings.Contains(err.Error(), blocked) {
+				t.Fatalf("启动错误没有指出不可用的目录：%v", err)
+			}
+			if data, err := os.ReadFile(blocked); err != nil || string(data) != "保留" {
+				t.Fatalf("启动失败破坏了原文件：%q, %v", data, err)
+			}
+		})
+	}
+}
 
 // TestHTTPServiceServesFrontendAtRoot exercises the real composition: the same
 // asset handler Wails gives the native window answers the service port root.
@@ -94,6 +127,5 @@ func newTestSubscriptionService(t *testing.T) *subscription.Service {
 	return subscription.New(
 		catalogapi.New(remotehttp.New(remotehttp.NewClient(15*time.Second))),
 		subscriptions.NewStore(filepath.Join(t.TempDir(), "subscriptions.json")),
-		filesaver.New(),
 	)
 }

@@ -8,7 +8,9 @@ import {
 } from './chat-file-store'
 import { errorMessage } from './error-message'
 
-let eventsStarted = false
+let eventsReady: Promise<void> | undefined
+// 取消后任务从界面移除，仍要拦住迟到的进度和快照。
+const lastSequence = new Map<string, number>()
 
 // applyChatDownloadEvent 把 Wails 事件负载写进按 url 索引的下载状态。
 // 负载来自绑定层，逐字段校验类型，坏数据只记录不写 store。
@@ -20,8 +22,12 @@ export function applyChatDownloadEvent(raw: unknown): void {
 	const payload = raw as Record<string, unknown>
 	const url = typeof payload.url === 'string' ? payload.url : ''
 	const state = payload.state
+	const sequence = payload.sequence
 	if (
 		url === '' ||
+		typeof sequence !== 'number' ||
+		!Number.isSafeInteger(sequence) ||
+		sequence <= 0 ||
 		(state !== 'downloading' &&
 			state !== 'done' &&
 			state !== 'failed' &&
@@ -30,6 +36,8 @@ export function applyChatDownloadEvent(raw: unknown): void {
 		console.warn('chat: 下载事件缺少字段', raw)
 		return
 	}
+	if (sequence <= (lastSequence.get(url) ?? 0)) return
+	lastSequence.set(url, sequence)
 	if (state === 'cancelled') {
 		const taskId = typeof payload.taskId === 'string' ? payload.taskId : ''
 		const current = useChatFileStore.getState().downloads[url]
@@ -41,6 +49,8 @@ export function applyChatDownloadEvent(raw: unknown): void {
 	}
 	const patch: Partial<DownloadTask> = {
 		state,
+		sequence,
+		name: typeof payload.name === 'string' ? payload.name : undefined,
 		received: typeof payload.received === 'number' ? payload.received : 0,
 		total: typeof payload.total === 'number' ? payload.total : 0,
 		path: typeof payload.path === 'string' ? payload.path : undefined,
@@ -52,38 +62,47 @@ export function applyChatDownloadEvent(raw: unknown): void {
 	setDownloadTask(url, patch)
 }
 
-// startChatDownloadEvents 在应用启动时订阅一次 Wails 下载事件。
-export function startChatDownloadEvents(): void {
-	if (typeof hasWails === 'undefined' || !hasWails || eventsStarted) {
-		return
-	}
-	eventsStarted = true
-	void (async () => {
-		try {
-			const { Events } = await import('@wailsio/runtime')
-			Events.On('chat:download', (event) => {
-				applyChatDownloadEvent(event.data)
-			})
-		} catch (cause) {
-			eventsStarted = false
-			console.error('chat: 订阅下载事件失败', cause)
+// 仅桌面加载 Wails。先订阅再取快照，两条路径共用后端序号去重。
+async function restoreDownloads(): Promise<void> {
+	const [{ Events }, { ListDownloads }] = await Promise.all([
+		import('@wailsio/runtime'),
+		import('../../bindings/local/puffpin/internal/service/fileservice'),
+	])
+	const unsubscribe = Events.On('chat:download', (event) => {
+		applyChatDownloadEvent(event.data)
+	})
+	try {
+		for (const item of (await ListDownloads()) ?? []) {
+			applyChatDownloadEvent(item)
 		}
-	})()
+	} catch (cause) {
+		unsubscribe()
+		throw cause
+	}
 }
 
-// startChatDownload 在 Wails 窗口里打开保存框并启动后台下载。
+export function startChatDownloadEvents(): Promise<void> | undefined {
+	if (typeof hasWails === 'undefined' || !hasWails) return
+	eventsReady ??= restoreDownloads().catch((cause) => {
+		eventsReady = undefined
+		console.error('chat: 恢复下载状态失败', cause)
+		toast.add({ type: 'error', title: '恢复下载状态失败' })
+	})
+	return eventsReady
+}
+
+// 保存框打开前先合并已有任务，避免重载时重复启动同一文件。
 export async function startChatDownload(file: ChatFile): Promise<void> {
-	if (typeof hasWails === 'undefined' || !hasWails) {
-		return
-	}
-	// 订阅失败过时 eventsStarted 会被复位；发起下载前再试一次，避免进度一直卡住。
-	startChatDownloadEvents()
+	if (typeof hasWails === 'undefined' || !hasWails) return
+	await startChatDownloadEvents()
+	if (!eventsReady) return
 	const current = useChatFileStore.getState().downloads[file.url]
 	if (current && current.state !== 'failed') {
 		return
 	}
 	setDownloadTask(file.url, {
 		state: 'starting',
+		name: file.name,
 		received: 0,
 		total: file.size,
 		path: undefined,
@@ -96,7 +115,8 @@ export async function startChatDownload(file: ChatFile): Promise<void> {
 		)
 		const started = await StartDownload(file.url, file.name)
 		if (!started.TaskID) {
-			clearDownloadTask(file.url)
+			if (current) setDownloadTask(file.url, current)
+			else clearDownloadTask(file.url)
 			return
 		}
 		// 事件通常在返回前就到了；没有事件时先进入下载态。
@@ -115,7 +135,8 @@ export async function startChatDownload(file: ChatFile): Promise<void> {
 		}
 	} catch (cause) {
 		console.error('chat: 启动下载失败', cause)
-		clearDownloadTask(file.url)
+		if (current) setDownloadTask(file.url, current)
+		else clearDownloadTask(file.url)
 		toast.add({ type: 'error', title: errorMessage(cause) })
 	}
 }

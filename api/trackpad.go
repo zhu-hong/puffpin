@@ -137,6 +137,13 @@ func trackpadSocketHandler(deps Deps) gin.HandlerFunc {
 			}
 		}()
 
+		select {
+		case <-deps.Closing:
+			socket.Close(trackpad.CloseGoingAway, "going away")
+			return
+		default:
+		}
+
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		go socket.writeControls(ctx)

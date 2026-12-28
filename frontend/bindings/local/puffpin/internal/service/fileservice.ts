@@ -41,6 +41,13 @@ export function FileCacheInfo(): $CancellablePromise<$models.FileCacheInfo> {
 }
 
 /**
+ * ListDownloads 在 WebView 重载后恢复本进程的下载状态。
+ */
+export function ListDownloads(): $CancellablePromise<$models.DownloadEvent[] | null> {
+    return $Call.ByID(1163275863);
+}
+
+/**
  * OpenFileCacheDir reveals the upload cache directory in Finder or Explorer.
  */
 export function OpenFileCacheDir(): $CancellablePromise<void> {

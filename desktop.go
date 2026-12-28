@@ -6,7 +6,6 @@ import (
 	"runtime"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
-
 	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"local/puffpin/internal/platform/appmenu"
@@ -26,10 +25,11 @@ var trayIcon []byte
 //go:embed build/trayicon-template.png
 var trayTemplateIcon []byte
 
-func newDesktop(web http.Handler) *application.App {
+func newDesktop(web http.Handler, shouldQuit func() bool) *application.App {
 	app := application.New(application.Options{
 		Name:        "Puffpin",
 		Description: "桌面小工具集",
+		ShouldQuit:  shouldQuit,
 		Assets: application.AssetOptions{
 			Handler: web,
 		},
@@ -41,12 +41,13 @@ func newDesktop(web http.Handler) *application.App {
 		},
 	})
 
+	const minHeight = 667
 	mainWindow := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:     "Puffpin",
 		Width:     1000,
-		Height:    618,
+		Height:    minHeight,
 		MinWidth:  375,
-		MinHeight: 667,
+		MinHeight: minHeight,
 		// Windows 去掉系统标题栏，拖拽区和最小化/最大化/关闭按钮由前端标题栏
 		// 提供；macOS 继续用 HiddenInset 的交通灯，不需要整窗无边框。
 		Frameless: runtime.GOOS == "windows",
@@ -70,23 +71,18 @@ func newDesktop(web http.Handler) *application.App {
 	// 使用系统推荐的全窗口毛玻璃材质，让透明窗口的模糊更明显、通透。
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		windowtheme.ConfigureBackdrop(mainWindow)
+		devtools.Enable(mainWindow)
 	})
 
 	// 原生窗口外观跟随前端主题，避免应用浅色而系统毛玻璃仍是深色时，
 	// 内容区四周露出的背板发黑。
-	app.Event.On("puffpin:theme:dark", func(*application.CustomEvent) {
-		windowtheme.SetDark(mainWindow, true)
-	})
-	app.Event.On("puffpin:theme:light", func(*application.CustomEvent) {
-		windowtheme.SetDark(mainWindow, false)
+	app.Event.On("puffpin:theme", func(event *application.CustomEvent) {
+		if dark, ok := event.Data.(bool); ok {
+			windowtheme.SetDark(mainWindow, dark)
+		}
 	})
 
-	// 尽早打开 WebKit 的 inspector 开关。非 macOS，以及未带 devtools 标签的
-	// 生产构建是空实现。
-	devtools.Enable()
-
-	// 注册 macOS 系统菜单栏。非 macOS 或 server 构建是空实现；Windows 没有全局菜单。
-	appmenu.Setup(app)
+	appmenu.Setup(app, mainWindow)
 
 	tray.Setup(app, mainWindow, trayIcon, trayTemplateIcon)
 	return app

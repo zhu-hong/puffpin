@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -28,6 +30,9 @@ const (
 // (done and failed) are always emitted.
 const downloadProgressInterval = 100 * time.Millisecond
 
+// 只保留当前进程内最近的完成和失败记录，进行中的任务不占名额。
+const recentDownloadLimit = 20
+
 // downloadIdleTimeout bounds how long a task can go without receiving a byte.
 // A peer that stays connected but stops sending would otherwise block the
 // read forever and keep its save path busy until the app restarts.
@@ -35,6 +40,8 @@ var downloadIdleTimeout = 60 * time.Second
 
 // Download is a snapshot of one receive task, delivered to the listener.
 type Download struct {
+	Sequence uint64
+	Name     string
 	URL      string
 	TaskID   string
 	State    DownloadState
@@ -79,7 +86,7 @@ type DownloadSink interface {
 // downloadTask is one active download; active is keyed by save path so two
 // tasks can never write the same .part file.
 type downloadTask struct {
-	id         string
+	snapshot   Download // 由 Downloader.mu 保护，与路径登记同步更新。
 	cancel     context.CancelFunc
 	mu         sync.Mutex
 	cancelled  bool
@@ -131,6 +138,8 @@ type Downloader struct {
 	mu       sync.Mutex
 	listener func(Download)
 	active   map[string]*downloadTask
+	sequence uint64
+	recent   []Download
 }
 
 // NewDownloader builds a Downloader. Close must be called on shutdown.
@@ -152,8 +161,33 @@ func (d *Downloader) SetListener(listener func(Download)) {
 	d.mu.Unlock()
 }
 
-func (d *Downloader) emit(download Download) {
+// Snapshot 返回同一时刻的任务状态，调用方按 Sequence 合并随后送达的事件。
+func (d *Downloader) Snapshot() []Download {
 	d.mu.Lock()
+	defer d.mu.Unlock()
+	out := make([]Download, 0, len(d.active)+len(d.recent))
+	for _, task := range d.active {
+		out = append(out, task.snapshot)
+	}
+	return append(out, d.recent...)
+}
+
+func (d *Downloader) emit(savePath string, download Download) {
+	d.mu.Lock()
+	d.sequence++
+	download.Sequence = d.sequence
+	if download.State == DownloadStateDownloading {
+		d.active[savePath].snapshot = download
+	} else {
+		// 释放路径和记录终态不可分开，否则刷新时可能两个地方都找不到任务。
+		delete(d.active, savePath)
+		if download.State != DownloadStateCancelled {
+			if len(d.recent) == recentDownloadLimit {
+				d.recent = slices.Delete(d.recent, 0, 1)
+			}
+			d.recent = append(d.recent, download)
+		}
+	}
 	listener := d.listener
 	d.mu.Unlock()
 	if listener != nil {
@@ -185,34 +219,34 @@ func (d *Downloader) Start(rawURL, savePath string) (string, error) {
 	}
 	// 同一保存路径同时只能有一个写入者，否则两个任务的 .part 会互相写坏。
 	d.mu.Lock()
+	if err := d.ctx.Err(); err != nil {
+		d.mu.Unlock()
+		return "", err
+	}
 	if _, busy := d.active[savePath]; busy {
 		d.mu.Unlock()
 		return "", ErrPathBusy
 	}
 	taskCtx, taskCancel := context.WithCancel(d.ctx)
-	task := &downloadTask{id: id, cancel: taskCancel}
+	// 聊天消息按 URL 共享状态，重试时不重复展示之前的失败记录。
+	d.recent = slices.DeleteFunc(d.recent, func(item Download) bool { return item.URL == rawURL })
+	d.sequence++
+	task := &downloadTask{
+		cancel: taskCancel,
+		snapshot: Download{
+			TaskID: id, URL: rawURL, Name: filepath.Base(savePath),
+			Sequence: d.sequence, State: DownloadStateDownloading, Total: -1,
+		},
+	}
 	d.active[savePath] = task
-	d.mu.Unlock()
 	d.wg.Add(1)
+	d.mu.Unlock()
 	go func() {
-		defer func() {
-			taskCancel()
-			d.releaseActive(savePath, id)
-			d.wg.Done()
-		}()
+		defer d.wg.Done()
+		defer taskCancel()
 		d.run(taskCtx, task, rawURL, savePath)
 	}()
 	return id, nil
-}
-
-// releaseActive removes savePath only if taskID is still the registered task,
-// so a finished task's late cleanup cannot delete a newer task's slot.
-func (d *Downloader) releaseActive(savePath, taskID string) {
-	d.mu.Lock()
-	if task, ok := d.active[savePath]; ok && task.id == taskID {
-		delete(d.active, savePath)
-	}
-	d.mu.Unlock()
 }
 
 // Cancel asks the active task with taskID to stop and discard its partial
@@ -225,7 +259,7 @@ func (d *Downloader) Cancel(taskID string) bool {
 	d.mu.Lock()
 	var task *downloadTask
 	for _, candidate := range d.active {
-		if candidate.id == taskID {
+		if candidate.snapshot.TaskID == taskID {
 			task = candidate
 			break
 		}
@@ -239,10 +273,16 @@ func (d *Downloader) Cancel(taskID string) bool {
 	return accepted
 }
 
-// Close cancels every running task and waits for their goroutines to stop.
-// Partial downloads stay in their .part files for a later resume.
-func (d *Downloader) Close() {
+// Stop 和 Start 共用登记锁。取消后不再有新的 Add，退出时可以安全等待。
+func (d *Downloader) Stop() {
+	d.mu.Lock()
 	d.cancel()
+	d.mu.Unlock()
+}
+
+// Close 等待已经登记的任务退出，保留可续传的 .part 文件。
+func (d *Downloader) Close() {
+	d.Stop()
 	d.wg.Wait()
 }
 
@@ -250,13 +290,7 @@ func (d *Downloader) run(parent context.Context, task *downloadTask, rawURL, sav
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 
-	taskID := task.id
-	download := Download{
-		URL:    rawURL,
-		TaskID: taskID,
-		State:  DownloadStateDownloading,
-		Total:  -1,
-	}
+	download := task.snapshot
 	var lastEmit time.Time
 	emit := func(force bool) {
 		now := time.Now()
@@ -264,7 +298,7 @@ func (d *Downloader) run(parent context.Context, task *downloadTask, rawURL, sav
 			return
 		}
 		lastEmit = now
-		d.emit(download)
+		d.emit(savePath, download)
 	}
 	finishCancelled := func() {
 		download.State = DownloadStateCancelled
@@ -273,8 +307,6 @@ func (d *Downloader) run(parent context.Context, task *downloadTask, rawURL, sav
 		if err := d.sink.DiscardPart(savePath); err != nil {
 			slog.Warn("chatfile download: discard part", "path", savePath, "err", err)
 		}
-		d.releaseActive(savePath, taskID)
-		lastEmit = time.Time{}
 		emit(true)
 	}
 	cancelPart := func(part PartFile) {
@@ -290,11 +322,6 @@ func (d *Downloader) run(parent context.Context, task *downloadTask, rawURL, sav
 		download.State = DownloadStateFailed
 		download.Message = message
 		download.Path = ""
-		// 先释放保存路径再发终态事件：监听方收到 failed 后立刻查看 active
-		// 或再次 Start 时，看到的已经是结束后的状态。
-		d.releaseActive(savePath, taskID)
-		// A failure event must reach the UI even if it is the first event.
-		lastEmit = time.Time{}
 		emit(true)
 	}
 
@@ -370,8 +397,6 @@ resolve:
 				download.State = DownloadStateDone
 				download.Path = savePath
 				task.markFinished()
-				d.releaseActive(savePath, taskID)
-				lastEmit = time.Time{}
 				emit(true)
 				return
 			}
@@ -455,8 +480,6 @@ resolve:
 	download.Path = savePath
 	download.Message = ""
 	task.markFinished()
-	d.releaseActive(savePath, taskID)
-	lastEmit = time.Time{}
 	emit(true)
 }
 

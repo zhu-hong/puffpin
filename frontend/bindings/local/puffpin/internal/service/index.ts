@@ -3,14 +3,17 @@
 
 import * as FileService from "./fileservice.js";
 import * as PlayerService from "./playerservice.js";
+import * as SubscriptionService from "./subscriptionservice.js";
 import * as TrackpadService from "./trackpadservice.js";
 export {
     FileService,
     PlayerService,
+    SubscriptionService,
     TrackpadService
 };
 
 export type {
+    DownloadEvent,
     DownloadStart,
     FileCacheInfo,
     PickedFile

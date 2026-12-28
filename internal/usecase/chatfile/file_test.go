@@ -9,6 +9,32 @@ import (
 	"time"
 )
 
+func TestRegisterLinkedBatch(t *testing.T) {
+	s := newService(t, newMemStore())
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a.txt"), filepath.Join(dir, "b.txt")
+	for _, path := range []string{a, b} {
+		if err := os.WriteFile(path, []byte("内容"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files, err := s.RegisterLinkedBatch([]string{b, a})
+	if err != nil || len(files) != 2 || files[0].Name != "b.txt" || files[1].Name != "a.txt" || files[0].ID == files[1].ID {
+		t.Fatalf("多选顺序或文件标识错误：%+v, %v", files, err)
+	}
+	if _, err := s.RegisterLinkedBatch([]string{a, b, filepath.Join(dir, "missing")}); !errors.Is(err, ErrSource) {
+		t.Fatalf("缺失文件应拒绝整批：%v", err)
+	}
+	if len(s.records) != 2 {
+		t.Fatalf("失败后残留记录：%d", len(s.records))
+	}
+	for _, file := range files {
+		if _, err := s.ReadyFile(file.ID); err != nil {
+			t.Fatalf("之前已登记的文件不可用：%v", err)
+		}
+	}
+}
+
 func TestRegisterLinkedFile(t *testing.T) {
 	service := newService(t, newMemStore())
 	path := filepath.Join(t.TempDir(), "片段 1.mp4")

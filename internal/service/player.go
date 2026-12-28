@@ -41,7 +41,13 @@ func (s *PlayerService) OpenPlayerWindow(rawURL string) error {
 	}
 
 	target := "/player.html?url=" + url.QueryEscape(parsed.String())
+	// 查找与创建必须在同一次主线程调度中完成，避免并发请求都看到窗口不存在。
+	return application.InvokeSyncWithError(func() error {
+		return s.openPlayerWindow(target)
+	})
+}
 
+func (s *PlayerService) openPlayerWindow(target string) error {
 	if existing, ok := s.app.Window.Get(playerWindowName); ok && existing != nil {
 		existing.SetURL(target)
 		existing.UnMinimise()

@@ -36,14 +36,12 @@ export function deleteSubscription(id: number): Promise<void> {
 	})
 }
 
-// saveSubscription 只在 Wails 里调用：服务端弹原生保存对话框并写文件。
-// 普通浏览器直接用 playlistUrl 打开下载链接，不走这个端点。
-export function saveSubscription(id: number): Promise<{ path: string }> {
-	return request<{ path: string }>(
-		`${BASE}/${id}/save`,
-		{ method: 'POST' },
-		{ timeoutMs: 5 * 60_000 },
+// 只有桌面窗口会加载原生保存绑定，浏览器使用播放列表下载链接。
+export async function saveSubscription(id: number): Promise<void> {
+	const { SaveSubscription } = await import(
+		'../../../bindings/local/puffpin/internal/service/subscriptionservice'
 	)
+	await SaveSubscription(id)
 }
 
 export function refreshSubscription(id: number): Promise<Subscription> {

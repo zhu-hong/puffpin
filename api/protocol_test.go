@@ -152,13 +152,6 @@ var apiEndpoints = []apiProbe{
 		failurePath: "/api/bf/subscriptions/99/refresh",
 	},
 	{
-		method:      http.MethodPost,
-		path:        func(string) string { return "/api/bf/subscriptions/1/save" },
-		route:       "/api/bf/subscriptions/:id/save",
-		want:        "json",
-		failurePath: "/api/bf/subscriptions/99/save",
-	},
-	{
 		method:      http.MethodGet,
 		path:        func(string) string { return "/api/bf/subscriptions/1/playlist.m3u" },
 		route:       "/api/bf/subscriptions/:id/playlist.m3u",
@@ -438,7 +431,6 @@ var protocolCodes = []string{
 	CodeSubscriptionNotFound,
 	CodeSubscriptionUpstream,
 	CodeSubscriptionInvalidPage,
-	CodeSubscriptionSaveFailed,
 	CodeTrackpadPermissionRequired,
 	CodeFileBadRequest,
 	CodeFileDiskFull,
@@ -474,17 +466,10 @@ func TestEveryProtocolCodeIsProduced(t *testing.T) {
 	subscriptionUpstreamEngine := newSubscriptionEngine(subscription.New(
 		catalogapi.New(&fakePageSource{err: errors.New("boom")}),
 		newMemoryStore(),
-		&fakeSaver{},
 	))
 	subscriptionInvalidEngine := newSubscriptionEngine(subscription.New(
 		catalogapi.New(&fakePageSource{body: []byte(`<html><body>no playlist</body></html>`), final: mustParseURL()}),
 		newMemoryStore(),
-		&fakeSaver{},
-	))
-	subscriptionSaveEngine := newSubscriptionEngine(subscription.New(
-		catalogapi.New(&fakePageSource{body: subscriptionJSON("某剧", "第1集$https://cdn.example.com/1.m3u8"), final: mustParseURL()}),
-		newMemoryStore(seedSubscription()),
-		&fakeSaver{err: errors.New("disk full")},
 	))
 	permissionEngine := NewRouter(http.NotFoundHandler(), Deps{
 		Trackpad: mustTrackpadService(t, false),
@@ -625,7 +610,6 @@ func TestEveryProtocolCodeIsProduced(t *testing.T) {
 		{CodeSubscriptionNotFound, okEngine, newTestRequest(http.MethodDelete, "/api/bf/subscriptions/99", nil)},
 		{CodeSubscriptionUpstream, subscriptionUpstreamEngine, newTestRequest(http.MethodPost, "/api/bf/subscriptions", strings.NewReader(`{"url":"https://bfzy.tv/index.php/vod/detail/id/2.html"}`))},
 		{CodeSubscriptionInvalidPage, subscriptionInvalidEngine, newTestRequest(http.MethodPost, "/api/bf/subscriptions", strings.NewReader(`{"url":"https://bfzy.tv/index.php/vod/detail/id/2.html"}`))},
-		{CodeSubscriptionSaveFailed, subscriptionSaveEngine, newTestRequest(http.MethodPost, "/api/bf/subscriptions/1/save", nil)},
 		{CodeTrackpadPermissionRequired, permissionEngine, newTestRequest(http.MethodGet, "/api/trackpad/ws", nil)},
 		{CodeFileBadRequest, badRequestFileEngine, postFile(badRequestFileEngine, `{"name":"a/b","size":1,"hash":"`+hashA+`"}`)},
 		{CodeFileDiskFull, diskFullFileEngine, postFile(diskFullFileEngine, `{"name":"a.bin","size":2,"hash":"`+hashA+`"}`)},

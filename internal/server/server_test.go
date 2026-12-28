@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -168,6 +169,51 @@ func TestTLSDetectionDoesNotBlockOtherConnections(t *testing.T) {
 	}
 	if string(body) != "pong" {
 		t.Fatalf("body = %q, want pong", body)
+	}
+}
+
+func TestShutdownWaitsForHijackedConnection(t *testing.T) {
+	upgraded := make(chan net.Conn, 1)
+	srv := New("127.0.0.1:0", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, _, err := http.NewResponseController(w).Hijack()
+		if err != nil {
+			t.Error(err)
+		}
+		upgraded <- conn
+	}))
+	if err := srv.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer srv.ForceClose()
+	client, err := net.DialTimeout("tcp", srv.Addr(), time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := client.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	if _, err := io.WriteString(client, "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	conn := <-upgraded
+	if conn == nil {
+		t.Fatal("接管连接失败")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if err := srv.Shutdown(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("对端未关闭时应等到超时，得到 %v", err)
+	}
+	if err := client.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
+		t.Fatalf("超时后底层连接未关闭：%v", err)
+	}
+	if err := conn.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+		t.Fatal(err)
 	}
 }
 

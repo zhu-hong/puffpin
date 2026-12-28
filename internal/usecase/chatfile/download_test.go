@@ -3,6 +3,7 @@ package chatfile
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"sync"
@@ -537,6 +538,79 @@ func TestDownloaderValidatesInput(t *testing.T) {
 	}
 	if _, err := downloader.Start("http://example.test/file", "  "); !errors.Is(err, ErrBadRequest) {
 		t.Fatalf("empty path = %v, want ErrBadRequest", err)
+	}
+}
+
+func TestSnapshotBeforeResponseAndAfterCancel(t *testing.T) {
+	source := &fakeDownloadSource{block: true, started: make(chan struct{})}
+	d := NewDownloader(source, newFakeSink())
+	defer d.Close()
+	events := newDownloadEvents()
+	d.SetListener(events.listen)
+	id, err := d.Start("http://example.test/file", "/tmp/test.zip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-source.started
+	items := d.Snapshot()
+	if len(items) != 1 || items[0].TaskID != id || items[0].Name != "test.zip" || items[0].State != DownloadStateDownloading {
+		t.Fatalf("等待响应时无法恢复：%+v", items)
+	}
+	if !d.Cancel(id) {
+		t.Fatal("恢复后的任务无法取消")
+	}
+	final := waitFinal(t, events)
+	if final.State != DownloadStateCancelled || final.Sequence <= items[0].Sequence || len(d.Snapshot()) != 0 {
+		t.Fatalf("取消后仍有残留：%+v %+v", final, d.Snapshot())
+	}
+}
+
+func TestSnapshotRecentDownloads(t *testing.T) {
+	source := &fakeDownloadSource{calls: []fakeRemoteCall{{status: 200, total: 2, body: "ok"}}}
+	d := NewDownloader(source, newFakeSink())
+	defer d.Close()
+	events := newDownloadEvents()
+	d.SetListener(events.listen)
+	for i := 0; i <= recentDownloadLimit; i++ {
+		url := fmt.Sprintf("http://example.test/%d", i)
+		if _, err := d.Start(url, "/tmp/file"); err != nil {
+			t.Fatal(err)
+		}
+		final := waitFinal(t, events)
+		if i == 0 {
+			items := d.Snapshot()
+			if len(items) != 1 || items[0] != final || final.State != DownloadStateDone || final.Path != "/tmp/file" {
+				t.Fatalf("完成记录未保留：%+v", items)
+			}
+		}
+	}
+	items := d.Snapshot()
+	if len(items) != recentDownloadLimit || items[0].URL != "http://example.test/1" || items[0].State != DownloadStateFailed {
+		t.Fatalf("最近记录没有按完成顺序淘汰：%+v", items)
+	}
+	if _, err := d.Start(items[0].URL, "/tmp/retry"); err != nil {
+		t.Fatal(err)
+	}
+	retry := waitFinal(t, events)
+	items = d.Snapshot()
+	if len(items) != recentDownloadLimit || items[0].URL != "http://example.test/2" || items[len(items)-1] != retry {
+		t.Fatalf("重试记录未替换：%+v", items)
+	}
+}
+
+func TestDownloaderRejectsStartAfterStop(t *testing.T) {
+	sink := newFakeSink()
+	const url = "http://example.test/file"
+	const path = "/tmp/out.bin"
+	sink.seed(path, url, "partial")
+	downloader := NewDownloader(&fakeDownloadSource{}, sink)
+	downloader.Stop()
+	defer downloader.Close()
+	if id, err := downloader.Start(url, path); id != "" || !errors.Is(err, context.Canceled) {
+		t.Fatalf("退出期间不应接受下载：id=%s err=%v", id, err)
+	}
+	if size, err := sink.PartSize(path, url); err != nil || size != 7 {
+		t.Fatalf("未保留断点：size=%d err=%v", size, err)
 	}
 }
 

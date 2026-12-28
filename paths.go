@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -35,10 +36,10 @@ func configFilePath(name string) string {
 
 // httpsCertDir 返回本地 CA 和服务器证书的目录；证书必须跨重启保留，
 // 所以配置目录取不到时直接终止启动，不退回临时目录。
-func httpsCertDir() string {
+func httpsCertDir() (string, error) {
 	dir, err := os.UserConfigDir()
 	if err != nil {
-		log.Fatalf("cannot locate config dir for https certificates: %v", err)
+		return "", fmt.Errorf("无法定位 HTTPS 证书目录：%w", err)
 	}
-	return filepath.Join(dir, "Puffpin", "https")
+	return filepath.Join(dir, "Puffpin", "https"), nil
 }

@@ -29,7 +29,7 @@ func Setup(app *application.App, window *application.WebviewWindow, icon, templa
 
 	// Left click brings the window forward; the menu is right-click only.
 	statusItem.OnClick(func() {
-		show(window)
+		show(app, window)
 	})
 	statusItem.OnRightClick(func() {
 		statusItem.OpenMenu()
@@ -53,13 +53,13 @@ func hideWindow(window *application.WebviewWindow) {
 	window.Hide()
 }
 
-// show restores the window from hidden or minimised state. The Dock icon and
-// the tray icon both route here.
-func show(window *application.WebviewWindow) {
+// show 处理托盘左键唤起主窗口。
+func show(app *application.App, window *application.WebviewWindow) {
+	traceTrayFocus(window)
 	// Cmd+H hides the whole application. Unhide it on the main thread first
 	// or the window stays invisible no matter how it is ordered in.
 	application.InvokeSync(func() {
-		application.Get().Show()
+		app.Show()
 	})
 	if window.IsMinimised() {
 		window.UnMinimise()

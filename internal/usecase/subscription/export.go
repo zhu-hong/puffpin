@@ -1,7 +1,6 @@
 package subscription
 
 import (
-	"fmt"
 	model "local/puffpin/internal/domain/subscription"
 	"net/url"
 	"strings"
@@ -19,20 +18,6 @@ func (s *Service) Export(id int, baseURL string) ([]byte, string, error) {
 		return nil, "", ErrNotFound
 	}
 	return []byte(s.renderM3U(sub, baseURL)), sanitizeFileName(sub.Resource.Name) + ".m3u", nil
-}
-
-// Download exports the playlist and asks the native save dialog for a path.
-// Only the Wails frontend calls this; a browser uses the HTTP playlist link.
-func (s *Service) Download(id int, baseURL string) (string, bool, error) {
-	content, filename, err := s.Export(id, baseURL)
-	if err != nil {
-		return "", false, err
-	}
-	path, cancelled, err := s.saver.Save(filename, content)
-	if err != nil {
-		return "", false, fmt.Errorf("%w: %v", ErrSaveFailed, err)
-	}
-	return path, cancelled, nil
 }
 
 var episodeNameReplacer = strings.NewReplacer("\r", " ", "\n", " ")

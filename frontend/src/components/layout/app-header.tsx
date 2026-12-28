@@ -10,8 +10,9 @@ import {
 	TooltipContent,
 	TooltipTrigger,
 } from '@/components/ui/tooltip'
-import { isWailsMac, isWailsWindows } from '@/lib/platform'
+import { isWails, isWailsMac, isWailsWindows } from '@/lib/platform'
 import { usePreferences } from '@/providers/preferences-provider'
+import { DownloadHistory } from '@/tools/chat/download-history'
 import { getTool } from '@/tools/registry'
 
 export function AppHeader({ workspace }: { workspace: HTMLElement | null }) {
@@ -59,6 +60,7 @@ export function AppHeader({ workspace }: { workspace: HTMLElement | null }) {
 				<h1 className="min-w-0 truncate text-sm font-medium">{tool.name}</h1>
 			)}
 			<div className="ml-auto flex shrink-0 items-center pl-2 [--wails-draggable:no-drag]">
+				{isWails && tool?.id === 'chat' && <DownloadHistory />}
 				<Tooltip>
 					<TooltipTrigger
 						render={

@@ -11,7 +11,7 @@ import "github.com/wailsapp/wails/v3/pkg/application"
 // 菜单项用 Wails 的角色实现，快捷键和响应链都交给 AppKit，不自己转发。
 // Reload 在正式构建里也保留；Force Reload 和开发者工具只出现在 dev 构建里
 // （见 menu_darwin_dev.go）。
-func Setup(app *application.App) {
+func Setup(app *application.App, mainWindow *application.WebviewWindow) {
 	menu := app.Menu.New()
 	menu.AddRole(application.AppMenu)
 	menu.AddRole(application.FileMenu)
@@ -19,7 +19,7 @@ func Setup(app *application.App) {
 
 	viewMenu := menu.AddSubmenu("View")
 	viewMenu.AddRole(application.Reload)
-	addDevelopmentItems(viewMenu)
+	addDevelopmentItems(viewMenu, mainWindow)
 	viewMenu.AddRole(application.ResetZoom)
 	viewMenu.AddRole(application.ZoomIn)
 	viewMenu.AddRole(application.ZoomOut)

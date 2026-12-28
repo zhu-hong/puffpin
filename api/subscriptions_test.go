@@ -21,10 +21,6 @@ import (
 	"local/puffpin/internal/usecase/subscription"
 )
 
-type saveBody struct {
-	Path string `json:"path"`
-}
-
 type subscriptionBody struct {
 	ID                int        `json:"id"`
 	Name              string     `json:"name"`
@@ -112,16 +108,6 @@ func (m *memoryStore) Reorder(ids []int) error {
 	return nil
 }
 
-type fakeSaver struct {
-	path      string
-	cancelled bool
-	err       error
-}
-
-func (f *fakeSaver) Save(string, []byte) (string, bool, error) {
-	return f.path, f.cancelled, f.err
-}
-
 type fakePageSource struct {
 	body  []byte
 	final *url.URL
@@ -173,7 +159,6 @@ func newTestSubscriptionService() *subscription.Service {
 			final: mustParseURL(),
 		}),
 		newMemoryStore(seedSubscription()),
-		&fakeSaver{path: "/tmp/某剧.m3u"},
 	)
 }
 
@@ -278,7 +263,6 @@ func TestCreateInvalidPage(t *testing.T) {
 	svc := subscription.New(
 		catalogapi.New(&fakePageSource{body: []byte(`<html><body>no playlist</body></html>`), final: mustParseURL()}),
 		newMemoryStore(),
-		&fakeSaver{},
 	)
 	rec := doJSON(t, newSubscriptionEngine(svc), http.MethodPost, "/api/bf/subscriptions", `{"url":"https://bfzy.tv/index.php/vod/detail/id/2.html"}`)
 
@@ -294,7 +278,6 @@ func TestCreateUpstreamError(t *testing.T) {
 	svc := subscription.New(
 		catalogapi.New(&fakePageSource{err: errors.New("boom")}),
 		newMemoryStore(),
-		&fakeSaver{},
 	)
 	rec := doJSON(t, newSubscriptionEngine(svc), http.MethodPost, "/api/bf/subscriptions", `{"url":"https://bfzy.tv/index.php/vod/detail/id/2.html"}`)
 
@@ -342,7 +325,6 @@ func TestRefreshSubscription(t *testing.T) {
 			final: mustParseURL(),
 		}),
 		newMemoryStore(seedSubscription()),
-		&fakeSaver{},
 	)
 	rec := doJSON(t, newSubscriptionEngine(svc), http.MethodPost, "/api/bf/subscriptions/1/refresh", "")
 
@@ -394,7 +376,6 @@ func TestListStorageError(t *testing.T) {
 	svc := subscription.New(
 		catalogapi.New(&fakePageSource{body: subscriptionJSON("某剧", "第1集$https://cdn.example.com/1.m3u8"), final: mustParseURL()}),
 		&memoryStore{err: errors.New("boom")},
-		&fakeSaver{},
 	)
 	rec := doJSON(t, newSubscriptionEngine(svc), http.MethodGet, "/api/bf/subscriptions", "")
 
@@ -418,74 +399,18 @@ func (forbiddenCatalog) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 func TestCreateUpstream403(t *testing.T) {
-	svc := subscription.New(catalogapi.New(remotehttp.New(&http.Client{Transport: forbiddenCatalog{}})), newMemoryStore(), &fakeSaver{})
+	svc := subscription.New(catalogapi.New(remotehttp.New(&http.Client{Transport: forbiddenCatalog{}})), newMemoryStore())
 	rec := doJSON(t, newSubscriptionEngine(svc), http.MethodPost, "/api/bf/subscriptions", `{"url":"https://bfzy.tv/vod/detail/id/1.html"}`)
 	if rec.Code != http.StatusBadGateway || decodeError(t, rec).Code != CodeSubscriptionUpstream {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
 }
 
-func TestSaveSubscription(t *testing.T) {
+func TestNativeSaveUnavailableOverHTTP(t *testing.T) {
 	engine := newSubscriptionEngine(newTestSubscriptionService())
 	rec := doJSON(t, engine, http.MethodPost, "/api/bf/subscriptions/1/save", "")
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	var body saveBody
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode save: %v", err)
-	}
-	if body.Path != "/tmp/某剧.m3u" {
-		t.Fatalf("path = %q", body.Path)
-	}
-}
-
-func TestSaveCancel(t *testing.T) {
-	svc := subscription.New(
-		catalogapi.New(&fakePageSource{body: subscriptionJSON("某剧", "第1集$https://cdn.example.com/1.m3u8"), final: mustParseURL()}),
-		newMemoryStore(seedSubscription()),
-		&fakeSaver{cancelled: true},
-	)
-	rec := doJSON(t, newSubscriptionEngine(svc), http.MethodPost, "/api/bf/subscriptions/1/save", "")
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d", rec.Code)
-	}
-	var body saveBody
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode save: %v", err)
-	}
-	if body.Path != "" {
-		t.Fatalf("path = %q, want empty", body.Path)
-	}
-}
-
-func TestSaveFailed(t *testing.T) {
-	svc := subscription.New(
-		catalogapi.New(&fakePageSource{body: subscriptionJSON("某剧", "第1集$https://cdn.example.com/1.m3u8"), final: mustParseURL()}),
-		newMemoryStore(seedSubscription()),
-		&fakeSaver{err: errors.New("disk full")},
-	)
-	rec := doJSON(t, newSubscriptionEngine(svc), http.MethodPost, "/api/bf/subscriptions/1/save", "")
-
-	if rec.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d", rec.Code)
-	}
-	if got := decodeError(t, rec).Code; got != CodeSubscriptionSaveFailed {
-		t.Fatalf("code = %q, want %q", got, CodeSubscriptionSaveFailed)
-	}
-}
-
-func TestSaveMissing(t *testing.T) {
-	engine := newSubscriptionEngine(newTestSubscriptionService())
-	rec := doJSON(t, engine, http.MethodPost, "/api/bf/subscriptions/99/save", "")
-
 	if rec.Code != http.StatusNotFound {
-		t.Fatalf("status = %d", rec.Code)
-	}
-	if got := decodeError(t, rec).Code; got != CodeSubscriptionNotFound {
-		t.Fatalf("code = %q, want %q", got, CodeSubscriptionNotFound)
+		t.Fatalf("原生保存不应通过 HTTP 暴露，状态码 = %d", rec.Code)
 	}
 }
 
@@ -534,7 +459,6 @@ func TestReorderSubscriptions(t *testing.T) {
 	svc := subscription.New(
 		catalogapi.New(&fakePageSource{body: subscriptionJSON("某剧", "第1集$https://cdn.example.com/1.m3u8"), final: mustParseURL()}),
 		newMemoryStore(seedSubscription(), second),
-		&fakeSaver{},
 	)
 	engine := newSubscriptionEngine(svc)
 

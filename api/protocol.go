@@ -23,7 +23,6 @@ const (
 	CodeSubscriptionNotFound       = "subscription_not_found"
 	CodeSubscriptionUpstream       = "subscription_upstream_error"
 	CodeSubscriptionInvalidPage    = "subscription_invalid_page"
-	CodeSubscriptionSaveFailed     = "subscription_save_failed"
 	CodeTrackpadPermissionRequired = "trackpad_permission_required"
 	CodeFileBadRequest             = "file_bad_request"
 	CodeFileDiskFull               = "file_disk_full"

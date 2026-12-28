@@ -457,8 +457,8 @@ export function BfSubscriptions() {
 		try {
 			await saveSubscription(sub.id)
 		} catch (cause) {
-			// request 默认弹错误 toast，这里只补控制台痕迹。
 			console.error('保存订阅文件失败', cause)
+			toast.add({ type: 'error', title: '保存订阅文件失败' })
 		} finally {
 			setSavingId(null)
 		}

@@ -19,6 +19,8 @@ export type UploadTask = {
 export type DownloadState = 'starting' | 'downloading' | 'done' | 'failed'
 
 export type DownloadTask = {
+	name?: string
+	sequence?: number
 	state: DownloadState
 	received: number
 	total: number
@@ -65,9 +67,20 @@ export const useChatFileStore = create<ChatFileStore>((set) => ({
 				received: 0,
 				total: 0,
 			}
-			return {
-				downloads: { ...state.downloads, [url]: { ...current, ...patch } },
+			const downloads = { ...state.downloads, [url]: { ...current, ...patch } }
+			if (patch.state === 'done' || patch.state === 'failed') {
+				const recent = Object.keys(downloads).filter((key) => {
+					const task = downloads[key]
+					return task.state === 'done' || task.state === 'failed'
+				})
+				if (recent.length > 20) {
+					const oldest = recent.reduce((a, b) =>
+						(downloads[a].sequence ?? 0) < (downloads[b].sequence ?? 0) ? a : b,
+					)
+					delete downloads[oldest]
+				}
 			}
+			return { downloads }
 		}),
 }))
 

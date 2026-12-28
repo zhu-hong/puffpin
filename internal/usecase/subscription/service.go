@@ -27,8 +27,6 @@ var (
 	ErrNotFound = errors.New("subscription not found")
 	// ErrBadOrder reports an id list that is not a permutation of the stored subscriptions.
 	ErrBadOrder = errors.New("invalid subscription order")
-	// ErrSaveFailed reports a failed write of the exported m3u.
-	ErrSaveFailed = errors.New("save file failed")
 )
 
 type Catalog interface {
@@ -45,17 +43,10 @@ type Store interface {
 	Reorder(ids []int) error
 }
 
-// FileSaver asks the user where to write an exported playlist. It is only
-// used from the Wails window; the browser path downloads the HTTP link.
-type FileSaver interface {
-	Save(suggestedName string, content []byte) (path string, cancelled bool, err error)
-}
-
 // Service implements the subscription workflow.
 type Service struct {
 	source Catalog
 	store  Store
-	saver  FileSaver
 
 	// 查重、请求和落盘串行执行，避免不同镜像并发添加同一资源。
 	addMu   sync.Mutex
@@ -63,11 +54,10 @@ type Service struct {
 }
 
 // New builds a Service.
-func New(source Catalog, store Store, saver FileSaver) *Service {
+func New(source Catalog, store Store) *Service {
 	return &Service{
 		source: source,
 		store:  store,
-		saver:  saver,
 	}
 }
 

@@ -2,8 +2,7 @@
 
 package devtools
 
-// Enable is a no-op where the WebKit inspector is unavailable.
-func Enable() {}
+import "github.com/wailsapp/wails/v3/pkg/application"
 
-// Toggle is a no-op where the WebKit inspector is unavailable.
-func Toggle() {}
+// Enable 在不提供 WebKit 检查器的构建中跳过初始化。
+func Enable(*application.WebviewWindow) {}

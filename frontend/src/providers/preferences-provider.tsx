@@ -114,9 +114,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
 	useEffect(() => {
 		if (!isWails) return
 		void import('@wailsio/runtime')
-			.then(({ Events }) =>
-				Events.Emit(isDark ? 'puffpin:theme:dark' : 'puffpin:theme:light'),
-			)
+			.then(({ Events }) => Events.Emit('puffpin:theme', isDark))
 			.catch((cause) => {
 				console.error('同步桌面窗口外观失败', cause)
 			})

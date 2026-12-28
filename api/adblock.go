@@ -16,6 +16,8 @@ import (
 
 // Deps are the usecases the HTTP routes call. The composition root fills them.
 type Deps struct {
+	// Closing 覆盖退出时已进入处理函数、但尚未登记到会话的连接。
+	Closing       <-chan struct{}
 	AdBlock       *adblock.Service
 	Subscriptions *subscription.Service
 	Chat          *chat.Hub

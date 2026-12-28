@@ -6,8 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/wailsapp/wails/v3/pkg/application"
-
+	"local/puffpin/internal/platform/filedialog"
 	"local/puffpin/internal/platform/openfolder"
 	"local/puffpin/internal/usecase/chatfile"
 )
@@ -17,14 +16,14 @@ import (
 type FileService struct {
 	files     *chatfile.Service
 	downloads *chatfile.Downloader
-	app       *application.App
+	dialogs   *filedialog.Dialogs
 	cacheDir  string
 }
 
 // NewFile builds the Wails file boundary. cacheDir is the persistent upload
 // cache root shown in settings and opened by OpenFileCacheDir.
-func NewFile(files *chatfile.Service, downloads *chatfile.Downloader, app *application.App, cacheDir string) *FileService {
-	return &FileService{files: files, downloads: downloads, app: app, cacheDir: cacheDir}
+func NewFile(files *chatfile.Service, downloads *chatfile.Downloader, dialogs *filedialog.Dialogs, cacheDir string) *FileService {
+	return &FileService{files: files, downloads: downloads, dialogs: dialogs, cacheDir: cacheDir}
 }
 
 // PickedFile is the metadata of a file chosen in the native dialog.
@@ -38,27 +37,22 @@ type PickedFile struct {
 // PickFiles 打开多选对话框并登记所选路径，不复制文件内容。
 // 用户取消时返回空列表和 nil 错误。
 func (s *FileService) PickFiles() ([]PickedFile, error) {
-	return s.pickFiles(func() ([]string, error) {
-		return s.app.Dialog.OpenFile().SetTitle("选择文件").PromptForMultipleSelection()
-	})
+	return s.pickFiles(s.dialogs.OpenFiles)
 }
 
 // pickFiles 执行对话框并把选择结果登记为 linked 文件。
 // dialog 由调用方提供，测试无需打开原生对话框。
 func (s *FileService) pickFiles(dialog func() ([]string, error)) ([]PickedFile, error) {
-	paths, err := dialog()
+	paths, err := filedialog.Pick(dialog)
 	if err != nil {
-		if wailsDialogCancelled(err) {
-			return []PickedFile{}, nil
-		}
-		return nil, fmt.Errorf("打开文件对话框失败：%w", err)
+		return nil, err
 	}
-	picked := make([]PickedFile, 0, len(paths))
-	for _, path := range paths {
-		file, err := s.files.RegisterLinked(path)
-		if err != nil {
-			return nil, fileErrorMessage(err)
-		}
+	files, err := s.files.RegisterLinkedBatch(paths)
+	if err != nil {
+		return nil, fileErrorMessage(err)
+	}
+	picked := make([]PickedFile, 0, len(files))
+	for _, file := range files {
 		picked = append(picked, PickedFile{
 			ID:   file.ID,
 			Name: file.Name,
@@ -67,13 +61,6 @@ func (s *FileService) pickFiles(dialog func() ([]string, error)) ([]PickedFile, 
 		})
 	}
 	return picked, nil
-}
-
-// wailsDialogCancelled 判断 Wails 文件对话框返回的错误是否表示用户取消。
-// Wails v3.1.0 的 Windows 实现返回内部 cfd.ErrorCancelled（"cancelled by user"），
-// macOS 则返回空选择；cfd 是 Wails 内部包，无法 errors.Is，只能按错误文本判断。
-func wailsDialogCancelled(err error) bool {
-	return err != nil && err.Error() == "cancelled by user"
 }
 
 // DownloadStart is returned after the save dialog confirmed a path and the
@@ -95,21 +82,15 @@ func (s *FileService) StartDownload(rawURL, name string) (DownloadStart, error) 
 		suggested = "download"
 	}
 	return s.startDownload(rawURL, func() (string, error) {
-		return s.app.Dialog.SaveFile().SetFilename(suggested).PromptForSingleSelection()
+		return s.dialogs.Download(suggested)
 	})
 }
 
 // startDownload 确认保存路径后启动后台下载；dialog 由调用方提供，测试无需打开原生对话框。
 func (s *FileService) startDownload(rawURL string, dialog func() (string, error)) (DownloadStart, error) {
-	path, err := dialog()
-	if err != nil {
-		if wailsDialogCancelled(err) {
-			return DownloadStart{}, nil
-		}
-		return DownloadStart{}, fmt.Errorf("打开保存对话框失败：%w", err)
-	}
-	if path == "" {
-		return DownloadStart{}, nil
+	path, err := filedialog.Save(dialog)
+	if err != nil || path == "" {
+		return DownloadStart{}, err
 	}
 	taskID, err := s.downloads.Start(rawURL, path)
 	if err != nil {
@@ -173,6 +154,8 @@ func (s *FileService) ClearFileCache() (int64, error) {
 
 // DownloadEvent is the payload of the chat:download Wails event.
 type DownloadEvent struct {
+	Sequence uint64 `json:"sequence"`
+	Name     string `json:"name"`
 	URL      string `json:"url"`
 	TaskID   string `json:"taskId"`
 	State    string `json:"state"`
@@ -185,6 +168,8 @@ type DownloadEvent struct {
 // NewDownloadEvent converts a usecase snapshot into the event payload.
 func NewDownloadEvent(download chatfile.Download) DownloadEvent {
 	return DownloadEvent{
+		Sequence: download.Sequence,
+		Name:     download.Name,
 		URL:      download.URL,
 		TaskID:   download.TaskID,
 		State:    string(download.State),
@@ -193,6 +178,16 @@ func NewDownloadEvent(download chatfile.Download) DownloadEvent {
 		Path:     download.Path,
 		Message:  download.Message,
 	}
+}
+
+// ListDownloads 在 WebView 重载后恢复本进程的下载状态。
+func (s *FileService) ListDownloads() []DownloadEvent {
+	downloads := s.downloads.Snapshot()
+	events := make([]DownloadEvent, len(downloads))
+	for i, download := range downloads {
+		events[i] = NewDownloadEvent(download)
+	}
+	return events
 }
 
 func fileErrorMessage(err error) error {

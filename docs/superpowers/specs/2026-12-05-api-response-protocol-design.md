@@ -66,7 +66,6 @@ Wails 窗口通过回环地址访问本机服务，浏览器使用当前页面�
 | `subscription_not_found` | 404 | 订阅 ID 不存在 |
 | `subscription_upstream_error` | 502 | 官方采集接口请求失败 |
 | `subscription_invalid_page` | 422 | 资源信息无效或没有可用的 bfzym3u8 播放列表 |
-| `subscription_save_failed` | 500 | Wails 原生保存写文件失败 |
 | `internal_error` | 500 | 未分类的内部错误，不透传原始 err.Error() |
 | `forbidden_origin` | 403 | Origin 不在可信来源内 |
 | `forbidden_host` | 403 | Host 不是本机地址或 IP 字面量 |
