@@ -43,20 +43,6 @@ func NewStore(path string) *Store {
 	return store
 }
 
-// List returns copies of every subscription in display order.
-func (s *Store) List() ([]model.Subscription, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.refreshLocked(); err != nil {
-		return nil, err
-	}
-	out := make([]model.Subscription, len(s.subs))
-	for i, sub := range s.subs {
-		out[i] = clone(sub)
-	}
-	return out, nil
-}
-
 func (s *Store) Summaries() ([]model.Summary, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -102,19 +88,16 @@ func (s *Store) Put(sub model.Subscription) error {
 		return err
 	}
 
-	next := make([]model.Subscription, len(s.subs))
-	copy(next, s.subs)
-	replaced := false
-	for i := range next {
-		if next[i].ID == sub.ID {
+	for i := range s.subs {
+		if s.subs[i].ID == sub.ID {
+			next := slices.Clone(s.subs)
 			next[i] = clone(sub)
-			replaced = true
-			break
+			return s.commitLocked(next)
 		}
 	}
-	if !replaced {
-		next = append([]model.Subscription{clone(sub)}, next...)
-	}
+	next := make([]model.Subscription, len(s.subs)+1)
+	next[0] = clone(sub)
+	copy(next[1:], s.subs)
 	return s.commitLocked(next)
 }
 
@@ -233,30 +216,7 @@ func (s *Store) load() {
 		return
 	}
 	defer unlock()
-	info, err := os.Stat(s.path)
-	if errors.Is(err, os.ErrNotExist) {
-		return
-	}
-	if err != nil {
-		s.err = fmt.Errorf("read subscriptions: %w", err)
-		return
-	}
-	data, err := os.ReadFile(s.path)
-	if errors.Is(err, os.ErrNotExist) {
-		return
-	}
-	if err != nil {
-		s.err = fmt.Errorf("read subscriptions: %w", err)
-		return
-	}
-	subs, err := decodeSubscriptions(data)
-	if err != nil {
-		s.err = err
-		return
-	}
-	s.subs = subs
-	s.raw = data
-	s.fileInfo = info
+	s.err = s.refreshLocked()
 }
 
 func decodeSubscriptions(data []byte) ([]model.Subscription, error) {
@@ -306,7 +266,7 @@ func (s *Store) refreshLocked() error {
 	if err != nil {
 		return fmt.Errorf("read subscriptions: %w", err)
 	}
-	if bytes.Equal(data, s.raw) {
+	if s.raw != nil && bytes.Equal(data, s.raw) {
 		s.fileInfo = info
 		return nil
 	}

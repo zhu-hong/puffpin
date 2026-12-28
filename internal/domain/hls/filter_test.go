@@ -8,6 +8,28 @@ import (
 	"testing"
 )
 
+func TestFilterConsecutiveDiscontinuities(t *testing.T) {
+	const marker = "#EXT-X-DISCONTINUITY\n"
+	const clip = "#EXTINF:1,\nclip.ts\n"
+	const ad = "#EXTINF:1,\nadjump.ts\n"
+	const tag = "#EXT-X-VERSION:3\n"
+	raw := "#EXTM3U\n" + marker + ad + marker + tag + marker + clip + marker + marker + clip + marker + ad + marker
+	m, err := ParseMedia(raw, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, report := Filter(m, FilterOptions{Keywords: []string{"adjump"}})
+	want := "#EXTM3U\n" + tag + clip + marker + marker + clip
+	if report.Dropped != 2 || got.String() != want {
+		t.Fatalf("过滤结果：%+v\n%s", report, got)
+	}
+	clean, _ := Filter(m, FilterOptions{})
+	clean.Items[0].Tag = "修改副本"
+	if m.String() != raw {
+		t.Fatal("过滤结果与输入共用了标签切片")
+	}
+}
+
 func TestFilterRealPlaylist(t *testing.T) {
 	raw, err := os.ReadFile("testdata/real_playlist.m3u8")
 	if err != nil {

@@ -7,5 +7,17 @@ export function appendCapped<T>(
 	item: T,
 	limit: number,
 ): T[] {
-	return [...list, item].slice(-limit)
+	const start = limit > 0 ? Math.max(0, list.length + 1 - limit) : 0
+	const next = list.slice(start)
+	next.push(item)
+	return next
+}
+
+// 和服务端一样按 Unicode 码点计数；只判断是否超限时数到上限后一位即可。
+export function countChars(text: string, stopAt = Infinity): number {
+	let count = 0
+	for (let i = 0; i < text.length && count < stopAt; count++) {
+		i += (text.codePointAt(i) ?? 0) > 0xffff ? 2 : 1
+	}
+	return count
 }

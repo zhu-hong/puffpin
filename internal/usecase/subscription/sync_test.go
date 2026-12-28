@@ -68,13 +68,13 @@ func TestSkipPendingAcrossRestarts(t *testing.T) {
 	if err := svc.SyncPending(ctx, false); err != nil || len(src.calls) != 2 {
 		t.Fatalf("重启后重复检查：%v %v", src.calls, err)
 	}
-	list, err := store.List()
-	if err != nil || len(list) != 2 {
+	list, err := store.Summaries()
+	if err != nil || len(list) != 2 || list[1].ID != 1 || !list[0].Resource.UpdatedAt.Equal(b.Resource.UpdatedAt) {
 		t.Fatal(err, list)
 	}
-	got := list[1]
-	if got.ID != 1 || got.Resource.Cover != "https://img.example/1" || !got.Resource.UpdatedAt.Equal(local.Add(time.Hour)) || !got.SyncedAt.Equal(local) || got.Episodes[0].Name != "旧集" || !list[0].Resource.UpdatedAt.Equal(b.Resource.UpdatedAt) {
-		t.Fatal(list)
+	got, ok, err := store.Get(1)
+	if err != nil || !ok || got.Resource.Cover != "https://img.example/1" || !got.Resource.UpdatedAt.Equal(local.Add(time.Hour)) || !got.SyncedAt.Equal(local) || got.Episodes[0].Name != "旧集" {
+		t.Fatal(err, got)
 	}
 	src.fail = true
 	if _, err := svc.Refresh(ctx, 1); !errors.Is(err, subscription.ErrUpstream) {
@@ -90,9 +90,13 @@ func TestSkipPendingAcrossRestarts(t *testing.T) {
 	if err := svc.SyncPending(ctx, true); err != nil {
 		t.Fatal(err)
 	}
-	list, err = store.List()
-	if err != nil || len(list) != 1 || list[0].Resource.UpdatedAt.After(list[0].SyncedAt) || list[0].Resource.Name != "新标题" || list[0].Episodes[0].Name != "正片" {
+	list, err = store.Summaries()
+	if err != nil || len(list) != 1 || list[0].ID != 1 {
 		t.Fatal(err, list)
+	}
+	got, ok, err = store.Get(1)
+	if err != nil || !ok || got.Resource.UpdatedAt.After(got.SyncedAt) || got.Resource.Name != "新标题" || got.Episodes[0].Name != "正片" {
+		t.Fatal(err, got)
 	}
 	if err := svc.SyncPending(ctx, true); err != nil || len(src.calls) != 6 {
 		t.Fatal(err, src.calls)

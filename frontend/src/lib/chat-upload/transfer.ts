@@ -1,4 +1,4 @@
-import { patchUploadTask, useChatFileStore } from '../chat-file-store'
+import { type UploadTask, useChatFileStore } from '../chat-file-store'
 import { type FileChunks, HASH_SAMPLE_BLOCK_SIZE } from '../chat-hash-plan'
 import { ApiError, putUploadBlob, request } from '../http'
 
@@ -35,14 +35,8 @@ export function getTask(id: string) {
 	return useChatFileStore.getState().uploads.find((task) => task.id === id)
 }
 
-export function patchTask(
-	id: string,
-	patch: Parameters<typeof patchUploadTask>[1],
-) {
-	if (!getTask(id)) {
-		return
-	}
-	patchUploadTask(id, patch)
+export function patchTask(id: string, patch: Partial<UploadTask>) {
+	useChatFileStore.getState().patchUpload(id, patch)
 }
 
 // createProgressReporter 把高频进度回调压到每 100ms 一次，并保留最后一次的

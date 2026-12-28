@@ -3,7 +3,6 @@ import type { ChatMember, ChatMessage } from '../../lib/chat'
 import {
 	buildTimeline,
 	countAfterEntry,
-	countChars,
 	FOLD_TEXT_CHARS,
 	formatDivider,
 	GROUP_GAP_MS,
@@ -102,13 +101,6 @@ describe('formatDivider', () => {
 		expect(formatDivider(new Date(2026, 11, 12, 9, 5).getTime(), now)).toBe(
 			'12月12日 09:05',
 		)
-	})
-})
-
-describe('countChars', () => {
-	it('按 code point 数字数', () => {
-		expect(countChars('你好')).toBe(2)
-		expect(countChars('😀')).toBe(1)
 	})
 })
 

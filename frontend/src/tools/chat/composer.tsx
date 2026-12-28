@@ -19,6 +19,7 @@ import { Progress } from '@/components/ui/progress'
 import { Scroller } from '@/components/ui/scroller'
 import { formatBytes } from '@/lib/bytes'
 import { CHAT_TEXT_LIMIT, type ChatError, type ChatState } from '@/lib/chat'
+import { countChars } from '@/lib/chat-buffer'
 import { useChatFileStore } from '@/lib/chat-file-store'
 import { restartChat, sendChatMessage } from '@/lib/chat-session'
 import {
@@ -29,7 +30,6 @@ import {
 } from '@/lib/chat-upload'
 import { FileTag } from './file-badge'
 import { fileExtensionTag, fileKind } from './file-kind'
-import { countChars } from './messages'
 import { SignalBand } from './signal-band'
 
 // 离上限还有一段距离时不打扰，接近了才显示计数。

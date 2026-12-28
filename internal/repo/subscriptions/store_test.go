@@ -27,6 +27,21 @@ func newTestStore(t *testing.T) (*subscriptions.Store, string) {
 func testSubscription(id int, name string, created time.Time, episodes ...bfzy.Episode) model.Subscription {
 	return model.Subscription{ID: id, Resource: model.Resource{Name: name, Cover: "https://img.example/p.jpg", UpdatedAt: created}, SyncedAt: created.Add(time.Minute), Episodes: episodes}
 }
+
+func TestEmptyFileBlocksWrites(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "subscriptions.json")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store := subscriptions.NewStore(path)
+	if _, err := store.Summaries(); err == nil {
+		t.Fatal("空文件不应当作缺失文件")
+	}
+	if err := store.Put(model.Subscription{ID: 1}); err == nil {
+		t.Fatal("不能覆盖损坏的订阅文件")
+	}
+}
+
 func TestStorePersistsAcrossInstances(t *testing.T) {
 	store, path := newTestStore(t)
 	first := testSubscription(1, "某剧", time.Now(), bfzy.Episode{Name: "第一集", URL: "https://cdn/1.m3u8"})

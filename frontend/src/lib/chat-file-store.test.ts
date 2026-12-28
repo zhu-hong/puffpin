@@ -19,6 +19,31 @@ describe('useChatFileStore', () => {
 		useChatFileStore.setState({ uploads: [], downloads: {} })
 	})
 
+	it('移除任务后到达的进度不触发更新', () => {
+		const store = useChatFileStore.getState()
+		store.addUpload(uploadTask('a'))
+		store.removeUpload('a')
+		const before = useChatFileStore.getState()
+		store.patchUpload('a', { loaded: 10 })
+		expect(useChatFileStore.getState()).toBe(before)
+	})
+
+	it('只淘汰最早结束的下载，不移除进行中的任务', () => {
+		const { setDownload } = useChatFileStore.getState()
+		setDownload('active', { state: 'downloading' })
+		for (let sequence = 21; sequence >= 1; sequence--) {
+			setDownload(String(sequence), {
+				state: sequence % 2 ? 'done' : 'failed',
+				sequence,
+			})
+		}
+		const { downloads } = useChatFileStore.getState()
+		expect(downloads.active.state).toBe('downloading')
+		expect(downloads['1']).toBeUndefined()
+		expect(downloads['2'].state).toBe('failed')
+		expect(Object.keys(downloads)).toHaveLength(21)
+	})
+
 	it('patchUpload 只替换目标任务，其它任务保持引用不变', () => {
 		const first = uploadTask('a')
 		const second = uploadTask('b')

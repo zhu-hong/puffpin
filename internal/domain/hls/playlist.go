@@ -5,7 +5,6 @@ package hls
 
 import (
 	"errors"
-	"fmt"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -131,7 +130,8 @@ func ParseMedia(text string, base *url.URL) (*Media, error) {
 		return nil, ErrNotPlaylist
 	}
 
-	m := &Media{Base: base}
+	m := &Media{Base: base, Items: make([]Item, 0, len(lines)/2)}
+	hasSegment := false
 	var pending *Segment
 	for _, line := range lines {
 		switch {
@@ -149,11 +149,12 @@ func ParseMedia(text string, base *url.URL) (*Media, error) {
 			}
 			pending.URI = resolve(base, line)
 			m.Items = append(m.Items, Item{Segment: pending})
+			hasSegment = true
 			pending = nil
 		}
 	}
 
-	if countSegments(m.Items) == 0 {
+	if !hasSegment {
 		return nil, ErrNotPlaylist
 	}
 	return m, nil
@@ -161,35 +162,41 @@ func ParseMedia(text string, base *url.URL) (*Media, error) {
 
 // String renders the playlist back to m3u8 text.
 func (m *Media) String() string {
-	lines := make([]string, 0, len(m.Items)+1)
-	for _, it := range m.Items {
-		if it.Segment != nil {
-			lines = append(lines, fmt.Sprintf("#EXTINF:%s,", formatDuration(it.Segment.Duration)))
-			lines = append(lines, it.Segment.URI)
-			continue
+	var out strings.Builder
+	// 预留标签、地址和常见时长的空间，避免长列表反复扩容。
+	size := len(m.Items)
+	for _, item := range m.Items {
+		if item.Segment != nil {
+			size += len(item.Segment.URI) + len("#EXTINF:0.000,\n")
+		} else {
+			size += len(item.Tag)
 		}
-		lines = append(lines, it.Tag)
+	}
+	out.Grow(size)
+	var duration [32]byte
+	for _, it := range m.Items {
+		if seg := it.Segment; seg != nil {
+			out.WriteString("#EXTINF:")
+			out.Write(strconv.AppendFloat(duration[:0], seg.Duration, 'f', -1, 64))
+			out.WriteString(",\n")
+			out.WriteString(seg.URI)
+		} else {
+			out.WriteString(it.Tag)
+		}
+		out.WriteByte('\n')
 	}
 	if m.EndList {
-		lines = append(lines, "#EXT-X-ENDLIST")
+		out.WriteString("#EXT-X-ENDLIST\n")
+	} else if out.Len() == 0 {
+		return "\n"
 	}
-	return strings.Join(lines, "\n") + "\n"
-}
-
-func countSegments(items []Item) int {
-	n := 0
-	for _, it := range items {
-		if it.Segment != nil {
-			n++
-		}
-	}
-	return n
+	return out.String()
 }
 
 // splitLines drops blank lines, the CR of CRLF, and surrounding whitespace.
 func splitLines(text string) []string {
 	raw := strings.Split(text, "\n")
-	lines := make([]string, 0, len(raw))
+	lines := raw[:0]
 	for _, line := range raw {
 		line = strings.TrimSpace(line)
 		if line == "" {
@@ -237,8 +244,4 @@ func parseDuration(line string) float64 {
 		return 0
 	}
 	return d
-}
-
-func formatDuration(d float64) string {
-	return strconv.FormatFloat(d, 'f', -1, 64)
 }

@@ -230,9 +230,10 @@ func (s *Service) filter(ctx context.Context, rawURL string) ([]byte, hls.Report
 		if err != nil {
 			return nil, hls.Report{}, fmt.Errorf("%w: %v", ErrUpstream, err)
 		}
+		text = string(body)
 	}
 
-	media, err := hls.ParseMedia(string(body), final)
+	media, err := hls.ParseMedia(text, final)
 	if err != nil {
 		return nil, hls.Report{}, fmt.Errorf("%w: %v", ErrInvalidPlaylist, err)
 	}

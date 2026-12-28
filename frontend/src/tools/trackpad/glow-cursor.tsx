@@ -1108,22 +1108,16 @@ const GlowCursor = ({
 			step(s, dt)
 			render(s)
 
-			const quiet = now - state.active > s.linger * 1200 + 900
-			let resting = true
-			for (const pointer of state.pointers.values()) {
-				if (Math.hypot(pointer.emitter.vx, pointer.emitter.vy) >= 1) {
-					resting = false
-					break
+			let canSleep = now - state.active > s.linger * 1200 + 900
+			if (canSleep) {
+				for (const { ended, emitter } of state.pointers.values()) {
+					if (ended || Math.hypot(emitter.vx, emitter.vy) >= 1) {
+						canSleep = false
+						break
+					}
 				}
 			}
-			let ending = false
-			for (const pointer of state.pointers.values()) {
-				if (pointer.ended) {
-					ending = true
-					break
-				}
-			}
-			if (quiet && resting && !ending) {
+			if (canSleep) {
 				clearTargets()
 				blank()
 				last = 0

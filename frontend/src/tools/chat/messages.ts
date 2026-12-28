@@ -1,4 +1,5 @@
 import type { ChatMember, ChatMessage } from '@/lib/chat'
+import { countChars } from '@/lib/chat-buffer'
 
 // 相邻消息的合组窗口。超过这个间隔就断开分组。
 export const GROUP_GAP_MS = 5 * 60 * 1000
@@ -56,15 +57,13 @@ export function formatDivider(ts: number, now: number = Date.now()): string {
 	return `${date.getMonth() + 1}月${date.getDate()}日 ${clock}`
 }
 
-// countChars 按 code point 数，和服务端 utf8.RuneCountInString 对齐。
-export function countChars(text: string): number {
-	return Array.from(text).length
-}
-
 export const FOLD_TEXT_CHARS = 72
 
 export function shouldFoldText(text: string): boolean {
-	return countChars(text) > FOLD_TEXT_CHARS
+	return (
+		text.length > FOLD_TEXT_CHARS &&
+		countChars(text, FOLD_TEXT_CHARS + 1) > FOLD_TEXT_CHARS
+	)
 }
 
 // countAfterEntry 数 anchor 之后新增的条目；anchor 被容量截掉时按当前全部算。

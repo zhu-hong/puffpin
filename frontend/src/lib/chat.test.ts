@@ -136,6 +136,8 @@ describe('chat 状态机', () => {
 			fileId: 'abc',
 		})
 		expect(chat.sendFile('')).toBe(false)
+		expect(chat.send('😀'.repeat(2000))).toBe(true)
+		expect(chat.send('😀'.repeat(2001))).toBe(false)
 	})
 
 	it('断开后按 1s 起翻倍退避重连，welcome 后重置', () => {

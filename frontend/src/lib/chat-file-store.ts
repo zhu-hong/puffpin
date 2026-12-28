@@ -46,11 +46,13 @@ export const useChatFileStore = create<ChatFileStore>((set) => ({
 	downloads: {},
 	addUpload: (task) => set((state) => ({ uploads: [...state.uploads, task] })),
 	patchUpload: (id, patch) =>
-		set((state) => ({
-			uploads: state.uploads.map((task) =>
-				task.id === id ? { ...task, ...patch } : task,
-			),
-		})),
+		set((state) => {
+			const index = state.uploads.findIndex((task) => task.id === id)
+			if (index === -1) return state
+			const uploads = state.uploads.slice()
+			uploads[index] = { ...uploads[index], ...patch }
+			return { uploads }
+		}),
 	removeUpload: (id) =>
 		set((state) => ({
 			uploads: state.uploads.filter((task) => task.id !== id),
@@ -69,16 +71,20 @@ export const useChatFileStore = create<ChatFileStore>((set) => ({
 			}
 			const downloads = { ...state.downloads, [url]: { ...current, ...patch } }
 			if (patch.state === 'done' || patch.state === 'failed') {
-				const recent = Object.keys(downloads).filter((key) => {
+				let count = 0
+				let oldest: string | undefined
+				for (const key in downloads) {
 					const task = downloads[key]
-					return task.state === 'done' || task.state === 'failed'
-				})
-				if (recent.length > 20) {
-					const oldest = recent.reduce((a, b) =>
-						(downloads[a].sequence ?? 0) < (downloads[b].sequence ?? 0) ? a : b,
-					)
-					delete downloads[oldest]
+					if (task.state !== 'done' && task.state !== 'failed') continue
+					count++
+					if (
+						oldest === undefined ||
+						(task.sequence ?? 0) <= (downloads[oldest].sequence ?? 0)
+					) {
+						oldest = key
+					}
 				}
+				if (count > 20 && oldest !== undefined) delete downloads[oldest]
 			}
 			return { downloads }
 		}),
@@ -86,10 +92,6 @@ export const useChatFileStore = create<ChatFileStore>((set) => ({
 
 export function addUploadTask(task: UploadTask): void {
 	useChatFileStore.getState().addUpload(task)
-}
-
-export function patchUploadTask(id: string, patch: Partial<UploadTask>): void {
-	useChatFileStore.getState().patchUpload(id, patch)
 }
 
 export function removeUploadTask(id: string): void {

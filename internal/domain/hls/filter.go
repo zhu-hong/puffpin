@@ -3,6 +3,7 @@ package hls
 import (
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -48,7 +49,7 @@ func Filter(m *Media, opts FilterOptions) (*Media, Report) {
 		}
 	}
 
-	dropped := make([]bool, len(m.Items))
+	var dropped []bool
 	var report Report
 	for i, item := range m.Items {
 		if item.Segment == nil {
@@ -57,6 +58,9 @@ func Filter(m *Media, opts FilterOptions) (*Media, Report) {
 		report.Segments++
 		report.SourceDuration += item.Segment.Duration
 		if isAdSegment(item.Segment.URI, playlistDir, keywords) {
+			if dropped == nil {
+				dropped = make([]bool, len(m.Items))
+			}
 			dropped[i] = true
 			report.Dropped++
 		} else {
@@ -65,41 +69,44 @@ func Filter(m *Media, opts FilterOptions) (*Media, Report) {
 	}
 	report.Kept = report.Segments - report.Dropped
 
-	if report.Segments > 0 && report.Dropped*2 > report.Segments {
-		kept := &Media{
-			Items:   append([]Item(nil), m.Items...),
-			EndList: m.EndList,
-			Base:    m.Base,
-		}
+	if report.Dropped*2 > report.Segments {
 		report.Dropped = 0
 		report.Kept = report.Segments
 		report.KeptDuration = report.SourceDuration
-		report.Warnings = append(report.Warnings, WarningRuleMismatch)
-		return kept, report
+		report.Warnings = []string{WarningRuleMismatch}
 	}
 
-	items := make([]Item, 0, len(m.Items))
+	kept := *m
+	if report.Dropped == 0 {
+		kept.Items = slices.Clone(m.Items)
+		return &kept, report
+	}
+
+	// 每段标签只看前后两个片段，避免连续断点反复查找同一个邻居。
+	kept.Items = make([]Item, 0, len(m.Items)-report.Dropped)
+	start := 0
+	previousAd := false
 	for i, item := range m.Items {
-		switch {
-		case item.Segment != nil && !dropped[i]:
-			items = append(items, item)
-		case item.Segment != nil:
-			// Ad segment: drop it together with its EXTINF.
-		case item.Tag == "#EXT-X-DISCONTINUITY" && discontinuityTouchesAd(m.Items, dropped, i):
-			// The marker only existed to reset timestamps around the ad block.
-		default:
-			items = append(items, item)
+		if item.Segment == nil {
+			continue
 		}
+		kept.Items = appendTags(kept.Items, m.Items[start:i], previousAd || dropped[i])
+		if !dropped[i] {
+			kept.Items = append(kept.Items, item)
+		}
+		start, previousAd = i+1, dropped[i]
 	}
-
-	return &Media{Items: items, EndList: m.EndList, Base: m.Base}, report
+	kept.Items = appendTags(kept.Items, m.Items[start:], previousAd)
+	return &kept, report
 }
 
 func isAdSegment(uri, playlistDir string, keywords []string) bool {
-	lower := strings.ToLower(uri)
-	for _, keyword := range keywords {
-		if strings.Contains(lower, keyword) {
-			return true
+	if len(keywords) > 0 {
+		lower := strings.ToLower(uri)
+		for _, keyword := range keywords {
+			if strings.Contains(lower, keyword) {
+				return true
+			}
 		}
 	}
 	if playlistDir == "" {
@@ -112,21 +119,11 @@ func isAdSegment(uri, playlistDir string, keywords []string) bool {
 	return path.Dir(parsed.Path) != playlistDir
 }
 
-// discontinuityTouchesAd reports whether the nearest segment before or after
-// the marker at index was dropped.
-func discontinuityTouchesAd(items []Item, dropped []bool, index int) bool {
-	for i := index - 1; i >= 0; i-- {
-		if items[i].Segment != nil {
-			if dropped[i] {
-				return true
-			}
-			break
+func appendTags(dst, tags []Item, touchesAd bool) []Item {
+	for _, tag := range tags {
+		if !touchesAd || tag.Tag != "#EXT-X-DISCONTINUITY" {
+			dst = append(dst, tag)
 		}
 	}
-	for i := index + 1; i < len(items); i++ {
-		if items[i].Segment != nil {
-			return dropped[i]
-		}
-	}
-	return false
+	return dst
 }

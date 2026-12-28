@@ -1,4 +1,5 @@
 import { API_BASE } from '@/config/app'
+import { countChars } from '@/lib/chat-buffer'
 import { getUser } from '@/lib/user'
 
 export const CHAT_TEXT_LIMIT = 2000
@@ -243,12 +244,17 @@ export function createChat(options: ChatOptions): ChatHandle {
 
 	const send = (text: string): boolean => {
 		const trimmed = text.trim()
-		if (trimmed === '' || [...trimmed].length > CHAT_TEXT_LIMIT) {
+		if (trimmed === '') {
 			return false
 		}
 		if (!socket || socket.readyState !== WebSocket.OPEN) {
 			return false
 		}
+		if (
+			trimmed.length > CHAT_TEXT_LIMIT &&
+			countChars(trimmed, CHAT_TEXT_LIMIT + 1) > CHAT_TEXT_LIMIT
+		)
+			return false
 		try {
 			socket.send(
 				JSON.stringify({ type: 'message', kind: 'text', text: trimmed }),
