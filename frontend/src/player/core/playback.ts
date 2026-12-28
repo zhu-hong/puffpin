@@ -1,8 +1,8 @@
+import { writeSavedEpisode } from '../../lib/playback-resume'
 import { mustQuery } from '../shared/dom'
 import { releasePlayerControls } from '../ui/controls'
 import { hideNotice, isNoticeError, showError } from '../ui/notice'
 import { HLS_MIME, mediaTypeFor } from './playlist'
-import { writeSavedEpisode } from './resume'
 
 interface SourceConfig {
 	src: string

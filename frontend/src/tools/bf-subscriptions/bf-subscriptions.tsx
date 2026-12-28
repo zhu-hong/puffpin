@@ -57,6 +57,7 @@ import { isWails } from '@/lib/platform'
 import { play as openPlayer } from '@/lib/player'
 import { formatRelativeTime, useRelativeTimeClock } from '@/lib/relative-time'
 import {
+	clearSubscriptionSavedEpisode,
 	playlistUrl,
 	type Subscription,
 	subscriptionsPath,
@@ -435,6 +436,7 @@ export function BfSubscriptions() {
 		setDeletingBusy(true)
 		try {
 			await deleteSubscription(deleting.id)
+			clearSubscriptionSavedEpisode(deleting.id)
 			setDeleting(null)
 			await mutate()
 		} catch (cause) {

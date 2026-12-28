@@ -50,3 +50,12 @@ export function writeSavedEpisode(
 		console.warn('保存播放位置失败', error)
 	}
 }
+
+/** 清除某个播放列表的续播记录。 */
+export function clearSavedEpisode(playlistURL: string): void {
+	try {
+		localStorage.removeItem(LAST_EPISODE_PREFIX + playlistURL)
+	} catch (error) {
+		console.warn('清除播放位置失败', error)
+	}
+}

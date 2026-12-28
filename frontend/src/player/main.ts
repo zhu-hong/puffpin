@@ -2,6 +2,7 @@ import './shared/zh-cn'
 import '@videojs/html/video/player'
 import '@videojs/html/video/neutral-skin'
 import '@videojs/html/media/hlsjs-video'
+import { readSavedEpisode, writeSavedEpisode } from '../lib/playback-resume'
 import { describePlaybackError, type PlaybackError } from './core/errors'
 import {
 	clearMediaSwitchWindow,
@@ -12,7 +13,6 @@ import {
 	video,
 } from './core/playback'
 import { type Episode, resolveSource } from './core/playlist'
-import { readSavedEpisode, writeSavedEpisode } from './core/resume'
 import { loadSubscriptions } from './data/subscriptions'
 import { clearEpisodeMenu, mountEpisodeMenu } from './menus/episode-menu'
 import { mountSourceMenu, type SourceMenuHandle } from './menus/source-menu'
