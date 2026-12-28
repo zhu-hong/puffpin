@@ -310,7 +310,7 @@ function SubscriptionRow({
 	)
 }
 
-function IptvRow({
+function IptvButton({
 	playing,
 	disabled,
 	onPlay,
@@ -320,35 +320,24 @@ function IptvRow({
 	onPlay: () => void
 }) {
 	return (
-		<Card size="sm" role="group" aria-label="IPTV">
-			<CardContent className="@container flex items-start gap-4">
-				<div className="flex h-24 w-16 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-					<Tv aria-hidden="true" />
-				</div>
-				<div className="flex min-w-0 flex-1 flex-col justify-center gap-2 self-stretch @md:flex-row @md:items-center @md:gap-4">
-					<div className="flex min-w-0 flex-1 flex-col gap-1.5">
-						<span className="line-clamp-2 min-w-0 text-base font-semibold leading-snug wrap-anywhere">
-							IPTV
-						</span>
-					</div>
-					<div className="flex items-center gap-2">
-						<Button
-							variant="ghost"
-							className="min-w-20 bg-primary/10 text-link hover:bg-primary/20 hover:text-link"
-							disabled={disabled}
-							onClick={onPlay}
-						>
-							{playing ? (
-								<Loader2 data-icon="inline-start" className="animate-spin" />
-							) : (
-								<Play data-icon="inline-start" fill="currentColor" />
-							)}
-							播放
-						</Button>
-					</div>
-				</div>
-			</CardContent>
-		</Card>
+		<Button
+			type="button"
+			size="lg"
+			aria-label={playing ? '正在打开 IPTV' : '播放 IPTV'}
+			className="fixed right-4 bottom-4 z-20 gap-2 rounded-full px-4 shadow-lg md:right-8 md:bottom-8"
+			disabled={disabled}
+			onClick={onPlay}
+		>
+			{playing ? (
+				<Loader2
+					aria-hidden="true"
+					className="animate-spin motion-reduce:animate-none"
+				/>
+			) : (
+				<Tv aria-hidden="true" />
+			)}
+			IPTV
+		</Button>
 	)
 }
 
@@ -680,7 +669,7 @@ export function BfSubscriptions() {
 					</p>
 				) : null}
 
-				<IptvRow
+				<IptvButton
 					playing={playingKey === 'iptv'}
 					disabled={playingKey !== null}
 					onPlay={() => void playIptv()}
