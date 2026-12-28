@@ -1,4 +1,4 @@
-# 局域网聊天：传输层设计
+# 传纸条：连接与消息协议
 
 状态：已实施（2026-12-09）
 
@@ -9,7 +9,7 @@
 ## 目标
 
 - 多人通过同一个 WebSocket 房间实时收发文本和文件消息。
-- 前端连接模块负责建连、断线重连、收发回调和状态回调；聊天页与右下角连接状态点共用这份状态。
+- 前端连接模块负责建连、断线重连和消息收发。泡芙和「传纸条」输入区共用同一份连接状态。
 - 后端把 `coder/websocket` 提为直接依赖；前端只新增 `nanoid`，因为局域网 `http://` 不是安全上下文，`crypto.randomUUID` 不存在。
 - 服务端收到消息就广播，不留任何副本：不落盘、不缓存、不回放。重启、重连、断线期间的消息都看不到；客户端仅在本次运行保留最近 200 条。
 
@@ -97,12 +97,12 @@ WebSocket 使用 `coder/websocket`，具体版本以 `go.mod` 为准；前端身
 
 ### 前端连接模块
 
-连接由应用入口启动，独立于当前路由。状态点和聊天页读取同一份状态：
+应用启动时建立连接，切换工具不影响收发。
 
 - `frontend/src/lib/chat.ts`：`createChat` 工厂，一条连接的全部状态机。
 - `frontend/src/lib/chat-session.ts`：应用级单例，`startChat()` 在 `main.tsx` 启动时调用一次，和当前路由无关；对外提供 `sendChatMessage`、`sendChatFile`、`startChat`、`restartChat`。
-- `frontend/src/lib/chat-store.ts`：zustand store，保存 `state`、`error` 和 `entries`，状态点和聊天页共读这一份。
-- `frontend/src/components/layout/chat-status.tsx`：右下角状态点，挂在 `AppShell` 里。
+- `frontend/src/lib/chat-store.ts`：保存连接状态 `state`、错误 `error` 和消息 `entries`。
+- `frontend/src/components/layout/app-logo.tsx`：泡芙按钮的无障碍描述包含当前连接状态。
 
 连接参数和返回句柄见 [`ChatOptions` 与 `ChatHandle`](../../../frontend/src/lib/chat.ts)。
 
@@ -115,16 +115,9 @@ WebSocket 使用 `coder/websocket`，具体版本以 `go.mod` 为准；前端身
 - 错误不弹 toast：连接异常全部经 `onState` 交给调用方，预期的底层异常（存储不可写、帧解析失败、发送失败）用 `console.warn` 带原始错误记录，模块本身不带交互。
 - 组件卸载式关闭：`close()` 主动断开、取消重连定时器、状态置 `closed`，不再重连。
 
-### 右下角状态点
+### 连接状态
 
-右下角的圆点用颜色表示连接状态，重连时有脉冲动效。开启减少动态效果后只保留颜色变化：
-
-- 已连接：绿色（`--status-online`）。
-- 连接中：灰色（`--muted-foreground`）。
-- 重连中：警告色（`--status-warning`），整个退避重试期间保持这个颜色，不会在连接中/重连中之间闪。
-- 已断开：危险色（`--destructive`）。
-
-状态点只反映自己的连接状态，不显示其他人的在线情况。
+泡芙的表情反映本机连接状态，不显示其他人的在线情况。连接中、重连中或发生错误时，「传纸条」在输入区上方显示具体状态。连接关闭后，可在这里点击「重新连接」。收到 `welcome` 后，泡芙恢复正常表情。
 
 ### 页面边界
 

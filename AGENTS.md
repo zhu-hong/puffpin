@@ -72,7 +72,7 @@ wails3 dev                      # 开发窗口 bin/puffpin.dev.app，Vite 端口
 - 颜色、阴影、字体只从 `frontend/src/index.css` 的 CSS 变量来。业务组件用语义类（`bg-background`、`text-muted-foreground`、`border-border`、`bg-primary`），不写 `#hex`、`rgb()`、`bg-blue-500`。`ui/` 下的 shadcn 原语保持上游写法，不为了 token 化去改。
 - 缺样式值先找已有 token；确实要新值就加变量：颜色加在 `:root` 和 `.dark`，再在 `@theme inline` 注册成 Tailwind 类；阴影加在 `@theme` 的 `--shadow-*`，共用 `--shadow-color`。别在业务组件里写任意颜色值，布局尺寸除外。
 - 扩展主题只在 `html[data-accent="…"]` 里覆盖主色相关变量（`--primary`、`--primary-foreground`、`--ring`、`--sidebar-primary`、`--chart-1`），背景、卡面、边框继续共用；亮暗仍由 `.dark` 控制，不复制整套调色板，也不在业务组件里加 `dark:` 颜色覆盖。
-- 统一使用默认间距，不提供紧凑模式。尺寸、间距和字号用 spacing、text-* 工具类，别写死像素或字号。工具从侧栏切换，不设全局搜索。附件只在同频消息中展示，图片预览统一用现有 `react-photo-view`。
+- 统一使用默认间距，不提供紧凑模式。尺寸、间距和字号用 spacing、text-* 工具类，别写死像素或字号。工具从侧栏切换，不设全局搜索。附件只在「传纸条」的消息中展示，图片预览统一用现有 `react-photo-view`。
 - 所有溢出滚动区域用 `components/ui/scroller.tsx` 的 `Scroller`（基于 Base UI ScrollArea），不用原生 `overflow-auto`/`overflow-y-auto` 或系统滚动条。`orientation` 决定显示哪条滚动条，`scrollbar` 取 `auto`（默认，悬停或滚动时显现）、`always`、`hidden`；需要读写滚动位置时用 `viewportRef`/`onScroll` 挂到真实滚动视口。高度受父级约束时给 Root `min-h-0 flex-1` 或 `max-h-*`/`max-h-[inherit]`（视口自动继承 max-height），不要只在视口上写 `max-h-*`。
 - 只能保留原生滚动的例外：`textarea`、`@shadcn/react/message-scroller` 绑定的消息视口、独立播放器菜单；统一加 `scrollbar-thin` 样式类，滚动条视觉与 `Scroller` 一致。
 

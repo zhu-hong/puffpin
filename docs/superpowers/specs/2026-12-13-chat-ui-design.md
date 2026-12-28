@@ -1,17 +1,17 @@
-# 局域网聊天 UI：设计与实施边界
+# 传纸条：消息与滚动
 
 状态：已实施（2026-12-13）
 
-视觉与动效由 [同频「折角信号」聊天 UI 重构设计](2026-12-19-chat-signal-field-design.md) 规定；本文保留消息生命周期、分组、滚动和平台行为。
+本文说明消息生命周期、分组、滚动和平台行为。视觉与动效见[传纸条：折角与信号带](2026-12-19-chat-signal-field-design.md)。
 
 ## 意图
 
-`同频` 工具页把 `/api/chat/ws` 的文字和文件消息接入同一时间线；右下角圆点显示在线成员和连接状态。文件预览、拖放和重发分别由独立设计规定。
+「小天地」下的「传纸条」把 `/api/chat/ws` 收到的文字和文件消息排在同一条时间线上。文件预览、拖放和重发分别由独立设计规定。
 
 ## 目标
 
 - 文字消息双向收发，自己的消息右对齐，别人的消息带头像；发送人名称放在头像 tooltip。
-- 聊天页不显示页头和在线行；连接圆点保持在右下角，和其他页面一致，点击后显示成员和连接状态。
+- 顶栏显示「传纸条」，内容区不重复显示标题，也不展示在线名单或人数。
 - 连接中、重连中、已断开、协议错误都有就地反馈，断开时能给一个重新连接入口。
 - 输入符合服务端约束：2000 字上限、空白不发、Enter 发送、Shift+Enter 换行、中文输入法组字期间不发送。
 - 消息滚动跟随：贴底时自动跟到底，往上翻后出现「回到底部」。
@@ -34,7 +34,7 @@
 
 ## 页面结构
 
-聊天页使用 `layout: 'fill'`、`fullBleed` 和 `hideHeader`。滚动区由 shadcn `MessageScroller` 接管，铺满右侧内容区；消息列和输入区仍共用 `max-w-2xl` 居中列。贴底、回到底部和新消息跟随由 `MessageScroller` 负责，页面只保留计数和 Activity 复显需要的快照。
+「传纸条」使用 `layout: 'fill'` 和 `fullBleed: true`。滚动区铺满右侧内容区，消息列和输入区共用居中列。`MessageScroller` 负责贴底、回到底部和新消息跟随，页面只保留计数和 Activity 复显需要的快照。
 
 ## 交互
 
@@ -71,19 +71,13 @@
 
 ### 连接状态
 
-输入区上方固定一行状态：
+泡芙的表情反映连接状态。输入区上方仅在连接未就绪、发生错误或字数超过 1800 时显示状态行：
 
 - `connecting`：转圈 + 「连接中…」
 - `reconnecting`：转圈 + 「重连中…」
 - `closed`：红色错误原因 + 「重新连接」按钮；没有错误时显示「已断开」
 - `open` + 协议错误：红色错误原因，不改连接状态
-- 正常已连接且没有错误：留空，保持行高稳定
-
-### 页面顶部与状态点
-
-- 聊天页不显示页头（图标 + 标题）和在线行。
-- 圆点在所有页面统一放在右下角，点击后向上弹出面板，显示连接状态、其余成员和重连入口；聊天页不做位置或方向上的特殊处理。
-- 重连中圆点本体做 2s 透明度脉冲（`animate-pulse` 1→0.5），外圈同时用 `animate-ping` 扩散，退避重试期间持续；系统开启减少动态效果时关闭。
+- 已连接且没有错误：超过 1800 字时只显示字数
 
 ### 空态
 
@@ -91,19 +85,19 @@
 
 ## 视觉
 
-视觉细节由 [同频「折角信号」聊天 UI 重构设计](2026-12-19-chat-signal-field-design.md) 规定：纸墨反转的文字气泡、组末元信息、折角、信号带、长消息默认收起和纯待机波空态。颜色只用语义 token；时间、计数用 `text-xs text-muted-foreground`，错误用 `text-destructive`；不铺卡片、不加阴影。
+文字气泡用纸墨反转区分收发，长消息默认收起。颜色只用语义 token；时间、计数用 `text-xs text-muted-foreground`，错误用 `text-destructive`；不铺卡片、不加阴影。
 
 ## 文件
 
-- `frontend/src/tools/registry.ts`：登记 `chat` / `同频` / `近场` / `MessagesSquare` / `fill` / `fullBleed` / `hideHeader`。
+- `frontend/src/tools/registry.ts`：在「小天地」分组登记「传纸条」，工具 ID 为 `chat`，图标为 `MessagesSquare`。
 - `frontend/src/tools/chat/index.ts`：默认导出页面。
 - `frontend/src/tools/chat/chat-page.tsx`：页面结构、时间线、store 读取、滚动、输入区居中列和空态。
 - `frontend/src/tools/chat/message-list.tsx`：分组、气泡、组末元信息和消息居中列。
 - `frontend/src/tools/chat/chat-column.ts`：消息列和输入区共用的居中列宽 class。
 - `frontend/src/tools/chat/composer.tsx`：输入、发送、状态行、字数。
-- `frontend/src/tools/chat/messages.ts`：时间线、分组、时间、字数的纯函数；`messages.test.ts` 是单测。
-- `frontend/src/lib/chat-buffer.ts`：消息截断；`chat-buffer.test.ts` 是单测。
-- `frontend/src/routes/tools/$toolId.tsx`：`fill` 布局、`fullBleed` 分支和隐藏页头的分支。
+- `frontend/src/tools/chat/messages.ts`：时间线分组、时间格式和折叠判断。
+- `frontend/src/lib/chat-buffer.ts`：限制消息条数，按 Unicode 码点统计字数。
+- `frontend/src/routes/tools/$toolId.tsx`：处理 `fill` 布局和 `fullBleed` 分支。
 - `frontend/src/lib/chat-store.ts`：`entries` 和 `appendMessage`。
 - `frontend/src/lib/chat-session.ts`：把消息写入 store。
 - `frontend/src/lib/chat.ts`：导出 `CHAT_TEXT_LIMIT`。
@@ -112,13 +106,13 @@
 ## 验收
 
 - 两个客户端（Wails 窗口 + 浏览器或其他 WS 客户端）互发文字，双方都能看到，发送者只看到一条。
-- 聊天页不显示页头和在线行；点击右下角圆点能弹出成员和连接状态面板。
+- 顶栏显示「传纸条」，泡芙按钮的无障碍描述包含连接状态。
 - 空态只显示放大的待机波。
 - 断线或同一身份被顶替后状态行出现错误和「重新连接」，点击后恢复。
 - 切到别的工具页，另一客户端发消息，切回来能看到，并停在底部。
-- 成员加入/离开只更新成员表，不在消息时间线追加提示。
+- 其他人加入、离开或改名时，消息时间线不追加提示。
 - 2000 字边界：1999 字可发，2001 字禁用；中文输入法选词按 Enter 不误发。
-- 375px 宽度下输入区可用，无横向溢出；圆点在右下角，和其他页面一致。
+- 375px 宽度下输入区可用，无横向溢出。
 - 聊天页滚动区域铺满右侧内容区，滚动条贴内容区最右边；消息列和输入区保持居中且左右对齐；触摸板等其它全屏工具仍保持原来的居中列宽。
 
 ## 验证边界

@@ -49,7 +49,8 @@ pnpm --dir frontend build
 
 ## 设计文档
 - 网络：[HTTP 响应协议](docs/superpowers/specs/2026-12-05-api-response-protocol-design.md)、[接口登记与测试](api/protocol_test.go)、[局域网 HTTPS](docs/superpowers/specs/2026-12-19-lan-https-design.md)。
-- 同频：[聊天连接](docs/superpowers/specs/2026-12-09-chat-design.md)、[消息与滚动](docs/superpowers/specs/2026-12-13-chat-ui-design.md)、[视觉与动效](docs/superpowers/specs/2026-12-19-chat-signal-field-design.md)。
-- 聊天文件：[传输与缓存](docs/superpowers/specs/2026-12-19-chat-file-transfer-design.md)、[磁盘文件名](docs/superpowers/specs/2026-12-19-chat-blob-original-name-design.md)、[拖放、粘贴和重发](docs/superpowers/specs/2026-12-19-chat-drag-paste-resend-design.md)、[预览](docs/superpowers/specs/2026-12-19-chat-file-preview-design.md)。
+- 小天地
+  - 传纸条：[连接与协议](docs/superpowers/specs/2026-12-09-chat-design.md)、[消息与滚动](docs/superpowers/specs/2026-12-13-chat-ui-design.md)、[视觉与动效](docs/superpowers/specs/2026-12-19-chat-signal-field-design.md)。
+  - 传纸条附件：[传输与缓存](docs/superpowers/specs/2026-12-19-chat-file-transfer-design.md)、[磁盘文件名](docs/superpowers/specs/2026-12-19-chat-blob-original-name-design.md)、[拖放、粘贴和重发](docs/superpowers/specs/2026-12-19-chat-drag-paste-resend-design.md)、[预览](docs/superpowers/specs/2026-12-19-chat-file-preview-design.md)。
+  - 触摸板：[连接与控制权](docs/superpowers/specs/2026-12-27-trackpad-session-design.md)。
 - 视频：[IPTV](docs/superpowers/specs/2026-12-07-iptv-tool-design.md)、[订阅](docs/superpowers/specs/2026-12-05-fengbao-subscription-design.md)、[订阅排序](docs/superpowers/specs/2026-12-09-subscription-drag-order-design.md)、[IINA 与内置播放器](docs/superpowers/specs/2026-12-07-iina-fallback-player-design.md)。
-- 设备控制：[触摸板与控制权](docs/superpowers/specs/2026-12-27-trackpad-session-design.md)。
