@@ -1,6 +1,6 @@
 # Puffpin
 
-macOS 与 Windows 的局域网小工具集：聊天与文件传输、IPTV 订阅、去广告播放、手机当触摸板、内置播放器。Wails v3 + Go 后端，React 19 + TypeScript + Vite 前端。
+macOS 与 Windows 的局域网小工具集：聊天与文件传输、手机当触摸板、运动跟练、IPTV 订阅、去广告播放、内置播放器。Wails v3 + Go 后端，React 19 + TypeScript + Vite 前端。
 
 ## 开发
 
@@ -53,4 +53,5 @@ pnpm --dir frontend build
   - 传纸条：[连接与协议](docs/superpowers/specs/2026-12-09-chat-design.md)、[消息与滚动](docs/superpowers/specs/2026-12-13-chat-ui-design.md)、[视觉与动效](docs/superpowers/specs/2026-12-19-chat-signal-field-design.md)。
   - 传纸条附件：[传输与缓存](docs/superpowers/specs/2026-12-19-chat-file-transfer-design.md)、[磁盘文件名](docs/superpowers/specs/2026-12-19-chat-blob-original-name-design.md)、[拖放、粘贴和重发](docs/superpowers/specs/2026-12-19-chat-drag-paste-resend-design.md)、[预览](docs/superpowers/specs/2026-12-19-chat-file-preview-design.md)。
   - 触摸板：[连接与控制权](docs/superpowers/specs/2026-12-27-trackpad-session-design.md)。
+- 动一动：[提肛与踮脚尖跟练](docs/superpowers/specs/2026-12-29-movement-design.md)。
 - 视频：[IPTV](docs/superpowers/specs/2026-12-07-iptv-tool-design.md)、[订阅](docs/superpowers/specs/2026-12-05-fengbao-subscription-design.md)、[订阅排序](docs/superpowers/specs/2026-12-09-subscription-drag-order-design.md)、[IINA 与内置播放器](docs/superpowers/specs/2026-12-07-iina-fallback-player-design.md)。

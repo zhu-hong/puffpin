@@ -37,6 +37,19 @@
 	--color-primary: var(--primary);
 	--color-link: var(--link);
 	--color-overlay-foreground: var(--overlay-foreground);
+	--color-move-ink: var(--move-ink);
+	--color-move-sky: var(--move-sky);
+	--color-move-evening: var(--move-evening);
+	--color-move-paper: var(--move-paper);
+	--color-move-edge: var(--move-edge);
+	--color-move-rim: var(--move-rim);
+	--color-move-cloud: var(--move-cloud);
+	--color-move-outline: var(--move-outline);
+	--color-move-blush: var(--move-blush);
+	--color-move-gold: var(--move-gold);
+	--color-move-light: var(--move-light);
+	--color-move-amber: var(--move-amber);
+	--color-move-mint: var(--move-mint);
 	--color-popover-foreground: var(--popover-foreground);
 	--color-popover: var(--popover);
 	--color-card-foreground: var(--card-foreground);
@@ -85,6 +98,20 @@
 	--card-foreground: oklch(0.2309 0.0218 347.47);
 	--popover: oklch(0.9912 0.0069 88.64);
 	--popover-foreground: oklch(0.2309 0.0218 347.47);
+	/* 运动插画里的纸灵和发卡在夜景中也保持原色。 */
+	--move-ink: #302439;
+	--move-paper: #fffefb;
+	--move-edge: #cbe2ff;
+	--move-rim: #92b6d3;
+	--move-blush: #ff8497;
+	--move-light: #fff39d;
+	--move-gold: #ffca39;
+	--move-amber: #e98b22;
+	--move-sky: #bcebe9;
+	--move-evening: #ffbcb8;
+	--move-mint: #66c5af;
+	--move-cloud: #fffefa;
+	--move-outline: #6689a345;
 	--primary: oklch(0.6811 0.2145 355.52);
 	/* 玫粉实底上用深墨字：白字对比只有 3.2:1 */
 	--primary-foreground: oklch(0.2309 0.0218 347.47);
@@ -151,6 +178,11 @@
 	--card-foreground: oklch(0.9509 0.0025 228.78);
 	--popover: oklch(0.2348 0.0041 264.49);
 	--popover-foreground: oklch(0.9509 0.0025 228.78);
+	--move-sky: #224568;
+	--move-evening: #694779;
+	--move-mint: #69bcae;
+	--move-cloud: #3e546f;
+	--move-outline: #96b8de55;
 	--primary: oklch(0.7193 0.1602 355.77);
 	--link: oklch(0.7193 0.1602 355.77);
 	--overlay-dim: oklch(0 0 0 / 30%);
@@ -391,8 +423,243 @@ html[data-sidebar-resizing="true"]
 }
 
 .workspace {
+	--focus-duration: 220ms;
 	padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom)
 		env(safe-area-inset-left);
+}
+.move-caption {
+	min-height: calc(var(--spacing) * 17);
+}
+.move-stage {
+	overflow: visible;
+}
+.move-moon,
+.dark .move-sun {
+	display: none;
+}
+.dark .move-moon {
+	display: block;
+}
+.dark .move-stage > g[stroke="var(--move-ink)"],
+.dark .move-stage path[stroke-dasharray] {
+	stroke: var(--muted-foreground);
+}
+.move-stage[data-sleepy="true"] [data-gaze] {
+	transform-box: fill-box;
+	transform-origin: center;
+	scale: 1 0.13;
+}
+.move-flyby {
+	opacity: 0;
+}
+.move-stage[data-phase="idle"] .move-flyby {
+	opacity: 1;
+}
+.move-aerostat {
+	--peak: translateY(-58px);
+}
+.move-tiptoe {
+	--peak: translateY(-43px);
+}
+.move-hand {
+	--base: rotate(72deg);
+	--peak: rotate(30deg);
+	transform: var(--base);
+}
+.move-reach {
+	--base: none;
+	--peak: scaleY(1.25);
+}
+/* 手臂伸长 18 个单位，星星只跟随掌心移动，不继承拉伸。 */
+.move-held-star {
+	--base: none;
+	--peak: translateY(-18px);
+}
+.move-balance {
+	--base: rotate(-116deg);
+	--peak: rotate(-78deg);
+	transform: var(--base);
+}
+.move-stage[data-phase="done"] .move-balance {
+	transform: rotate(-43deg);
+}
+.move-stage[data-phase="done"] .move-hand {
+	transform: rotate(43deg);
+}
+.move-ankle {
+	--peak: translateY(-15px) scaleY(1.8);
+}
+.move-heels {
+	--peak: scale(0.81, 1.52);
+}
+.move-shadow {
+	--peak: scaleX(0.65);
+}
+.move-stretch {
+	--peak: scale(0.96, 1.04);
+}
+.move-pin {
+	--peak: rotate(-11deg);
+}
+.move-stage:is([data-phase="rise"], [data-phase="hold"])
+	:is(
+		.move-lift,
+		.move-balance,
+		.move-ankle,
+		.move-heels,
+		.move-shadow,
+		.move-stretch,
+		.move-hand,
+		.move-reach,
+		.move-held-star,
+		.move-pin
+	) {
+	transform: var(--peak);
+}
+@media (prefers-reduced-motion: no-preference) {
+	.move-stage [data-gaze] {
+		transition: transform 120ms var(--workspace-ease);
+	}
+	.move-dusk {
+		transition: opacity 1s ease;
+	}
+	.move-stage[data-phase="prepare"] .move-pin {
+		animation: move-nod 0.6s ease;
+	}
+	.move-stage[data-phase="rise"]
+		:is(
+			.move-lift,
+			.move-balance,
+			.move-ankle,
+			.move-heels,
+			.move-shadow,
+			.move-stretch,
+			.move-hand,
+			.move-reach,
+			.move-held-star,
+			.move-pin
+		) {
+		animation: move-rise var(--rise) ease-in-out both;
+	}
+	.move-stage[data-phase="fall"]
+		:is(
+			.move-lift,
+			.move-balance,
+			.move-ankle,
+			.move-heels,
+			.move-shadow,
+			.move-stretch,
+			.move-hand,
+			.move-reach,
+			.move-held-star,
+			.move-pin
+		) {
+		animation: move-fall var(--fall) ease-in-out both;
+	}
+	.move-stage[data-phase="fall"] .move-stretch {
+		transform-origin: 0 75px;
+		animation-name: move-land;
+	}
+	.move-stage[data-phase="hold"] .move-passenger {
+		animation: move-nod 0.55s ease;
+	}
+	.move-stage[data-phase="hold"] .move-flyby {
+		animation: move-flight 1s ease-in-out both;
+	}
+	.move-stage[data-phase="idle"]:hover .move-pin {
+		animation: move-nod 0.5s ease;
+	}
+	.move-hang {
+		animation: move-hang 0.52s var(--workspace-ease) both;
+	}
+	.move-finale {
+		animation: move-finish 0.55s var(--workspace-arrive) both;
+	}
+	.move-lit {
+		animation: move-twinkle 0.55s var(--delay) ease;
+	}
+	.move-stage[data-paused="true"] * {
+		animation-play-state: paused;
+	}
+}
+@keyframes move-nod {
+	45% {
+		transform: rotate(12deg) translateY(5px);
+	}
+}
+@keyframes move-rise {
+	from {
+		transform: var(--base, none);
+	}
+	to {
+		transform: var(--peak);
+	}
+}
+@keyframes move-fall {
+	from {
+		transform: var(--peak);
+	}
+	to {
+		transform: var(--base, none);
+	}
+}
+@keyframes move-flight {
+	0% {
+		transform: translate(-50px, 18px) rotate(10deg);
+		opacity: 0;
+	}
+	35%,
+	78% {
+		opacity: 1;
+	}
+	100% {
+		transform: translate(100px, -28px) rotate(-12deg);
+		opacity: 0;
+	}
+}
+@keyframes move-land {
+	from {
+		transform: translateY(3px) var(--peak);
+	}
+	85% {
+		transform: scale(1.035, 0.955);
+	}
+	to {
+		transform: none;
+	}
+}
+@keyframes move-hang {
+	from {
+		transform: translate(var(--from-x), var(--from-y)) rotate(var(--from-angle))
+			scale(var(--from-size));
+	}
+	75% {
+		transform: translateY(-4px) rotate(-7deg);
+	}
+	to {
+		transform: none;
+	}
+}
+@keyframes move-finish {
+	from {
+		opacity: 0;
+		transform: translateY(12px);
+	}
+}
+@keyframes move-twinkle {
+	45% {
+		transform: scale(1.35) rotate(15deg);
+	}
+}
+@media (max-height: 30rem) {
+	.move-workout {
+		padding-bottom: calc(var(--spacing) * 2);
+	}
+	.move-caption {
+		min-height: 0;
+		flex-direction: row;
+		gap: calc(var(--spacing) * 3);
+	}
 }
 .workspace-bar {
 	height: var(--bar-height);
@@ -413,10 +680,13 @@ html[data-sidebar-resizing="true"]
 	background: var(--workspace-paper);
 	outline: 1px solid var(--workspace-hover);
 }
+/* 侧栏右沿跟随占位宽度，反向切换时不会和工作面错开。 */
 .workspace [data-slot="sidebar-container"] {
-	top: var(--bar-height);
+	position: absolute;
+	inset: 0 0 0 auto;
 	height: auto;
 	border: 0;
+	transition-property: width, opacity;
 }
 .workspace [data-slot="sidebar"] {
 	--sidebar-duration: 220ms;
@@ -432,6 +702,72 @@ html[data-sidebar-resizing="true"]
 }
 .workspace [data-slot="sidebar-inner"] {
 	background: var(--background);
+}
+
+/* 只收起外壳，训练舞台随工作面连续居中，不重建正在播放的场景。 */
+.workspace[data-immersive="true"] {
+	--focus-duration: 180ms;
+}
+.workspace[data-immersive="true"] [data-slot="sidebar"] {
+	--sidebar-duration: var(--focus-duration);
+}
+.workspace[data-immersive="true"] [data-slot="sidebar-gap"] {
+	width: 0;
+}
+.workspace[data-immersive="true"] [data-slot="sidebar-container"] {
+	opacity: 0;
+}
+.workspace[data-immersive="true"] .workspace-bar-tools {
+	opacity: 0;
+}
+.move-workout {
+	position: relative;
+	isolation: isolate;
+}
+.move-workout::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	pointer-events: none;
+	background: radial-gradient(
+		ellipse at 50% 43%,
+		var(--move-sky),
+		transparent 75%
+	);
+	opacity: 0;
+}
+.workspace[data-immersive="true"] .move-workout::before {
+	opacity: 0.25;
+}
+/* 原生窗口保留拖动区和窗口按钮；浏览器只留安全区。 */
+html:not([data-wails]) .workspace[data-immersive="true"] .workspace-bar {
+	margin-top: calc(env(safe-area-inset-top) - var(--bar-height));
+}
+.workspace[data-immersive="true"] .workspace-paper,
+html[data-glass] .workspace[data-immersive="true"] .workspace-paper-frame {
+	margin: 0;
+	border-radius: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.move-workout::before {
+		transition: opacity var(--focus-duration) var(--workspace-ease);
+	}
+	.workspace-bar {
+		transition: margin-top var(--focus-duration) var(--workspace-ease);
+	}
+	.workspace-bar-tools {
+		transition: opacity 140ms var(--workspace-ease) 45ms;
+	}
+	.workspace-bar-tools[inert] {
+		transition: opacity 100ms var(--workspace-ease);
+	}
+	.workspace-paper,
+	.workspace-paper-frame {
+		transition:
+			margin var(--focus-duration) var(--workspace-ease),
+			border-radius var(--focus-duration) var(--workspace-ease);
+	}
 }
 /* 毛玻璃窗口（设置里的开关，只在桌面应用窗口生效）：页面让出底色露出系统毛玻璃。
    顶栏、侧栏、内容区叠不同透明度的主题底色，整窗都能透出模糊背景。 */

@@ -1,4 +1,6 @@
 import {
+	Cloud,
+	Footprints,
 	ListVideo,
 	type LucideIcon,
 	MessagesSquare,
@@ -62,6 +64,26 @@ export const tools: Tool[] = [
 		capability: 'trackpad',
 		layout: 'fill',
 		component: lazy(() => import('./trackpad')),
+	},
+	{
+		type: 'internal',
+		id: 'balloon',
+		name: '提肛',
+		group: '动一动',
+		icon: Cloud,
+		layout: 'fill',
+		fullBleed: true,
+		component: lazy(() => import('./balloon')),
+	},
+	{
+		type: 'internal',
+		id: 'tiptoe',
+		name: '踮脚尖',
+		group: '动一动',
+		icon: Footprints,
+		layout: 'fill',
+		fullBleed: true,
+		component: lazy(() => import('./tiptoe')),
 	},
 	{
 		type: 'internal',

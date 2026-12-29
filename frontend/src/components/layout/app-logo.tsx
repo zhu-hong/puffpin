@@ -95,14 +95,16 @@ function usePuffFlight(
 export function AppLogo({
 	compact,
 	workspace,
+	paused,
 }: {
 	compact: boolean
 	workspace: HTMLElement
+	paused: boolean
 }) {
 	const state = useChatStore((s) => s.state)
 	const ref = useRef<HTMLButtonElement>(null)
 	usePuffFlight(ref, workspace, compact)
-	usePuff(ref, workspace)
+	usePuff(ref, workspace, paused)
 	return (
 		<button
 			ref={ref}

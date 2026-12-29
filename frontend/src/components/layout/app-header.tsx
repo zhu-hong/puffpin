@@ -13,6 +13,7 @@ import {
 import { isWails, isWailsMac, isWailsWindows } from '@/lib/platform'
 import { usePreferences } from '@/providers/preferences-provider'
 import { DownloadHistory } from '@/tools/chat/download-history'
+import { useMovement, useToolName } from '@/tools/movement/store'
 import { getTool } from '@/tools/registry'
 
 export function AppHeader({ workspace }: { workspace: HTMLElement | null }) {
@@ -21,6 +22,8 @@ export function AppHeader({ workspace }: { workspace: HTMLElement | null }) {
 	const sidebarLabel = expanded ? '收起侧栏' : '展开侧栏'
 	const { isDark, setTheme } = usePreferences()
 	const themeLabel = isDark ? '切换到浅色' : '切换到深色'
+	const nameFor = useToolName()
+	const immersive = useMovement((s) => s.immersive)
 	const pathname = useRouterState({ select: (s) => s.location.pathname })
 	const tool = pathname.startsWith('/tools/')
 		? getTool(pathname.slice('/tools/'.length))
@@ -34,49 +37,60 @@ export function AppHeader({ workspace }: { workspace: HTMLElement | null }) {
 				!isWailsWindows && 'pr-2',
 			)}
 		>
-			<Tooltip>
-				<TooltipTrigger
-					render={
-						<SidebarTrigger
-							className="workspace-icon"
-							aria-label={sidebarLabel}
-							aria-expanded={expanded}
-						/>
-					}
-				/>
-				<TooltipContent side="bottom">{sidebarLabel}</TooltipContent>
-			</Tooltip>
-			<span
-				aria-hidden="true"
-				className={cn(
-					'ml-2 h-4 w-px shrink-0 bg-border',
-					pathname === '/' && 'invisible',
-				)}
-			/>
-			{workspace && (
-				<AppLogo compact={pathname !== '/'} workspace={workspace} />
-			)}
-			{tool && (
-				<h1 className="min-w-0 truncate text-sm font-medium">{tool.name}</h1>
-			)}
-			<div className="ml-auto flex shrink-0 items-center pl-2 [--wails-draggable:no-drag]">
-				{isWails && tool?.id === 'chat' && <DownloadHistory />}
+			<div
+				inert={immersive}
+				className="workspace-bar-tools flex min-w-0 flex-1 items-center"
+			>
 				<Tooltip>
 					<TooltipTrigger
 						render={
-							<Button
-								variant="ghost"
-								size="icon"
+							<SidebarTrigger
 								className="workspace-icon"
-								aria-label={themeLabel}
-								onClick={() => setTheme(isDark ? 'light' : 'dark')}
+								aria-label={sidebarLabel}
+								aria-expanded={expanded}
 							/>
 						}
-					>
-						{isDark ? <Sun /> : <Moon />}
-					</TooltipTrigger>
-					<TooltipContent side="bottom">{themeLabel}</TooltipContent>
+					/>
+					<TooltipContent side="bottom">{sidebarLabel}</TooltipContent>
 				</Tooltip>
+				<span
+					aria-hidden="true"
+					className={cn(
+						'ml-2 h-4 w-px shrink-0 bg-border',
+						pathname === '/' && 'invisible',
+					)}
+				/>
+				{workspace && (
+					<AppLogo
+						compact={pathname !== '/'}
+						workspace={workspace}
+						paused={immersive}
+					/>
+				)}
+				{tool && (
+					<h1 className="min-w-0 truncate text-sm font-medium">
+						{nameFor(tool)}
+					</h1>
+				)}
+				<div className="ml-auto flex shrink-0 items-center pl-2 [--wails-draggable:no-drag]">
+					{isWails && tool?.id === 'chat' && <DownloadHistory />}
+					<Tooltip>
+						<TooltipTrigger
+							render={
+								<Button
+									variant="ghost"
+									size="icon"
+									className="workspace-icon"
+									aria-label={themeLabel}
+									onClick={() => setTheme(isDark ? 'light' : 'dark')}
+								/>
+							}
+						>
+							{isDark ? <Sun /> : <Moon />}
+						</TooltipTrigger>
+						<TooltipContent side="bottom">{themeLabel}</TooltipContent>
+					</Tooltip>
+				</div>
 			</div>
 			<WindowControls />
 		</header>

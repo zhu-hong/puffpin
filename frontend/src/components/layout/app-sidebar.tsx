@@ -21,6 +21,7 @@ import {
 import { openExternal } from '@/lib/open-external'
 import { isWails } from '@/lib/platform'
 import { useCapabilities } from '@/lib/use-capabilities'
+import { useToolName } from '@/tools/movement/store'
 import { toolGroupsFor, visibleTools } from '@/tools/registry'
 
 type AppSidebarProps = {
@@ -38,6 +39,7 @@ function ToolLinks() {
 	const pathname = useRouterState({ select: (s) => s.location.pathname })
 	const capabilities = useCapabilities()
 	const tools = visibleTools(capabilities)
+	const nameFor = useToolName()
 	const selection = useRef<HTMLSpanElement>(null)
 	const previousRow = useRef<HTMLElement | null>(null)
 	// 底板随当前行布局，只有切换工具时才从上一行滑过来。
@@ -71,6 +73,7 @@ function ToolLinks() {
 								.filter((tool) => tool.group === group)
 								.map((tool) => {
 									const Icon = tool.icon
+									const name = nameFor(tool)
 									const active =
 										tool.type === 'internal' && pathname === `/tools/${tool.id}`
 									const onClick = (event: MouseEvent) => {
@@ -92,8 +95,8 @@ function ToolLinks() {
 											<SidebarMenuButton
 												isActive={active}
 												aria-current={active ? 'page' : undefined}
-												aria-label={tool.name}
-												tooltip={isMobile ? undefined : tool.name}
+												aria-label={name}
+												tooltip={isMobile ? undefined : name}
 												render={
 													tool.type === 'internal' ? (
 														<Link
@@ -112,7 +115,7 @@ function ToolLinks() {
 												}
 											>
 												<Icon />
-												<span>{tool.name}</span>
+												<span>{name}</span>
 											</SidebarMenuButton>
 										</SidebarMenuItem>
 									)

@@ -8,9 +8,11 @@ const limit = (x: number) => Math.max(-1, Math.min(1, x))
 export function usePuff(
 	ref: RefObject<HTMLButtonElement | null>,
 	paper: HTMLElement,
+	paused: boolean,
 ) {
 	const navigate = useNavigate()
 	useEffect(() => {
+		if (paused) return
 		const button = ref.current!
 		const header = button.parentElement!
 		const artwork = button.querySelector('svg')!
@@ -734,5 +736,5 @@ export function usePuff(
 			events.abort()
 			stop()
 		}
-	}, [ref, paper, navigate])
+	}, [ref, paper, navigate, paused])
 }

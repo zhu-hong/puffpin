@@ -7,6 +7,7 @@ import { startSidebarResize } from '@/components/layout/sidebar-resize'
 import { SettingsDialog } from '@/components/settings/settings-dialog'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { Toaster } from '@/components/ui/toast'
+import { useMovement } from '@/tools/movement/store'
 
 const MIN_SIDEBAR_WIDTH = 220
 const MAX_SIDEBAR_WIDTH = 380
@@ -43,6 +44,7 @@ function readSidebarOpen(): boolean {
 export function AppShell() {
 	const [workspace, setWorkspace] = useState<HTMLElement | null>(null)
 	const [settingsOpen, setSettingsOpen] = useState(false)
+	const immersive = useMovement((s) => s.immersive)
 	const [settingsSection, setSettingsSection] = useState<string>()
 	const [sidebarWidth, setSidebarWidth] = useState(readSidebarWidth)
 	const [sidebarOpen, setSidebarOpen] = useState(readSidebarOpen)
@@ -113,6 +115,7 @@ export function AppShell() {
 		<Toaster>
 			<SidebarProvider
 				className="workspace h-dvh min-h-0 flex-col overflow-hidden"
+				data-immersive={immersive}
 				open={sidebarOpen}
 				onOpenChange={setSidebarOpen}
 				style={
@@ -124,15 +127,17 @@ export function AppShell() {
 			>
 				<AppHeader workspace={workspace} />
 				<div className="flex min-h-0 flex-1">
-					<AppSidebar
-						settingsOpen={settingsOpen}
-						onOpenSettings={openSettings}
-						onResizeStart={startResize}
-						width={sidebarWidth}
-						minWidth={MIN_SIDEBAR_WIDTH}
-						maxWidth={MAX_SIDEBAR_WIDTH}
-						onWidthChange={setSidebarWidth}
-					/>
+					<div inert={immersive} className="relative shrink-0">
+						<AppSidebar
+							settingsOpen={settingsOpen}
+							onOpenSettings={openSettings}
+							onResizeStart={startResize}
+							width={sidebarWidth}
+							minWidth={MIN_SIDEBAR_WIDTH}
+							maxWidth={MAX_SIDEBAR_WIDTH}
+							onWidthChange={setSidebarWidth}
+						/>
+					</div>
 					{/* 毛玻璃时外层容器铺满含外边距的区域并带圆角，SidebarInset 仍用原来的
 					    m-2 留白，这样四周不会露出一圈直角背景框。 */}
 					<div className="workspace-paper-frame flex min-h-0 min-w-0 flex-1 flex-col">
