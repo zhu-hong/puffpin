@@ -24,6 +24,10 @@ export interface HlsVideo extends HTMLElement {
 	videoHeight: number
 	currentTime: number
 	duration: number
+	playbackRate: number
+	volume: number
+	muted: boolean
+	seekable: TimeRanges
 	ended: boolean
 	readyState: number
 	streamType: 'on-demand' | 'live' | 'unknown'

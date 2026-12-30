@@ -38,6 +38,7 @@ export function showError(
 	noticeDetail.textContent = detail
 	noticeDetail.hidden = detail === ''
 	notice.dataset.state = 'error'
+	document.dispatchEvent(new Event('player-error'))
 	notice.removeAttribute('aria-label')
 	retryAction = retry ?? null
 	noticeRetry.hidden = !retry

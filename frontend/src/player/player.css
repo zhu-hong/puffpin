@@ -15,6 +15,19 @@ video-neutral-skin {
 	--media-focus-ring-color: transparent;
 }
 
+#app:has(video-neutral-skin[data-locked]) .puffpin-titlebar {
+	background: transparent;
+	pointer-events: none;
+}
+
+#app:has(video-neutral-skin[data-locked]) .puffpin-titlebar-button {
+	pointer-events: auto;
+}
+
+#app:has(video-neutral-skin[data-locked]) .puffpin-titlebar-pin {
+	display: none;
+}
+
 /* 加载态的定位和转圈写在 player.html 的 head 里，首屏不能等这份样式表；
    这里只管文字、错误和按钮。 */
 #notice {
