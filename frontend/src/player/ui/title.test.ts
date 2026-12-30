@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
+import { IPTV_PLAYLIST_URL } from '../../config/iptv'
 import { composeTitle, describeSourceURL } from './title'
 
 describe('describeSourceURL', () => {
 	it('IPTV 用固定名称', () => {
-		expect(
-			describeSourceURL(new URL('http://192.168.2.100:1905/interface.m3u')),
-		).toEqual({ label: 'IPTV', subscriptionID: null })
+		expect(describeSourceURL(new URL(IPTV_PLAYLIST_URL))).toEqual({
+			label: 'IPTV',
+			subscriptionID: null,
+		})
 	})
 
 	it('订阅列表先留空并给出订阅 id', () => {

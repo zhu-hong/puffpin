@@ -1,3 +1,4 @@
+import { IPTV_PLAYLIST_URL, IPTV_STANDARD_URL } from '../config/iptv'
 import { isWailsMac } from './platform'
 
 type PlayerService =
@@ -44,7 +45,8 @@ function openInBrowser(url: string): void {
 export async function play(url: string): Promise<void> {
 	if (isWailsMac) {
 		try {
-			await openInIINA(url)
+			// IINA 不受浏览器跨域限制，无需让网关转发所有视频分片。
+			await openInIINA(url === IPTV_PLAYLIST_URL ? IPTV_STANDARD_URL : url)
 			return
 		} catch (cause) {
 			// IINA 不可用是预期分支，不打扰用户，直接落到内置播放器。
