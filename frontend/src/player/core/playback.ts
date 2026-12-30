@@ -28,6 +28,8 @@ export interface HlsVideo extends HTMLElement {
 	volume: number
 	muted: boolean
 	seekable: TimeRanges
+	readonly seeking: boolean
+	readonly liveEdgeStart: number
 	ended: boolean
 	readyState: number
 	streamType: 'on-demand' | 'live' | 'unknown'
@@ -82,8 +84,8 @@ export function clearMediaSwitchWindow(): void {
 	mediaSwitchUntil = 0
 }
 
-/** 直播不记播放位置；HLS 的 streamType 优先，duration 兜底。 */
-function isLiveStream(): boolean {
+/** 直播控件和续播共用同一判断；原生流可能只提供无限时长。 */
+export function isLiveStream(): boolean {
 	return (
 		video.streamType === 'live' || video.duration === Number.POSITIVE_INFINITY
 	)

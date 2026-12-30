@@ -5,6 +5,7 @@ import { selectEpisodes } from './episode-selection'
 
 export interface EpisodeMenu {
 	setCurrent(index: number): void
+	setLive(live: boolean): void
 }
 
 interface MediaMenuElement extends HTMLElement {
@@ -30,15 +31,10 @@ export function clearEpisodeMenu(root: ShadowRoot): void {
 }
 
 /** 上/下一集按钮：跳过一条的图标（三角加竖条），和快退/快进的双箭头区分开。 */
-function createNavButton(
-	kind: 'prev' | 'next',
-	label: string,
-): HTMLButtonElement {
+function createNavButton(kind: 'prev' | 'next'): HTMLButtonElement {
 	const button = document.createElement('button')
 	button.type = 'button'
 	button.className = `media-button puffpin-episode-nav-button puffpin-episode-${kind}`
-	button.setAttribute('aria-label', label)
-	button.title = label
 	button.innerHTML =
 		kind === 'prev'
 			? '<svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M13.5 4.5 6.5 9l7 4.5V4.5Z" fill="currentColor" stroke="none"/><path d="M4.5 4.5v9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>'
@@ -75,8 +71,7 @@ export function mountEpisodeMenu(
 	trigger.className = 'puffpin-episode-trigger'
 	trigger.setAttribute('commandfor', MENU_ID)
 	trigger.setAttribute('aria-haspopup', 'menu')
-	trigger.setAttribute('aria-label', '选集')
-	trigger.title = '选集'
+	let label = '选集'
 	trigger.innerHTML = `
 		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 			<path d="M4 6h12M4 11h8M4 16h5" />
@@ -99,7 +94,6 @@ export function mountEpisodeMenu(
 	search.id = 'puffpin-episode-search'
 	search.name = 'episode-search'
 	search.className = 'puffpin-episode-search'
-	search.setAttribute('aria-label', '搜索选集')
 	search.autocomplete = 'off'
 	search.spellcheck = false
 	// 集数少时菜单本身就能一眼看完，不显示搜索框。
@@ -118,9 +112,9 @@ export function mountEpisodeMenu(
 	controlsEnd.prepend(menu)
 	controlsEnd.prepend(trigger)
 
-	// 上一集放播放键左边，下一集放右边；没有播放键就都放到控制条开头。
-	const prevButton = createNavButton('prev', '上一集')
-	const nextButton = createNavButton('next', '下一集')
+	// 直播时让同步按钮和直播标识紧跟播放键，点播时两者隐藏。
+	const prevButton = createNavButton('prev')
+	const nextButton = createNavButton('next')
 
 	const controlsStart = root.querySelector<HTMLElement>('.video-controls-start')
 	if (!controlsStart) {
@@ -131,7 +125,9 @@ export function mountEpisodeMenu(
 		)
 		if (playButton) {
 			playButton.before(prevButton)
-			playButton.after(nextButton)
+			const anchor =
+				controlsStart.querySelector('.media-live-button') ?? playButton
+			anchor.after(nextButton)
 		} else {
 			controlsStart.prepend(prevButton, nextButton)
 		}
@@ -210,7 +206,7 @@ export function mountEpisodeMenu(
 		}
 
 		hint.textContent =
-			searchEnabled && items.length === 0 ? '没有匹配的选集' : ''
+			searchEnabled && items.length === 0 ? `没有匹配的${label}` : ''
 		hint.hidden = hint.textContent === ''
 	}
 
@@ -317,8 +313,8 @@ export function mountEpisodeMenu(
 		const episode = episodes[index]
 		if (!episode) return
 		currentIndex = index
-		trigger.title = `选集：${episode.name}`
-		trigger.setAttribute('aria-label', `选集，当前 ${episode.name}`)
+		trigger.title = `${label}：${episode.name}`
+		trigger.setAttribute('aria-label', `${label}，当前 ${episode.name}`)
 
 		for (const { element } of pool) {
 			if (element.hidden) continue
@@ -333,7 +329,19 @@ export function mountEpisodeMenu(
 		nextButton.hidden = index >= episodes.length - 1
 	}
 
-	render()
-	setCurrent(initialIndex)
-	return { setCurrent }
+	const setLive = (live: boolean) => {
+		label = live ? '频道' : '选集'
+		search.setAttribute('aria-label', `搜索${label}`)
+		for (const [button, text] of [
+			[prevButton, live ? '上一频道' : '上一集'],
+			[nextButton, live ? '下一频道' : '下一集'],
+		] as const) {
+			button.title = text
+			button.setAttribute('aria-label', text)
+		}
+		render()
+		setCurrent(currentIndex)
+	}
+	setLive(root.host.hasAttribute('data-live'))
+	return { setCurrent, setLive }
 }

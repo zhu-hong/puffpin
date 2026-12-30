@@ -14,7 +14,11 @@ import {
 } from './core/playback'
 import { type Episode, resolveSource } from './core/playlist'
 import { loadSubscriptions } from './data/subscriptions'
-import { clearEpisodeMenu, mountEpisodeMenu } from './menus/episode-menu'
+import {
+	clearEpisodeMenu,
+	type EpisodeMenu,
+	mountEpisodeMenu,
+} from './menus/episode-menu'
 import { mountSourceMenu, type SourceMenuHandle } from './menus/source-menu'
 import { mustQuery } from './shared/dom'
 import {
@@ -23,6 +27,7 @@ import {
 	releasePlayerControls,
 	revealPlayerControls,
 } from './ui/controls'
+import { mountLiveControls } from './ui/live-controls'
 import {
 	hideNotice,
 	isNoticeError,
@@ -61,6 +66,7 @@ let currentItemName = ''
 let pageTitle = ''
 // 解析新播放列表期间，旧选集菜单的点击直接忽略。
 let sourceSwitching = false
+let episodeMenu: EpisodeMenu | null = null
 
 // 播放中卡顿超过这么久才出加载提示，避免每小段缓冲都闪一下。
 const LOADING_DELAY_MS = 500
@@ -153,8 +159,6 @@ function setupEpisodes(
 	const startTime =
 		saved && saved.url === episodes[currentIndex]?.url ? saved.time : 0
 
-	let menu: ReturnType<typeof mountEpisodeMenu> = null
-
 	const playIndex = (index: number, at = 0) => {
 		const episode = episodes[index]
 		if (!episode) return
@@ -165,12 +169,12 @@ function setupEpisodes(
 		// 先记下正在播的上一集和时间，再切到新的一集。
 		savePosition(true)
 		writeSavedEpisode(playlistURL, episode.url, at)
-		menu?.setCurrent(index)
+		episodeMenu?.setCurrent(index)
 		playEpisode(episode.url, { startTime: at, playlistURL })
 	}
 
 	if (episodes.length > 1) {
-		menu = mountEpisodeMenu(root, episodes, currentIndex, (index) => {
+		episodeMenu = mountEpisodeMenu(root, episodes, currentIndex, (index) => {
 			// 解析新播放列表期间，旧选集菜单的点击直接丢弃。
 			if (!sourceSwitching) playIndex(index)
 		})
@@ -199,6 +203,7 @@ async function main() {
 	// controls 里那个只负责隐藏中央播放按钮的 wrapper 保留。
 	root.querySelector('.media-buffering-indicator')?.remove()
 	void mountFullscreenButton(root, video)
+	mountLiveControls(root, (live) => episodeMenu?.setLive(live))
 
 	// 加载期间让控制条保持可用，流卡住时还能切播放源或选集。
 	revealPlayerControls(root)
@@ -362,6 +367,7 @@ async function main() {
 
 			if (!initial) savePosition(true)
 			clearEpisodeMenu(root)
+			episodeMenu = null
 			currentSourceURL = nextURL
 			applySourceTitle(nextURL, request)
 			showLoading()

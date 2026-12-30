@@ -1,0 +1,40 @@
+:host(:not([data-live])) .media-live-button,
+:host(:not([data-live])) .puffpin-live-sync,
+:host([data-live]) .video-time-slider-group,
+:host([data-live]) .video-controls-time,
+:host([data-live]) media-menu-item:has(media-text[token="menu.speed"]) {
+	display: none !important;
+}
+
+:host([data-live]) .video-controls-end {
+	margin-inline-start: auto;
+}
+
+.media-button.media-live-button {
+	display: inline-flex;
+	align-items: center;
+	gap: calc(var(--media-spacing) * 1.5);
+	width: auto;
+	padding-inline: calc(var(--media-spacing) * 2);
+	font-size: 0.875rem;
+	font-weight: 600;
+	white-space: nowrap;
+	opacity: 1;
+}
+.media-live-button::before {
+	content: "";
+	width: 0.5rem;
+	height: 0.5rem;
+	border-radius: 50%;
+	background: var(--media-muted-foreground);
+}
+.media-live-button[data-live-edge]::before {
+	background: var(--media-live-color);
+}
+@media (any-pointer: coarse) {
+	.media-button.puffpin-live-sync,
+	.media-button.media-live-button {
+		min-width: 2.75rem;
+		min-height: 2.75rem;
+	}
+}

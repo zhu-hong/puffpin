@@ -1,4 +1,4 @@
-import type { HlsVideo } from '../core/playback'
+import { type HlsVideo, isLiveStream } from '../core/playback'
 import { mountGestureOverlay } from './gesture-overlay'
 import { isNoticeError } from './notice'
 import { type SeekOrigin, seekPreview } from './seek-preview'
@@ -125,7 +125,8 @@ export function mountTouchGestures(
 			Math.hypot(current.x - previous.x, current.y - previous.y) <= 32
 		) {
 			if (zone === 1) fullscreen()
-			else store.state.seek(video.currentTime + (zone === 0 ? -10 : 10))
+			else if (!isLiveStream())
+				store.state.seek(video.currentTime + (zone === 0 ? -10 : 10))
 			return
 		}
 		current.at = event.timeStamp
@@ -179,9 +180,16 @@ export function mountTouchGestures(
 			}
 			touch = current
 			syncLock()
-			if (locked || video.paused || video.playbackRate >= HOLD_RATE) return
+			if (
+				locked ||
+				isLiveStream() ||
+				video.paused ||
+				video.playbackRate >= HOLD_RATE
+			)
+				return
 			holdTimer = window.setTimeout(() => {
-				if (video.paused || video.playbackRate >= HOLD_RATE) return
+				if (isLiveStream() || video.paused || video.playbackRate >= HOLD_RATE)
+					return
 				clearTap()
 				current.mode = 'hold'
 				current.rate = video.playbackRate
@@ -211,7 +219,7 @@ export function mountTouchGestures(
 				current.mode =
 					Number.isFinite(current.duration) &&
 					current.duration > 0 &&
-					video.streamType !== 'live' &&
+					!isLiveStream() &&
 					video.seekable.length > 0
 						? 'seek'
 						: 'ignored'
@@ -328,6 +336,7 @@ export function mountTouchGestures(
 	window.addEventListener('pagehide', cancel)
 	document.addEventListener('visibilitychange', cancel)
 	video.addEventListener('loadstart', cancel)
+	video.addEventListener('streamtypechange', cancel)
 	video.addEventListener('loadedmetadata', syncLock)
 	video.addEventListener('pause', () => {
 		if (touch?.mode === 'hold') cancel()
